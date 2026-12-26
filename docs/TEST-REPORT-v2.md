@@ -52,6 +52,10 @@ Ran 7 tests in 2.194s — OK
 
 日志：[test-v1-regression.log](../artifacts/test-v1-regression.log)。Legacy `src/deckhub`、`src/sdk/wcb` 与 v1 Hook 源码未修改。
 
+### v2 Provider 示例
+
+新增 `examples/fan_sim/provider_v2.py`：发布一个 `flex-left` 行（icon + slider + 两个按钮）以及 `action/toggle/toggle-split` 三个磁贴，展示预览、commit、按钮与权威 toggle patch。已对真实 `deckhub2 + renderer/catalog/catalog.json` 实跑 1.5 秒：publish 201、事件 long-poll、state 200、retire 200，退出恢复 40。
+
 ## 3. Renderer v2 模块（已写，未编译验证）
 
 新增：
@@ -64,6 +68,8 @@ Ran 7 tests in 2.194s — OK
 提交：`ada8d9e feat(renderer): add v2 catalog validator and multi-slot outbox modules`。
 
 **状态限制**：本轮宿主无 MSVC/Windows SDK，且上一轮隔离 clone 已按清理约定删除；`.runtime` vmtools 凭据也已清除。故这些 C++ 文件尚未实际编译/运行，不能视为已验证；报告不会把源码测试算作 PASS。
+
+本轮还尝试把 VS Build Tools 以非管理员方式安装到 `.runtime/toolchain`：bootstrapper 下载成功但安装未落盘（宿主用户非管理员，无法提权），没有产生可用 `cl.exe`；该目录被 `.gitignore` 排除，不属于交付。
 
 ## 4. 尚未完成 / 阻塞
 
