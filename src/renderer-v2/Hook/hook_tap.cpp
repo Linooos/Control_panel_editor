@@ -716,6 +716,13 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
         double width = 0.0;
         std::wstring reason;
     };
+    struct V2L1ShiftRecord {
+        winrt::weak_ref<wux::FrameworkElement> element;
+        int original = 0;
+        int written = 0;
+        V2L1ShiftRecord(wux::FrameworkElement const& fe, int orig, int writtenValue)
+            : element(winrt::make_weak(fe)), original(orig), written(writtenValue) {}
+    };
 
     std::shared_ptr<V2BridgeMailbox> m_v2Box;
     std::unique_ptr<V2BridgeClient> m_v2Client;
@@ -746,10 +753,12 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
     // inserted as direct siblings in the native L1Grid at the SlidersGroup row
     // and existing rows/spans are shifted transactionally.
     wuxc::Grid m_v2L1Fallback{ nullptr };
-    int m_v2L1InsertRow = -1;
-    int m_v2L1InsertedDefs = 0;
-    std::vector<std::pair<winrt::weak_ref<wux::FrameworkElement>, int>> m_v2L1ShiftedRows;
-    std::vector<std::pair<winrt::weak_ref<wux::FrameworkElement>, int>> m_v2L1SpannedRows;
+    std::vector<wuxc::RowDefinition> m_v2L1InsertedDefs;
+    std::vector<V2L1ShiftRecord> m_v2L1ShiftedRows;
+    std::vector<V2L1ShiftRecord> m_v2L1SpannedRows;
+    // A failed/conflicting restore must never be followed by a fresh mount on
+    // a tree whose ownership is uncertain. Only a new ShellHost session clears it.
+    bool m_v2L1Tainted = false;
     double m_v2HostWidth = 0.0;
     bool m_v2HostWarned = false;
     uint64_t m_v2HostWarnGen = ~uint64_t(0);
@@ -1528,85 +1537,44 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
         ~V2SuppressGuard() { flag = false; }
     };
 
-    // Locate the native vertical sliders host without touching the tree.
-    // Requires: SlidersGroup is under L1Grid; a native (non-plugin) Slider is
-    // inside SlidersGroup; an outermost vertical StackPanel ancestor of that
-    // native Slider still lies inside the SlidersGroup subtree. Anything else
-    // is reported as v2_no_safe_host and no plugin row is mounted.
+    // ADR 0003: L1Grid sibling rows are the ONLY accepted Provider-row host.
+    // Do not discover/reuse ordinary StackPanels or ItemsControl's internal
+    // ItemsStackPanel: their layout ownership is not ours, and a foreign child
+    // in ItemsStackPanel faults the native XAML core.
     V2HostProbe ResolveV2HostOnUI() {
         V2HostProbe probe;
-        probe.reason = L"v2_no_safe_host";
+        probe.reason = L"v2_l1_refused";
         try {
-            wux::DependencyObject l1Node = FindNamedElement(L"L1Grid");
-            wux::DependencyObject sgNode = FindNamedElement(L"SlidersGroup");
-            auto sgFe = sgNode ? sgNode.try_as<wux::FrameworkElement>() : nullptr;
-            if (!l1Node || !sgNode || !sgFe) { probe.reason = L"v2_no_safe_host:l1_or_slidersgroup_missing"; return probe; }
-            if (!V2IsDescendantOrSelf(sgNode, l1Node)) { probe.reason = L"v2_no_safe_host:slidersgroup_not_under_l1grid"; return probe; }
-            wuxc::Slider native = FindNativeSlider(sgNode);
-            if (!native) { probe.reason = L"v2_no_safe_host:no_native_slider_anchor"; return probe; }
-            wux::DependencyObject up = wuxm::VisualTreeHelper::GetParent(native);
-            wux::DependencyObject best = nullptr;
-            for (int depth = 0; up && depth < 24; ++depth) {
-                if (V2IsPluginOwnedNode(up)) break;
-                // Never touch ItemsControl's internal items panel (even if a
-                // projection cast to StackPanel succeeds): arbitrary children
-                // fault the native XAML core. Only a plain StackPanel inside
-                // SlidersGroup is a safe direct native host.
-                if (!up.try_as<wuxc::ItemsStackPanel>()) {
-                    if (auto sp = up.try_as<wuxc::StackPanel>()) {
-                        if (sp.Orientation() == wuxc::Orientation::Vertical) best = up;
-                    }
-                }
-                if (up == sgNode) break;
-                up = wuxm::VisualTreeHelper::GetParent(up);
-            }
-            if (!best) {
-                // A plain Grid (L1Grid) with enough width is the safe sibling
-                // fallback. Never insert into the ItemsControl's internal
-                // ItemsStackPanel: raw UIElement children fault the XAML core.
-                if (auto l1g = l1Node.try_as<wuxc::Grid>()) {
-                    double lw = l1g.ActualWidth();
-                    int sgRow = wuxc::Grid::GetRow(sgFe);
-                    if (lw > 0.0 && std::isfinite(lw) && sgRow >= 0) {
-                        probe.host = l1g;
-                        probe.width = lw;
-                        probe.reason.clear();
-                        return probe;
-                    }
-                }
-                // Bounded, value-free shape diagnostics for the runtime tree.
-                wux::DependencyObject d = wuxm::VisualTreeHelper::GetParent(native);
-                for (int k = 0; d && k < 24; ++k) {
-                    std::wstring cn(winrt::get_class_name(d));
-                    std::wstring nm;
-                    double aw = -1.0, ah = -1.0;
-                    if (auto fe = d.try_as<wux::FrameworkElement>()) {
-                        try { nm = std::wstring(fe.Name()); } catch (...) {}
-                        try { aw = fe.ActualWidth(); ah = fe.ActualHeight(); } catch (...) {}
-                    }
-                    int cc = -1;
-                    try { cc = wuxm::VisualTreeHelper::GetChildrenCount(d); } catch (...) {}
-                    LogLine("v2_tree d=" + std::to_string(k) + " type=" + WideToUtf8(cn) +
-                            " name=" + WideToUtf8(nm) + " w=" + std::to_string(aw) + " h=" + std::to_string(ah) +
-                            " children=" + std::to_string(cc) + " isSlidersGroup=" + ((d == sgNode) ? "1" : "0"));
-                    if (d == sgNode) break;
-                    d = wuxm::VisualTreeHelper::GetParent(d);
-                }
-                probe.reason = L"v2_no_safe_host:no_vertical_stackpanel_between_slider_and_slidersgroup";
+            if (m_v2L1Tainted) {
+                probe.reason = L"v2_l1_tainted:restore_conflict";
                 return probe;
             }
-            wuxc::Panel host = best.try_as<wuxc::Panel>();
-            if (!host) { probe.reason = L"v2_no_safe_host:host_cast_failed"; return probe; }
-            double w = host.ActualWidth();
-            if (!(w > 0.0)) {
-                try { host.UpdateLayout(); w = host.ActualWidth(); } catch (...) {}
+            wux::DependencyObject l1Node = FindNamedElement(L"L1Grid");
+            wux::DependencyObject sgNode = FindNamedElement(L"SlidersGroup");
+            auto l1g = l1Node ? l1Node.try_as<wuxc::Grid>() : nullptr;
+            auto sgFe = sgNode ? sgNode.try_as<wux::FrameworkElement>() : nullptr;
+            if (!l1g || !sgNode || !sgFe) { probe.reason = L"v2_l1_refused:l1_or_slidersgroup_missing"; return probe; }
+            if (!V2IsDescendantOrSelf(sgNode, l1g)) { probe.reason = L"v2_l1_refused:slidersgroup_not_under_l1grid"; return probe; }
+            wuxc::Slider native = FindNativeSlider(sgNode);
+            if (!native) { probe.reason = L"v2_l1_refused:no_native_slider_anchor"; return probe; }
+            int sgRow = wuxc::Grid::GetRow(sgFe);
+            if (sgRow < 0 || sgRow > static_cast<int>(l1g.RowDefinitions().Size())) {
+                probe.reason = L"v2_l1_refused:invalid_sg_row";
+                return probe;
             }
-            if (!(w > 0.0) || !std::isfinite(w)) { probe.reason = L"v2_no_safe_host:host_zero_width"; return probe; }
-            probe.host = host;
-            probe.width = w;
+            double lw = l1g.ActualWidth();
+            if (!(lw > 0.0)) {
+                try { l1g.UpdateLayout(); lw = l1g.ActualWidth(); } catch (...) {}
+            }
+            if (!(lw > 0.0) || !std::isfinite(lw)) {
+                probe.reason = L"v2_l1_refused:l1_zero_width";
+                return probe;
+            }
+            probe.host = l1g;
+            probe.width = lw;
             probe.reason.clear();
         } catch (...) {
-            probe.reason = L"v2_no_safe_host:probe_exception";
+            probe.reason = L"v2_l1_refused:probe_exception";
         }
         return probe;
     }
@@ -1720,26 +1688,62 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
             }
         } catch (...) {}
         if (m_v2L1Fallback) {
+            auto grid = m_v2L1Fallback;
+            bool conflict = false;
             try {
-                for (auto& pr : m_v2L1ShiftedRows) {
-                    if (auto fe = pr.first.get()) {
-                        try { wuxc::Grid::SetRow(fe, pr.second); } catch (...) {}
+                // Preflight every live native element before writing anything.
+                for (const auto& pr : m_v2L1ShiftedRows) {
+                    if (auto fe = pr.element.get()) {
+                        if (!V2ParentIsStackPanel(fe, grid) || wuxc::Grid::GetRow(fe) != pr.written) {
+                            conflict = true;
+                            LogLine("v2_l1_restore_conflict field=row current=" +
+                                    std::to_string(wuxc::Grid::GetRow(fe)) +
+                                    " expectedWritten=" + std::to_string(pr.written));
+                            break;
+                        }
                     }
                 }
-                for (auto& pr : m_v2L1SpannedRows) {
-                    if (auto fe = pr.first.get()) {
-                        try { wuxc::Grid::SetRowSpan(fe, pr.second); } catch (...) {}
+                if (!conflict) {
+                    for (const auto& pr : m_v2L1SpannedRows) {
+                        if (auto fe = pr.element.get()) {
+                            if (!V2ParentIsStackPanel(fe, grid) || wuxc::Grid::GetRowSpan(fe) != pr.written) {
+                                conflict = true;
+                                LogLine("v2_l1_restore_conflict field=span current=" +
+                                        std::to_string(wuxc::Grid::GetRowSpan(fe)) +
+                                        " expectedWritten=" + std::to_string(pr.written));
+                                break;
+                            }
+                        }
                     }
                 }
-                for (int di = 0; di < m_v2L1InsertedDefs && m_v2L1InsertRow >= 0; ++di) {
-                    if (m_v2L1InsertRow < (int)m_v2L1Fallback.RowDefinitions().Size()) {
-                        m_v2L1Fallback.RowDefinitions().RemoveAt((uint32_t)m_v2L1InsertRow);
+                if (!conflict) {
+                    for (const auto& pr : m_v2L1ShiftedRows) {
+                        if (auto fe = pr.element.get()) wuxc::Grid::SetRow(fe, pr.original);
+                    }
+                    for (const auto& pr : m_v2L1SpannedRows) {
+                        if (auto fe = pr.element.get()) wuxc::Grid::SetRowSpan(fe, pr.original);
+                    }
+                    // Remove only the exact RowDefinition objects inserted by this
+                    // transaction. Never RemoveAt(old index): native template updates
+                    // may have inserted/removed definitions while we were mounted.
+                    for (const auto& rd : m_v2L1InsertedDefs) {
+                        uint32_t idx = 0;
+                        if (grid.RowDefinitions().IndexOf(rd, idx)) {
+                            grid.RowDefinitions().RemoveAt(idx);
+                        } else {
+                            conflict = true;
+                            LogLine("v2_l1_restore_conflict field=rowdef missingOwnedDefinition");
+                            break;
+                        }
                     }
                 }
-            } catch (...) {}
+            } catch (...) {
+                conflict = true;
+                LogLine("v2_l1_restore_conflict field=exception");
+            }
+            if (conflict) m_v2L1Tainted = true;
             m_v2L1Fallback = nullptr;
-            m_v2L1InsertRow = -1;
-            m_v2L1InsertedDefs = 0;
+            m_v2L1InsertedDefs.clear();
             m_v2L1ShiftedRows.clear();
             m_v2L1SpannedRows.clear();
         }
@@ -2695,8 +2699,9 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
             bool attachOk = true;
             wuxc::Grid fallbackGrid = host.try_as<wuxc::Grid>();
             bool fallbackL1 = fallbackGrid && fallbackGrid == FindNamedElement(L"L1Grid").try_as<wuxc::Grid>();
-            std::vector<std::pair<winrt::weak_ref<wux::FrameworkElement>, int>> shifted, spanned;
-            int sgRow = -1, insertedDefs = 0;
+            std::vector<V2L1ShiftRecord> shifted, spanned;
+            std::vector<wuxc::RowDefinition> insertedDefs;
+            int sgRow = -1;
             if (fallbackL1) {
                 auto sgNode = FindNamedElement(L"SlidersGroup");
                 auto sgFe = sgNode ? sgNode.try_as<wux::FrameworkElement>() : nullptr;
@@ -2715,11 +2720,13 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
                         int r = wuxc::Grid::GetRow(fe);
                         int rs = wuxc::Grid::GetRowSpan(fe);
                         if (r >= sgRow) {
-                            shifted.emplace_back(winrt::make_weak(fe), r);
-                            wuxc::Grid::SetRow(fe, r + (int)localRows.size());
+                            int written = r + (int)localRows.size();
+                            wuxc::Grid::SetRow(fe, written);
+                            shifted.emplace_back(fe, r, written);
                         } else if (rs > 1 && r + rs > sgRow) {
-                            spanned.emplace_back(winrt::make_weak(fe), rs);
-                            wuxc::Grid::SetRowSpan(fe, rs + (int)localRows.size());
+                            int written = rs + (int)localRows.size();
+                            wuxc::Grid::SetRowSpan(fe, written);
+                            spanned.emplace_back(fe, rs, written);
                         }
                     }
                     for (size_t di = 0; di < localRows.size(); ++di) {
@@ -2728,13 +2735,37 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
                         uint32_t at = (uint32_t)(sgRow + (int)di);
                         if (at < fallbackGrid.RowDefinitions().Size()) fallbackGrid.RowDefinitions().InsertAt(at, rd);
                         else fallbackGrid.RowDefinitions().Append(rd);
-                        ++insertedDefs;
+                        insertedDefs.push_back(rd);
                     }
                 } catch (...) {
-                    for (auto& pr : shifted) if (auto fe = pr.first.get()) { try { wuxc::Grid::SetRow(fe, pr.second); } catch (...) {} }
-                    for (auto& pr : spanned) if (auto fe = pr.first.get()) { try { wuxc::Grid::SetRowSpan(fe, pr.second); } catch (...) {} }
-                    for (int di = 0; di < insertedDefs; ++di) { try { fallbackGrid.RowDefinitions().RemoveAt((uint32_t)sgRow); } catch (...) {} }
-                    LogLine("v2_l1_fallback_shift_failed");
+                    bool rollbackConflict = false;
+                    for (auto& pr : shifted) {
+                        if (auto fe = pr.element.get()) {
+                            if (V2ParentIsStackPanel(fe, fallbackGrid) && wuxc::Grid::GetRow(fe) == pr.written) {
+                                try { wuxc::Grid::SetRow(fe, pr.original); } catch (...) { rollbackConflict = true; }
+                            } else rollbackConflict = true;
+                        }
+                    }
+                    for (auto& pr : spanned) {
+                        if (auto fe = pr.element.get()) {
+                            if (V2ParentIsStackPanel(fe, fallbackGrid) && wuxc::Grid::GetRowSpan(fe) == pr.written) {
+                                try { wuxc::Grid::SetRowSpan(fe, pr.original); } catch (...) { rollbackConflict = true; }
+                            } else rollbackConflict = true;
+                        }
+                    }
+                    for (const auto& rd : insertedDefs) {
+                        try {
+                            uint32_t idx = 0;
+                            if (fallbackGrid.RowDefinitions().IndexOf(rd, idx)) fallbackGrid.RowDefinitions().RemoveAt(idx);
+                            else rollbackConflict = true;
+                        } catch (...) { rollbackConflict = true; }
+                    }
+                    if (rollbackConflict) {
+                        m_v2L1Tainted = true;
+                        LogLine("v2_l1_fallback_shift_rollback_conflict");
+                    } else {
+                        LogLine("v2_l1_fallback_shift_failed_rolled_back");
+                    }
                     for (auto& r : localRows) for (auto& st : r->sliders) { if (st) { st->alive = false; CancelV2Slider(st); st->slider = nullptr; } }
                     return false;
                 }
@@ -2761,9 +2792,30 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
                     } catch (...) {}
                 }
                 if (fallbackL1) {
-                    for (auto& pr : shifted) if (auto fe = pr.first.get()) { try { wuxc::Grid::SetRow(fe, pr.second); } catch (...) {} }
-                    for (auto& pr : spanned) if (auto fe = pr.first.get()) { try { wuxc::Grid::SetRowSpan(fe, pr.second); } catch (...) {} }
-                    for (int di = 0; di < insertedDefs; ++di) { try { fallbackGrid.RowDefinitions().RemoveAt((uint32_t)sgRow); } catch (...) {} }
+                    bool rollbackConflict = false;
+                    for (auto& pr : shifted) if (auto fe = pr.element.get()) {
+                        try {
+                            if (V2ParentIsStackPanel(fe, fallbackGrid) && wuxc::Grid::GetRow(fe) == pr.written) wuxc::Grid::SetRow(fe, pr.original);
+                            else rollbackConflict = true;
+                        } catch (...) { rollbackConflict = true; }
+                    }
+                    for (auto& pr : spanned) if (auto fe = pr.element.get()) {
+                        try {
+                            if (V2ParentIsStackPanel(fe, fallbackGrid) && wuxc::Grid::GetRowSpan(fe) == pr.written) wuxc::Grid::SetRowSpan(fe, pr.original);
+                            else rollbackConflict = true;
+                        } catch (...) { rollbackConflict = true; }
+                    }
+                    for (const auto& rd : insertedDefs) {
+                        try {
+                            uint32_t idx = 0;
+                            if (fallbackGrid.RowDefinitions().IndexOf(rd, idx)) fallbackGrid.RowDefinitions().RemoveAt(idx);
+                            else rollbackConflict = true;
+                        } catch (...) { rollbackConflict = true; }
+                    }
+                    if (rollbackConflict) {
+                        m_v2L1Tainted = true;
+                        LogLine("v2_rows_attach_rollback_conflict");
+                    }
                 }
                 for (auto& r : localRows) {
                     for (auto& st : r->sliders) { if (st) { st->alive = false; CancelV2Slider(st); st->slider = nullptr; } }
@@ -2775,8 +2827,7 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
             m_v2Rows = std::move(localRows);
             if (fallbackL1) {
                 m_v2L1Fallback = fallbackGrid;
-                m_v2L1InsertRow = sgRow;
-                m_v2L1InsertedDefs = insertedDefs;
+                m_v2L1InsertedDefs = std::move(insertedDefs);
                 m_v2L1ShiftedRows = std::move(shifted);
                 m_v2L1SpannedRows = std::move(spanned);
                 LogLine("v2_l1_fallback_attached rows=" + std::to_string(m_v2Rows.size()) + " insertRow=" + std::to_string(sgRow));

@@ -1,0 +1,51 @@
+# Renderer v3 / PLAN-v3 实施与验证记录
+
+本文件只记录已经实际执行的 v3 工作；未执行项不写成通过。基线证据见 `docs/EVIDENCE-v2.md`。
+
+## 2026-12-26 · V0 文档与评审
+
+- 提交 `aa18e5c`：PLAN-v3 复审签收后的 DRAFT-2、ADR 0003、MCP 自定义控件 spec、v2 证据账本。
+- 首轮三路评审均 REVISE；DRAFT-2 §8 修订后三路均 APPROVED WITH GATES（`docs/reviews/v3-*round2.md`）。
+- ADR/spec 首轮复核：架构 3 blockers、安全 4+ blockers；针对文档修订后（栈/恢复只称待验、日志按不可信输出、唯一 BuildLaunchPlan、有状态 MCP 会话、revision 新草稿、baseSha256 测试向量、AST 不声称无网络等）两路再评为 APPROVED WITH GATES，剩余为实现前测试 gate，不是已完成承诺。
+
+## S2（进行中）· 只接受 L1Grid 宿主并强化行事务
+
+源码改动仅 `src/renderer-v2/Hook/hook_tap.cpp`；未修改 frozen v1，未声称 S2 全部门已过。
+
+### 已实现
+
+1. `ResolveV2HostOnUI` 删除普通竖向 StackPanel 优先发现分支，只接受唯一 `L1Grid` + `SlidersGroup` + 原生 Slider 锚点，校验 sgRow、宽度；失败码 `v2_l1_refused:*`。
+2. 恢复记录改为强类型 `{weak element, original, written}`；插入 `RowDefinition` 使用强引用 vector（不再是下标计数/连续 RemoveAt）。
+3. 卸载先预检所有存活元素仍在 L1Grid 且当前行/跨行等于插件写入值，再恢复；按每个 RowDefinition 对象 `IndexOf` 移除；异常/不匹配置 `v2_l1_tainted`，后续不再挂载，保留 conflict 日志。
+4. 挂载失败回滚同样仅在父身份/当前值匹配时还原，并按对象身份移除已插入定义；冲突则 taint。
+5. 原 `InsertRow` 下标计数和 `pair<weak_ref,int>` 已移除。
+
+### 已实测
+
+- 真实 Win11 clone，源码经 vmrun 上传到 guest `C:\WCB\wcb\src\renderer-v2\Hook\hook_tap.cpp`。
+- guest MSVC 19.44 + SDK 10.0.26100.0 `/std:c++20 /utf-8 /O2 /LD /MD` 编译配置全部成功；仅有既有 winrt 头 `C4002 GetCurrentTime` warning；日志 [v3-s2-hook-msvc.log](../artifacts/build/v3-s2-hook-msvc.log)。
+- candidate DLL 大小 **811,008 bytes**，SHA-256 **`9A404F76E1064ADD29F2E74F885DFA807F029E30A70586FA0FEE7FD43B01F21D`**；归档 [WinControlBar.Hook-v3-s2-candidate.dll](../artifacts/build/WinControlBar.Hook-v3-s2-candidate.dll)。未覆盖最终 v2 dist，待完整 gate 后再定版。
+- clone 中停旧进程、复制 candidate 到安装位，重启真实官方 `WinControlBar.exe`；catalog 默认 hash `42fc1b1f…26119a0` 保持一致（尝试重新拷 catalog 被 ACL 拒绝，但现有安装文件 SHA 已核对正确）。
+- VM 重启后宿主网络为 link-local，本次转用 vmrun guest 交互控制与截图，不影响 clone 内 loopback Hub/Provider。
+- Hook 实际日志（[v3-s2-hook.log](../artifacts/e2e/v3-s2-hook.log)）：
+
+```text
+v2_catalog_loaded ... catalogVersion=2026.12.26.2 ... catalogHash=42fc1b1f...26119a0
+v2 Hook catalog gate=ok
+v2_bridge_started
+v2_bridge_authenticated
+... AdviseVisualTreeChange OK
+... Subclassed ControlCenterWindow
+... v2_l1_fallback_attached rows=1 insertRow=1
+... v2_rows_built rows=1 hostW=358.000000 ... palette=engineering_placeholder
+... v2_tiles_built count=3 ... style=neutral_placeholder
+```
+
+- 截图 [v3-s2-hardened.png](../artifacts/e2e/v3-s2-hardened.png)：真实 AeroFlyout 中 Fan duty 滑块 40%、Boost/Reset 按钮、Auto/Boost/Quiet 三个 Provider tiles 与原生 tiles/系统音量同时可见；没有旧普通 StackPanel 路径，走 hardening 后 L1Grid 分支。截图同样直观显示仍为 placeholder 字体/按钮/tile，视觉验收尚未通过。
+
+### 尚未验证（不声明完成）
+
+- 本次 candidate 的拖动/点击事件回归（只重新确认挂载渲染与认证）。
+- 卸载恢复、退出接管恢复、原 row/span/RowDefinitions 逐项 before/after 相等截图或标签。
+- 原生挂载中修改行/增删定义、第 k 项失败、weak_ref 失效、重复开合 100 次等故障注入自动测试。
+- S1 原生视觉、App v3/A1、MCP/M1/M2 尚未开始生产实现。
