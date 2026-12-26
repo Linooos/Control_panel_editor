@@ -256,3 +256,11 @@ v2_tiles_built count=2 ... canvas=324x288 style=neutral_placeholder
   - 这证明现 placeholder 的 visual token/尺寸并非原生：native tile slot 是 96×88 + 6/4 margin，native segmented button 高 48、不是当前粗边框灰底模板。
 - 编译成功，探针候选 [WinControlBar.Hook-v3-s1probe.dll](../artifacts/build/WinControlBar.Hook-v3-s1probe.dll)（828,416 bytes，SHA-256 `F53C4028893B6BB689441507042EE96575B2E907DA6D9488EDD77CDC408AEEE4`），clone 实测通过。
 - **本轮只采集，不冒充视觉修复**：placeholder 视觉仍未改成原生，CornerRadius 和字体实际渲染还需进一步模板/视觉采样；S1 Gate 未通过。
+
+## S1（首版实测视觉，未关闭 Gate）· Provider tile 采用原生测量色板 · 第 12 轮
+
+- `MakeV2TileVisual` Light 改为测量得到的 native 控件 tokens：normalBg `ARGB(0xB3,255,255,255)`、normalFg `ARGB(0xE4,0,0,0)`；active/背景/边框改为中性色，不再使用早期自创蓝色 active 和低透明灰底；圆角 6→4（WinUI 常用圆角，仍未从 presenter 精确测得）。Dark 保留原保守 fallback，未声称对齐。`v2_tiles_built ... style=native_probe_measured_v1`。
+- clone 真实渲染 MSVC 构建成功 [v3-s1-visual-msvc.log](../artifacts/build/v3-s1-visual-msvc.log)；部署重跑日志 `v2_tiles_built count=2 theme=1 canvas=324x288 style=native_probe_measured_v1`，见 [v3-s1-native-visual-hook.log](../artifacts/e2e/v3-s1-native-visual-hook.log)。
+- 实机截图 [v3-s1-native-visual.png](../artifacts/e2e/v3-s1-native-visual.png)：Provider Auto/Boost 不再是明显灰底占位块，呈原生相近白底细边、圆角、图标+标题布局；两枚可见 tile 与原生其余控件协调明显改善，Fan duty 仍在 tile 上方。
+- 候选归档 [WinControlBar.Hook-v3-s1-visual.dll](../artifacts/build/WinControlBar.Hook-v3-s1-visual.dll)：828,416 bytes，SHA-256 `266295A21C8CC823D737C81C85FF802FF0A36C1FEBD6EA6E54A503CD6FA54A74`。
+- **S1 未完成**：active/pressed/hover/focus、disabled、半选 Split、dark/HC、DPI/字体缩放、精确圆角/边框与源生模板仍未经全量测量/截图；视觉采样的 activeBg/边框为推断而非实测，不能标 S1 Gate 通过。M2 审批运行、M1 托盘/正式 SDK、S2 恢复故障矩阵仍待。

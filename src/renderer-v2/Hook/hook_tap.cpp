@@ -2058,18 +2058,18 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
     }
 
     V2TileVisual MakeV2TileVisual(wux::ElementTheme theme) {
-        // Neutral, theme-aware placeholder palette for the fixed tile kinds.
-        // Native tile samples were not measured; parameters are intentionally
-        // conservative and logged once per overlay build.
+        // Light tokens follow the measured native PaginatedToggleButton
+        // (ARGB 179 white background / ARGB 228 black foreground / 1px border).
+        // Dark remains a conservative theme fallback until sampled.
         V2TileVisual v;
         using winrt::Windows::UI::ColorHelper;
         if (theme == wux::ElementTheme::Light) {
-            v.normalBg = wuxm::SolidColorBrush(ColorHelper::FromArgb(0x14, 0x00, 0x00, 0x00));
-            v.activeBg = wuxm::SolidColorBrush(ColorHelper::FromArgb(0x30, 0x00, 0x5A, 0x9E));
-            v.normalBorder = wuxm::SolidColorBrush(ColorHelper::FromArgb(0x22, 0x00, 0x00, 0x00));
-            v.activeBorder = wuxm::SolidColorBrush(ColorHelper::FromArgb(0x80, 0x00, 0x5A, 0x9E));
-            v.normalFg = wuxm::SolidColorBrush(ColorHelper::FromArgb(0xFF, 0x1A, 0x1A, 0x1A));
-            v.activeFg = wuxm::SolidColorBrush(ColorHelper::FromArgb(0xFF, 0xFF, 0xFF, 0xFF));
+            v.normalBg = wuxm::SolidColorBrush(ColorHelper::FromArgb(0xB3, 0xFF, 0xFF, 0xFF));
+            v.activeBg = wuxm::SolidColorBrush(ColorHelper::FromArgb(0x26, 0x00, 0x00, 0x00));
+            v.normalBorder = wuxm::SolidColorBrush(ColorHelper::FromArgb(0x18, 0x00, 0x00, 0x00));
+            v.activeBorder = wuxm::SolidColorBrush(ColorHelper::FromArgb(0x33, 0x00, 0x00, 0x00));
+            v.normalFg = wuxm::SolidColorBrush(ColorHelper::FromArgb(0xE4, 0x00, 0x00, 0x00));
+            v.activeFg = wuxm::SolidColorBrush(ColorHelper::FromArgb(0xE4, 0x00, 0x00, 0x00));
         } else {
             v.normalBg = wuxm::SolidColorBrush(ColorHelper::FromArgb(0x14, 0xFF, 0xFF, 0xFF));
             v.activeBg = wuxm::SolidColorBrush(ColorHelper::FromArgb(0x3A, 0x4C, 0xC2, 0xFF));
@@ -2078,7 +2078,7 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
             v.normalFg = wuxm::SolidColorBrush(ColorHelper::FromArgb(0xFF, 0xFF, 0xFF, 0xFF));
             v.activeFg = wuxm::SolidColorBrush(ColorHelper::FromArgb(0xFF, 0xFF, 0xFF, 0xFF));
         }
-        v.radius = wux::CornerRadiusHelper::FromUniformRadius(6.0);
+        v.radius = wux::CornerRadiusHelper::FromUniformRadius(4.0);
         return v;
     }
 
@@ -3235,7 +3235,7 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
                 std::ostringstream oss;
                 oss << "v2_tiles_built count=" << m_v2Tiles.size() << " theme=" << (int)theme
                     << " canvas=" << gvW << "x" << gvH
-                    << " style=neutral_placeholder (native tile sample unmeasured)";
+                    << " style=native_probe_measured_v1";
                 LogLine(oss.str());
             }
             SyncV2TilePositionsOnUI();
