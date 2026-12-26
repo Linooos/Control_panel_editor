@@ -337,3 +337,16 @@ v2_tiles_built count=2 ... canvas=324x288 style=neutral_placeholder
   - 正常选中 runtime → Approve 安装→ Start 启动真实 Python provider 输出 SERVICE_PROVIDER_OK→正常退出0→状态 Stopped/日志捕获。
   - 同 id 运行中二次 Start `already_running`；切到另一真实 CPython 后旧 approval Start `runtime_changed_reapproval_required`；未知 id Stop 无异常。
   - 之前 staging/install/probe/managed 168 项全部保持通过。
+
+## M2（审批/运行页面首版接线与实机空态）· 第 17 轮
+
+- 新增 `Views/CustomControlsPage.xaml(.cs)` 与导航“已批准的控件”（中英 Loc）：
+  - 常驻警告明确“以当前 Windows 用户权限运行生成的 Python 代码；不是沙箱，代码可访问个人文件、凭据/密钥并联网”；提权时 Warning InfoBar 与 Approve/Start 禁用。
+  - Runtime 会话卡片：显示 `AbsolutePath/Version/SHA`；`FileOpenPicker` 仅 `.exe`，经 `InitializeWithWindow` 绑定窗口；选择后调 `SelectRuntimeAsync`，坏路径错误 InfoBar。
+  - 草稿/待审卡片：显示 id/revision/state/三槽文件大小+SHA/baseSha/validation/syntaxCheck；只有 `ready_for_review` 显示独立“批准并安装（不会启动）”按钮，调用 service Approve。
+  - 已安装卡片：显示 runtime 路径/版本/SHA、完整 argv、cwd、launcher/payload SHA、安装文件大小/SHA；独立“启动（普通用户代码）/停止”按钮（非默认焦点）；显示真实受管进程状态/PID/exit，不可信第三方日志提示及最近 40 行脱敏/截断内存尾部。
+  - StateChanged 合并重建列表；500ms timer 只刷新运行状态/日志，不抢焦点或重建按钮。
+- App/MainWindow 已引用新页面；Service 已接 Runtime select/Approve/Start/Stop。仍不能通过 MCP approve/run；无卸载、runs.json、托盘点、错误态/提权实机、完整批准/启动 UI 点击截图待补。
+- self-contained 重新 publish 并部署 clone，实测新 App exe SHA `636c6961…41d4dd`、dll `c0a134c8…82230`、随包 Hook `266295a2…54a74`、catalog `42fc1b1f…6119a0`；`controls\sdk\wcb\v2\__init__.py` 与 `controls\launcher.py` 均随 publish 输出。
+- 真机截图 [v3-controls-ui-empty.png](../artifacts/e2e/v3-controls-ui-empty.png)：实际 WinUI 页面显示常驻第三方代码警告、未选 runtime/空草稿/空安装卡片、独立选择按钮；页面无崩溃；Hub/Hook 与真实 Control Center 仍正常。**本轮未在真机做文件选择器选 runtime/批准/启动点击**，这些由 179 项自动化实际 CPython 服务测试覆盖服务逻辑，UI 点击仍需后续验证。
+- 构建 0 warnings/0 errors：[v3-app-controls-ui.log](../artifacts/build/v3-app-controls-ui.log)、[v3-app-controls-ui-publish.log](../artifacts/build/v3-app-controls-ui-publish.log)。

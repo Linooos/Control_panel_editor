@@ -109,6 +109,7 @@ public sealed partial class MainWindow : Window
         NavActions.Content = Loc.T("nav_actions");
         NavSliderArea.Content = Loc.T("nav_slider_area");
         NavMcp.Content = Loc.T("nav_mcp");
+        NavCustomControls.Content = Loc.T("nav_customcontrols");
         if (NavView.SettingsItem is NavigationViewItem settingsItem)
         {
             settingsItem.Content = Loc.T("nav_settings");
@@ -177,6 +178,7 @@ public sealed partial class MainWindow : Window
                 case "actions": ContentFrame.Navigate(typeof(CustomActionsPage)); break;
                 case "sliderarea": ContentFrame.Navigate(typeof(SliderAreaPage)); break;
                 case "mcp": ContentFrame.Navigate(typeof(McpPage)); break;
+                case "customcontrols": ContentFrame.Navigate(typeof(CustomControlsPage)); break;
             }
         }
     }
