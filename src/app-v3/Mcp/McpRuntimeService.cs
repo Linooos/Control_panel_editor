@@ -1,5 +1,6 @@
 using System.Net.Sockets;
 using System.Security.Principal;
+using WinControlBar.App.Controls;
 using WinControlBar.App.Services;
 
 namespace WinControlBar.App.Mcp;
@@ -17,26 +18,33 @@ public sealed class McpRuntimeService
     private readonly string _secretPath;
     private readonly int _port;
     private readonly Func<bool> _elevatedCheck;
+    private readonly string _authoringRoot;
+    private readonly string _stateDir;
     private McpSecretStore? _store;
     private McpProtocolEngine? _engine;
     private LoopbackMcpServer? _server;
+    private CustomControlStore? _controls;
     private string _token = "";
 
     public event Action? StateChanged;
 
-    public McpRuntimeService(string? secretPath = null, int port = DefaultPort, Func<bool>? elevatedCheck = null)
+    public McpRuntimeService(string? secretPath = null, int port = DefaultPort, Func<bool>? elevatedCheck = null,
+        string? authoringRoot = null, string? stateDir = null)
     {
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         _secretPath = secretPath ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            local,
             "WinControlBar", "v3", "mcp-secret.json");
         _port = port;
         _elevatedCheck = elevatedCheck ?? IsProcessElevated;
+        _authoringRoot = authoringRoot ?? Path.Combine(local, "WinControlBarDeck", "authoring");
+        _stateDir = stateDir ?? Path.Combine(local, "WinControlBar", "v3");
     }
 
     public bool IsRunning { get { lock (_gate) return _server?.IsRunning == true; } }
     public int Port { get { lock (_gate) return _server?.IsRunning == true ? _server.Port : 0; } }
     public string? Endpoint { get { lock (_gate) return _server?.IsRunning == true ? _server.Endpoint : null; } }
-    public string AccessLevel => "read_only";
+    public McpAccessLevel AccessLevel { get { lock (_gate) return _engine?.Level ?? McpAccessLevel.ReadOnly; } }
     public string? LastErrorCode { get; private set; }
     public string TokenFingerprint { get { lock (_gate) return _engine?.TokenFingerprint ?? ""; } }
 
@@ -74,7 +82,11 @@ public sealed class McpRuntimeService
                     return false;
                 }
             }
-            var backend = new V2McpReadBackend(new V2HubClient(), () => _engine?.Level ?? McpAccessLevel.ReadOnly);
+            CustomControlStore controls;
+            try { controls = new CustomControlStore(_authoringRoot, _stateDir); }
+            catch (ControlStoreException ex)
+            { LastErrorCode = "control_store_" + ex.Code; return false; }
+            var backend = new V2McpReadBackend(new V2HubClient(), () => _engine?.Level ?? McpAccessLevel.ReadOnly, controls);
             var engine = new McpProtocolEngine(token, backend, McpAccessLevel.ReadOnly);
             var server = new LoopbackMcpServer(engine, _port);
             try { server.Start(); }
@@ -92,6 +104,7 @@ public sealed class McpRuntimeService
             }
             _engine = engine;
             _server = server;
+            _controls = controls;
             _token = token;
         }
         StateChanged?.Invoke();
@@ -106,6 +119,7 @@ public sealed class McpRuntimeService
             server = _server;
             _server = null;
             _engine = null;
+            _controls = null;
             _token = "";
         }
         if (server != null) await server.DisposeAsync();
@@ -170,6 +184,25 @@ public sealed class McpRuntimeService
 
     public IReadOnlyList<McpToolDefinition> Tools()
     {
-        lock (_gate) return _engine?.ListTools(McpAccessLevel.ReadOnly) ?? Array.Empty<McpToolDefinition>();
+        lock (_gate) return _engine?.ListTools(_engine.Level) ?? Array.Empty<McpToolDefinition>();
+    }
+
+    /// <summary>
+    /// Draft writes are an explicit current-session elevation and only permit
+    /// staging files; they still expose no approve/install/launch tool.
+    /// </summary>
+    public bool SetDraftWritesEnabled(bool enabled)
+    {
+        bool ok = false;
+        lock (_gate)
+        {
+            if (_engine != null && _server?.IsRunning == true && _controls != null)
+            {
+                _engine.SetAccessLevel(enabled ? McpAccessLevel.Draft : McpAccessLevel.ReadOnly);
+                ok = true;
+            }
+        }
+        if (ok) StateChanged?.Invoke();
+        return ok;
     }
 }

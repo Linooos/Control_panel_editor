@@ -56,6 +56,19 @@
                     BorderThickness="1" CornerRadius="8" Padding="18,14">
                 <StackPanel Spacing="8">
                     <TextBlock x:Name="McpToolsTitleText" Text="当前允许的工具（只读）" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <TextBlock x:Name="McpDraftToggleLabel" Text="允许 Agent 写入 staging 草稿" />
+                            <TextBlock x:Name="McpDraftToggleDesc" Text="仅写隔离草稿目录；不安装、不启动、不改 catalog。关闭 MCP 或重启 App 后恢复只读。" FontSize="12" TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <ToggleSwitch x:Name="McpDraftToggle" Grid.Column="1" MinWidth="0" OnContent="" OffContent=""
+                                      Toggled="McpDraftToggle_Toggled" VerticalAlignment="Center" />
+                    </Grid>
                     <TextBlock x:Name="McpToolsText" Text="" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                     <TextBlock x:Name="McpDraftUnavailableText" FontSize="12" TextWrapping="Wrap"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

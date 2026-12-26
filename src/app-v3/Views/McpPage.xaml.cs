@@ -11,6 +11,7 @@ public sealed partial class McpPage : Page
     private readonly DispatcherTimer _auditTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private bool _loaded;
     private bool _syncingToggle;
+    private bool _syncingDraft;
     private bool _busy;
     private bool _revealed;
 
@@ -70,6 +71,16 @@ public sealed partial class McpPage : Page
         McpStatusDetailText.Text = on ? L("mcp_status_on_detail") : L("mcp_status_off_detail");
         McpEndpointText.Text = on ? (L("mcp_endpoint_fmt").Replace("{0}", App.Mcp.Endpoint ?? "")) : "";
         McpLevelText.Text = on ? L("mcp_level_readonly") : "";
+        if (on && App.Mcp.AccessLevel == McpAccessLevel.Draft) McpLevelText.Text = L("mcp_level_draft");
+        _syncingDraft = true;
+        try
+        {
+            McpDraftToggle.IsOn = on && App.Mcp.AccessLevel == McpAccessLevel.Draft;
+            McpDraftToggle.IsEnabled = on && !_busy;
+        }
+        finally { _syncingDraft = false; }
+        McpDraftToggleLabel.Text = L("mcp_draft_toggle");
+        McpDraftToggleDesc.Text = L("mcp_draft_toggle_desc");
         McpRevealButton.Content = _revealed ? L("mcp_hide") : L("mcp_show");
         McpCopyTokenButton.IsEnabled = on;
         McpRotateButton.IsEnabled = on && !_busy;
@@ -131,6 +142,29 @@ public sealed partial class McpPage : Page
         if (!App.Mcp.IsRunning) return;
         _revealed = !_revealed;
         SyncFromService();
+    }
+
+    private void McpDraftToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_syncingDraft || _busy || !App.Mcp.IsRunning) return;
+        bool want = McpDraftToggle.IsOn;
+        _busy = true;
+        try
+        {
+            if (!App.Mcp.SetDraftWritesEnabled(want))
+            {
+                ShowError("draft_level_unavailable");
+            }
+            else
+            {
+                McpErrorBar.IsOpen = false;
+            }
+        }
+        finally
+        {
+            _busy = false;
+            SyncFromService();
+        }
     }
 
     private void CopyText(string text, string okKey)

@@ -220,15 +220,20 @@ static int ErrorCode(string? body) => JsonDocument.Parse(body!).RootElement.GetP
     try
     {
         string secret = Path.Combine(dir, "mcp-secret.json");
-        var elevated = new McpRuntimeService(secret, 0, () => true);
+        string authoring = Path.Combine(dir, "authoring");
+        string stateDir = Path.Combine(dir, "state");
+        var elevated = new McpRuntimeService(secret, 0, () => true, authoring, stateDir);
         Check(!elevated.IsRunning, "runtime: starts disabled");
         Check(!elevated.Start() && !elevated.IsRunning && elevated.LastErrorCode == "elevated_app_refused", "runtime: elevated refused");
 
-        var svc = new McpRuntimeService(secret, 0, () => false);
+        var svc = new McpRuntimeService(secret, 0, () => false, authoring, stateDir);
         Check(!svc.IsRunning && svc.Endpoint == null && svc.Tools().Count == 0, "runtime: initial stopped read-only no endpoint");
         Check(svc.Start() && svc.IsRunning && svc.Port > 0 && svc.Endpoint != null, "runtime: explicit start on ephemeral loopback");
         Check(svc.TryCopyToken(out string t1) && t1.Length == 64, "runtime: token available only through explicit copy");
         Check(svc.Tools().Count == 3 && svc.Tools().All(t => !t.Name.Contains("approve")), "runtime: only read-only tools");
+        Check(svc.AccessLevel == McpAccessLevel.ReadOnly && !elevated.SetDraftWritesEnabled(true), "runtime: starts readonly and stopped service rejects draft elevation");
+        Check(svc.SetDraftWritesEnabled(true) && svc.AccessLevel == McpAccessLevel.Draft, "runtime: explicit session gesture enables staging writes");
+        Check(svc.Tools().Count == 9 && svc.Tools().Any(t => t.Name == "custom_control_create") && svc.Tools().All(t => !t.Name.Contains("approve") && !t.Name.Contains("launch")), "runtime: draft adds staging tools only");
         string redacted = svc.BuildClientConfigJson(false) ?? "";
         string full = svc.BuildClientConfigJson(true) ?? "";
         Check(redacted.Contains(svc.Endpoint!) && !redacted.Contains(t1), "runtime: config redaction hides token");
@@ -255,6 +260,19 @@ static int ErrorCode(string? body) => JsonDocument.Parse(body!).RootElement.GetP
         string callBody = await rCall.Content.ReadAsStringAsync();
         Check(callBody.Contains("no_discovery") && callBody.Contains("\"isError\":false"), "runtime: wcb_status with no Hub returns safe state");
         Check(!callBody.Contains(t1), "runtime: tool response has no token");
+        // The session was opened after the explicit Draft elevation and can
+        // create only staging files.
+        var rInitDraft = await PostRuntime(init, t1);
+        string sDraft = rInitDraft.Headers.GetValues("Mcp-Session-Id").Single();
+        _ = await PostRuntime("""{"jsonrpc":"2.0","method":"notifications/initialized"}""", t1, sDraft, "2025-06-18");
+        var rCreate = await PostRuntime("""{"jsonrpc":"2.0","id":32,"method":"tools/call","params":{"name":"custom_control_create","arguments":{"id":"local.runtime","name":"Runtime Draft"}}}""", t1, sDraft, "2025-06-18");
+        string createBody = await rCreate.Content.ReadAsStringAsync();
+        Check(createBody.Contains("custom_control_draft_created") && !createBody.Contains("\"isError\":true"), "runtime: draft session can create staging control");
+        Check(File.Exists(Path.Combine(authoring, "local.runtime", "1", "custom-control.json")), "runtime: draft file is under injected staging root only");
+        var rApprove = await PostRuntime("""{"jsonrpc":"2.0","id":33,"method":"tools/call","params":{"name":"custom_control_approve","arguments":{"id":"local.runtime"}}}""", t1, sDraft, "2025-06-18");
+        Check((await rApprove.Content.ReadAsStringAsync()).Contains("Unknown tool"), "runtime: draft cannot approve/install/launch");
+        Check(svc.SetDraftWritesEnabled(false) && svc.Tools().Count == 3, "runtime: draft write permission can be revoked explicitly");
+        Check(svc.SetDraftWritesEnabled(true), "runtime: re-enable draft for stop-reset assertion");
 
         string t2 = "";
         Check(svc.TryRotateToken(out _) && svc.TryCopyToken(out t2) && t2 != t1, "runtime: rotate changes token");
@@ -264,15 +282,17 @@ static int ErrorCode(string? body) => JsonDocument.Parse(body!).RootElement.GetP
         Check(newAfter.StatusCode == System.Net.HttpStatusCode.OK, "runtime: new token works after rotate");
         Check(svc.Audit().Count > 0 && svc.Audit().All(a => !a.TokenFingerprint.Contains(t2)), "runtime: audit populated without raw token");
 
-        var conflict = new McpRuntimeService(Path.Combine(dir, "other-secret.json"), svc.Port, () => false);
+        var conflict = new McpRuntimeService(Path.Combine(dir, "other-secret.json"), svc.Port, () => false,
+            Path.Combine(dir, "authoring2"), Path.Combine(dir, "state2"));
         Check(!conflict.Start() && !conflict.IsRunning && conflict.LastErrorCode == "port_unavailable", "runtime: occupied port reports explicit error");
         int port = svc.Port;
         await svc.StopAsync();
         Check(!svc.IsRunning && svc.Endpoint == null, "runtime: stop idempotent first");
         await svc.StopAsync();
         Check(!svc.IsRunning, "runtime: stop idempotent second");
-        var restart = new McpRuntimeService(secret, port, () => false);
+        var restart = new McpRuntimeService(secret, port, () => false, authoring, stateDir);
         Check(restart.Start(), "runtime: port released after stop; persisted DPAPI token reused");
+        Check(restart.AccessLevel == McpAccessLevel.ReadOnly && restart.Tools().Count == 3, "runtime: restart defaults read-only despite prior draft session");
         string t3 = "";
         Check(restart.TryCopyToken(out t3) && t3 == t2, "runtime: persisted token reload matches rotated value");
         await restart.StopAsync();

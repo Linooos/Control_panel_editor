@@ -235,3 +235,13 @@ v2_tiles_built count=2 ... canvas=324x288 style=neutral_placeholder
 - UI 审批/拒绝/运行/停止/卸载、Draft 档显式升档授权、staging root 接线尚未实现。
 - 安全边界：已实现路径/配额/CAS/状态核心和测试，但未完成真实 junction/symlink/硬链接/并发/磁盘篡改全套攻防；未达到 M2 Gate，不能对外宣称可安装自定义控件。
 - M1 托盘计数、正式 MCP SDK 联调、S1/S2 仍未完成。
+
+## M2（staging 档已接运行时/UI，不含审批运行）· 显式草稿写入开关 · 第 10 轮
+
+- `McpRuntimeService` 构造默认只读、App 每次启动不升档；Start 初始化真实 staging root `%LOCALAPPDATA%\WinControlBarDeck\authoring` 与 App 私有 stateDir，并以带 `CustomControlStore` 的只读后端创建 engine。
+- `SetDraftWritesEnabled(bool)` 仅在服务运行且 store 可用时有效；显式升 Draft 后 tools 从 3 变 9（+6 staging 工具），engine 清空全部 session；降回只读同样清 session；Stop/重启后必回只读。不会因 token 轮换把只读升为 Draft。无 approve/install/launch 任何入口。
+- `McpPage` 增加显式开关“允许 Agent 写入 staging 草稿”：MCP 未运行时禁用；开启后显示 Draft 档说明，仍提示无安装/运行权限；停止/重启恢复关闭。默认仍只读。
+- 测试：`tests/app-v3-mcp` 扩至 **128/128 checks passed**，[test-v3-controls-wired.log](../artifacts/test-v3-controls-wired.log)；App v3 构建 0 warnings/0 errors，[v3-app-controls-wired.log](../artifacts/build/v3-app-controls-wired.log)。
+  - 新增：运行中显式升 Draft 成功、停止/提权实例不能升档、3→9 工具且无 approve/launch、真实 HTTP Draft session `custom_control_create` 成功仅写注入的临时 authoring 根、未知 `custom_control_approve` 被拒、显式降档后回 3 工具、Stop 后重启回只读即使之前曾升档。
+- **未在 clone 重新部署此最新构建**：第 8 轮的实机截图/探针仍是上一 UI 构建（只有只读）；Draft 开关的实机截图与真实 Agent 草稿调用待补。原 119 项 storage 测试和 84 项前序测试语义保留并扩到128。
+- 仍未实现：AST 语法检查、审批记录、安装副本、受管 Python/Job Object、运行/停止/卸载 UI；当前 Draft 仅允许写 staging 草稿和请求审核，不能安装或执行。M2 Gate 未关闭。
