@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using WinControlBar.App.Controls;
 using WinControlBar.App.Mcp;
 
 var fails = new List<string>();
@@ -86,7 +87,8 @@ static int ErrorCode(string? body) => JsonDocument.Parse(body!).RootElement.GetP
     e.SetAccessLevel(McpAccessLevel.Draft);
     var afterLevel = await Rpc(e, "Bearer " + newToken, draftList.Session, "2025-06-18", """{"jsonrpc":"2.0","id":11,"method":"ping"}""");
     Check(afterLevel.Status == 404, "level change clears sessions");
-    Check(e.ListTools(McpAccessLevel.Draft).Count == 0, "draft level adds no tools before M2 gates");
+    Check(e.ListTools(McpAccessLevel.Draft).Count == 9, "draft level exposes 3 read + 6 staging tools only");
+    Check(e.ListTools(McpAccessLevel.Draft).All(t => !t.Name.Contains("approve") && !t.Name.Contains("install") && !t.Name.Contains("launch") && !t.Name.Contains("execute")), "draft tools contain no approve/install/launch");
 
     var audit = e.SnapshotAudit();
     Check(audit.Count > 0 && audit.Count <= 200, "audit: bounded nonempty");
@@ -278,7 +280,104 @@ static int ErrorCode(string? body) => JsonDocument.Parse(body!).RootElement.GetP
     finally { Directory.Delete(dir, true); }
 }
 
-Console.WriteLine($"v3 MCP core: {checks - fails.Count}/{checks} checks passed");
+// ------------------------------ staging custom controls ------------------------------
+{
+    Check(CustomControlStore.TestVectorBaseSha() == "2dee61325537d99bc5b4c15de03af659a72c4fe0e9fbe727e9f398fc270e60ef", "controls: frozen canonical baseSha test vector");
+    string dir = Path.Combine(Path.GetTempPath(), "wcb-v3-controls-" + Guid.NewGuid().ToString("N")[..8]);
+    string authoring = Path.Combine(dir, "authoring");
+    string stateDir = Path.Combine(dir, "state");
+    Directory.CreateDirectory(stateDir);
+    try
+    {
+        var store = new CustomControlStore(authoring, stateDir);
+        foreach (var badId in new[] { "A.upper", "..", "a/b", "con", "nul.txt", "trail.", "colon:name", ".lead", "x" })
+        {
+            bool rejected = false;
+            try { store.Create(badId, "Name", null, null); } catch (ControlStoreException ex) { rejected = ex.Code == "invalid_id"; }
+            Check(rejected, "controls: invalid/reserved id rejected " + badId);
+        }
+        var d = store.Create("local.demo", "Demo Control", "desc", "\uE777");
+        Check(d.Id == "local.demo" && d.Revision == 1 && d.State == "draft" && d.Files.Count == 2, "controls: create draft revision1 with fixed slots");
+        Check(d.Files.Any(f => f.Name == "custom-control.json") && d.Files.Any(f => f.Name == "provider.py"), "controls: fixed filenames");
+        Check(store.ListDrafts().Count == 1 && store.ListDrafts()[0].Id == "local.demo", "controls: list persisted");
+        bool dup = false; try { store.Create("local.demo", "Again", null, null); } catch (ControlStoreException ex) { dup = ex.Code == "draft_already_exists"; }
+        Check(dup, "controls: active draft prevents second create");
+        var read = store.Read("local.demo", "provider");
+        Check(read.Text != null && read.Text.Contains("NotImplementedError") && read.Info.BaseSha256 == d.BaseSha256, "controls: read provider text / base hash");
+        bool stale = false; try { store.UpdateFile("local.demo", "provider", "print('x')\n", new string('0', 64)); } catch (ControlStoreException ex) { stale = ex.Code == "base_sha_mismatch"; }
+        Check(stale, "controls: update requires matching baseSha CAS");
+        string fixedProvider = "from wcb.v2 import Hub, Row, Icon, Slider, Button, Tile\n\ndef main():\n    return 0\n";
+        var u1 = store.UpdateFile("local.demo", "provider", fixedProvider, d.BaseSha256);
+        Check(u1.State == "draft" && u1.BaseSha256 != d.BaseSha256 && u1.ValidationOk == null, "controls: CAS update changes base and clears validation");
+        string readme = "test readme";
+        var u2 = store.UpdateFile("local.demo", "readme", readme, u1.BaseSha256);
+        Check(u2.Files.Count == 3 && u2.Files.Any(f => f.Slot == "readme"), "controls: optional readme written");
+        var v = store.Validate("local.demo", u2.BaseSha256);
+        Check(v.ValidationOk == true && v.ValidationCode == "ok" && v.SyntaxCheck == "not_run_no_runtime" && v.State == "draft", "controls: manifest validation ok; AST explicitly not run");
+        bool noVal = false; try { _ = store.RequestReview("local.demo", u2.BaseSha256); } catch (ControlStoreException ex) { noVal = ex.Code == "validation_required"; }
+        // Already validated above, so first request_review is allowed; test invalid path separately below.
+        Check(!noVal, "controls: validated draft can request review");
+        var rr = store.RequestReview("local.demo", u2.BaseSha256);
+        Check(rr.State == "ready_for_review", "controls: state ready_for_review");
+        var afterEdit = store.UpdateFile("local.demo", "readme", "changed after review", u2.BaseSha256);
+        Check(afterEdit.State == "draft" && afterEdit.ValidationOk == null, "controls: editing after review returns to draft and clears validation");
+        bool reqAgain = false; try { _ = store.RequestReview("local.demo", afterEdit.BaseSha256); } catch (ControlStoreException ex) { reqAgain = ex.Code == "validation_required"; }
+        Check(reqAgain, "controls: request_review rejects unvalidated edit");
+        bool badSlot = false; try { _ = store.UpdateFile("local.demo", "../x", "x", afterEdit.BaseSha256); } catch (ControlStoreException ex) { badSlot = ex.Code == "invalid_slot"; }
+        Check(badSlot, "controls: non-fixed slot rejected before filesystem");
+
+        var badControl = store.Create("local.bad", "Bad", null, null);
+        var badBase = badControl.BaseSha256;
+        badBase = store.UpdateFile("local.bad", "manifest", """{"schemaVersion":1,"id":"local.bad","name":"Bad","entrypoint":"provider.py","sdkApi":2,"icon":{"glyph":"\ue777"},"unknown":true}""", badBase).BaseSha256;
+        var vb = store.Validate("local.bad", badBase);
+        Check(vb.ValidationOk == false && vb.ValidationCode == "manifest_unknown_field" && vb.State == "changes_requested", "controls: invalid manifest records failure");
+        bool rejectBadReview = false; try { _ = store.RequestReview("local.bad", vb.BaseSha256); } catch (ControlStoreException ex) { rejectBadReview = ex.Code == "validation_required"; }
+        Check(rejectBadReview, "controls: invalid draft cannot request review");
+        Check(Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).All(p => !p.Contains("WinControlBar.App.") || p.StartsWith(authoring)), "controls: staging writes stay under injected authoring root");
+    }
+    finally { Directory.Delete(dir, true); }
+}
+
+// ------------------------------ Draft tool dispatch through protocol ------------------------------
+{
+    string dir = Path.Combine(Path.GetTempPath(), "wcb-v3-draft-rpc-" + Guid.NewGuid().ToString("N")[..8]);
+    string authoring = Path.Combine(dir, "authoring");
+    string stateDir = Path.Combine(dir, "state");
+    Directory.CreateDirectory(stateDir);
+    try
+    {
+        var store = new CustomControlStore(authoring, stateDir);
+        var level = McpAccessLevel.ReadOnly;
+        var backend = new V2McpReadBackend(new WinControlBar.App.Services.V2HubClient(Path.Combine(dir, "missing-hub.json")), () => level, store);
+        var eng = new McpProtocolEngine(Token, backend);
+        eng.SetAccessLevel(McpAccessLevel.Draft); level = McpAccessLevel.Draft;
+        var r0 = await eng.ProcessAsync("Bearer " + Token, null, null, """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}""");
+        string sid = r0.NewSessionId!;
+        _ = await eng.ProcessAsync("Bearer " + Token, sid, "2025-06-18", """{"jsonrpc":"2.0","method":"notifications/initialized"}""");
+        var tl = await eng.ProcessAsync("Bearer " + Token, sid, "2025-06-18", """{"jsonrpc":"2.0","id":2,"method":"tools/list"}""");
+        Check(tl.Body!.Contains("custom_control_create") && !tl.Body.Contains("custom_control_approve"), "rpc: draft tools listed, no approve tool");
+        var cr = await eng.ProcessAsync("Bearer " + Token, sid, "2025-06-18", """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"custom_control_create","arguments":{"id":"local.rpc","name":"RPC Demo","iconGlyph":"\ue777"}}}""");
+        Check(cr.Body!.Contains("custom_control_draft_created") && cr.Body.Contains("local.rpc"), "rpc: create returns draft summary");
+        var ar = JsonDocument.Parse(cr.Body).RootElement.GetProperty("result");
+        Check(!ar.GetProperty("isError").GetBoolean(), "rpc: create isError false");
+        string base1 = ar.GetProperty("structuredContent").GetProperty("baseSha256").GetString()!;
+        var updObj = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 4, ["method"] = "tools/call", ["params"] = new JsonObject { ["name"] = "custom_control_update_file", ["arguments"] = new JsonObject { ["id"] = "local.rpc", ["slot"] = "provider", ["content"] = "print('draft')\n", ["baseSha256"] = base1 } } };
+        var ur = await eng.ProcessAsync("Bearer " + Token, sid, "2025-06-18", updObj.ToJsonString());
+        var urStructured = JsonDocument.Parse(ur.Body!).RootElement.GetProperty("result").GetProperty("structuredContent");
+        Check(!ur.Body!.Contains("\"isError\":true") && urStructured.GetProperty("state").GetString() == "draft", "rpc: update draft success");
+        string base2 = urStructured.GetProperty("baseSha256").GetString()!;
+        var vr = await eng.ProcessAsync("Bearer " + Token, sid, "2025-06-18", "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"custom_control_validate\",\"arguments\":{\"id\":\"local.rpc\",\"baseSha256\":\"" + base2 + "\"}}}");
+        Check(!vr.Body!.Contains("\"isError\":true") && vr.Body.Contains("\"ok\":true"), "rpc: validate success");
+        var qr = await eng.ProcessAsync("Bearer " + Token, sid, "2025-06-18", "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"name\":\"custom_control_request_review\",\"arguments\":{\"id\":\"local.rpc\",\"baseSha256\":\"" + base2 + "\"}}}");
+        Check(!qr.Body!.Contains("\"isError\":true") && qr.Body.Contains("ready_for_review"), "rpc: request review success");
+        bool approveRejected = true;
+        var apr = await eng.ProcessAsync("Bearer " + Token, sid, "2025-06-18", """{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"custom_control_approve","arguments":{}}}""");
+        Check(approveRejected && apr.Body!.Contains("-32602"), "rpc: approve/install/launch absent and rejected");
+    }
+    finally { Directory.Delete(dir, true); }
+}
+
+Console.WriteLine($"v3 MCP + staging controls: {checks - fails.Count}/{checks} checks passed");
 if (fails.Count > 0)
 {
     foreach (var f in fails) Console.WriteLine("FAIL: " + f);

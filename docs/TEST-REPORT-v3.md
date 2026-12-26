@@ -208,3 +208,30 @@ v2_tiles_built count=2 ... canvas=324x288 style=neutral_placeholder
 - 托盘显示 MCP/运行控件计数与托盘快捷停止、关闭到托盘时的运行提示、重启 App 后“曾运行”记录、轮换/错误等 UI 状态截图、英文/主题/DPI 等未全测。
 - Draft 档、staging 写入工具、manifest、审批、安装、受管 Python 运行与 Job Object（M2）尚未实现，当前 Agent 不能通过 MCP 写任何文件/启动进程。
 - S1 视觉/S2 故障注入等仍未完成。
+
+## M2（仅 staging 核心，尚未接 UI/运行）· 草稿文件状态机与 Draft 工具 · 第 9 轮
+
+### 实现
+
+- `src/app-v3/Controls/CustomControlStore.cs`：
+  - 固定槽 `manifest/provider/readme` ↔ `custom-control.json/provider.py/README.md`；create 只在 `authoring/<id>/<revision>/` 写 manifest + Python 骨架，readme 可选。
+  - 冻结 `WCB.v3.draft.base.v1\0` + 小端长度/字节公式计算 baseSha；测试向量 `2dee61325537d99bc5b4c15de03af659a72c4fe0e9fbe727e9f398fc270e60ef` 已核对。
+  - ID ASCII 小写正则/长度、保留设备名、尾点/空格/冒号拒绝；根目录与现有文件检查 reparse point；`EnsureRegularFile` 用 `GetFileInformationByHandle` 拒 hard link count>1。
+  - 文本严格 UTF-8、按槽大小上限、拒 bidi override/C0 控制符（允许 CR/LF/TAB）/C1；写入临时文件 WriteThrough flush 后原子替换；元数据独立 `control-state.json` 原子写。
+  - CAS `baseSha256` 更新；写后回 draft 并清 validation；manifest 校验闭集、重复 key、schema/id/name/description/icon glyph/entrypoint/sdkApi/required templates≥1≤16/primitives≥1≤32、provider 存在；不合法进 `changes_requested` 且不能 request_review；合规后 request_review → `ready_for_review`，之后编辑回 draft 重新验证。
+  - **未执行生成的 Provider/Python 代码**；AST 语法检查未实现，validate 明确返回 `syntaxCheck:"not_run_no_runtime"`。无审批/安装/受管运行/删除/升档功能。
+- `McpProtocol` Draft 档工具表增加 6 个：`custom_control_list/read/create/update_file/validate/request_review`，仍无 approve/install/launch/stop/delete/execute；read-only 模式仍只有 3 个 wcb_* 只读工具；wcb_* 继续拒绝任何 arguments。
+- `V2McpReadBackend` 可选接 `CustomControlStore`，Draft 调用只做 staging；未配置 store 返回 `control_store_not_configured`；控制异常映射 tool `isError:true` 的 code，不泄露路径/栈/原文。
+- **尚未接线**：App 运行时仍用只读 engine，没有把 Draft 档暴露给 UI，也没有创建正式 staging root/自定义控件审批列表；Agent 目前通过实际 App MCP 只能读、不能写草稿。
+
+### 测试
+
+- App v3 编译 0 warnings / 0 errors：[v3-app-controls-staging.log](../artifacts/build/v3-app-controls-staging.log)。
+- 扩展 `tests/app-v3-mcp`：**119/119 checks passed**，[test-v3-controls-staging.log](../artifacts/test-v3-controls-staging.log)。新增覆盖冻结向量、非法/保留 ID、重复 draft 拒绝、固定文件名/base读、CAS stale/更新清 validation、readme 加入、manifest 正常与未知字段失败、未验证不能 request_review、review后编辑回 draft 并需重验，以及通过真实协议 engine tools/list（9 tools 只读+草稿）和 tools/call 完成 create→update→validate→request_review，approve 名被 -32602 拒绝；原 84 项 MCP/运行时测试保持通过。
+
+### 未完成 / 风险
+
+- 无 AST 检查，无真正受管 Python 运行、approvalRecord、安装内容寻址副本、launcher、Job Object、日志/环境白名单。
+- UI 审批/拒绝/运行/停止/卸载、Draft 档显式升档授权、staging root 接线尚未实现。
+- 安全边界：已实现路径/配额/CAS/状态核心和测试，但未完成真实 junction/symlink/硬链接/并发/磁盘篡改全套攻防；未达到 M2 Gate，不能对外宣称可安装自定义控件。
+- M1 托盘计数、正式 MCP SDK 联调、S1/S2 仍未完成。

@@ -109,14 +109,25 @@ public sealed class McpProtocolEngine
         lock (_gate) return _audit.ToArray();
     }
 
-    public IReadOnlyList<McpToolDefinition> ListTools(McpAccessLevel level) => level == McpAccessLevel.ReadOnly
-        ? new[]
+    public IReadOnlyList<McpToolDefinition> ListTools(McpAccessLevel level)
+    {
+        var read = new[]
         {
             new McpToolDefinition("wcb_status", "Read App/Hub/catalog connection status without credentials."),
             new McpToolDefinition("wcb_catalog_describe", "Read the immutable v2 catalog document (read-only credential)."),
             new McpToolDefinition("wcb_snapshot_read", "Read the whitelisted v2 Provider row/tile projection.")
-        }
-        : Array.Empty<McpToolDefinition>(); // Draft tools are added only by M2 after staging spec gates.
+        };
+        if (level == McpAccessLevel.ReadOnly) return read;
+        return read.Concat(new[]
+        {
+            new McpToolDefinition("custom_control_list", "List staging custom-control drafts (no installed/approved actions)."),
+            new McpToolDefinition("custom_control_read", "Read a staging draft and one fixed slot text."),
+            new McpToolDefinition("custom_control_create", "Create a new staging draft revision; never approves or runs."),
+            new McpToolDefinition("custom_control_update_file", "CAS-update a fixed staging text slot; never approves or runs."),
+            new McpToolDefinition("custom_control_validate", "Validate manifest/path/quotas; never executes draft code."),
+            new McpToolDefinition("custom_control_request_review", "Submit a validated staging draft for Operator review.")
+        }).ToArray();
+    }
 
     private static string Fingerprint(string token)
     {
@@ -308,7 +319,7 @@ public sealed class McpProtocolEngine
                 {
                     if (argsEl.ValueKind != JsonValueKind.Object)
                         return new McpRpcResponse(200, ErrorBody(id, -32602, "Invalid params", "arguments"));
-                    if (argsEl.EnumerateObject().Any())
+                    if (tool.StartsWith("wcb_", StringComparison.Ordinal) && argsEl.EnumerateObject().Any())
                         return new McpRpcResponse(200, ErrorBody(id, -32602, "Invalid params", "unexpected_argument"));
                     args = argsEl;
                 }
