@@ -464,7 +464,68 @@ static int ErrorCode(string? body) => JsonDocument.Parse(body!).RootElement.GetP
     finally { Directory.Delete(dir, true); }
 }
 
-Console.WriteLine($"v3 MCP + staging + approval: {checks - fails.Count}/{checks} checks passed");
+// ------------------------------ runtime probe + trusted launcher payload ------------------------------
+{
+    var uvPythonRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "uv", "python");
+    string? python = Directory.Exists(uvPythonRoot)
+        ? Directory.EnumerateDirectories(uvPythonRoot)
+            .Select(d => Path.Combine(d, "python.exe")).Where(File.Exists)
+            .OrderByDescending(p => p, StringComparer.OrdinalIgnoreCase).FirstOrDefault()
+        : null;
+    Check(python != null, "runtime probe: host python.exe available for fixture");
+    if (python != null)
+    {
+        var bad0 = await ControlRuntimeProbe.ProbeAsync(null);
+        Check(!bad0.Ok && bad0.Code == "runtime_not_absolute", "runtime probe: relative/null rejected");
+        string dir = Path.Combine(Path.GetTempPath(), "wcb-v3-probe-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string fake = Path.Combine(dir, "python.exe");
+            File.WriteAllText(fake, "not an executable");
+            var badFake = await ControlRuntimeProbe.ProbeAsync(fake);
+            Check(!badFake.Ok, "runtime probe: fake python.exe rejected");
+            var probe = await ControlRuntimeProbe.ProbeAsync(python);
+            Check(probe.Ok && probe.Code == "ok" && probe.Runtime != null && probe.Runtime.Sha256.Length == 64 &&
+                  probe.Runtime.AbsolutePath == Path.GetFullPath(python), "runtime probe: real CPython reports version/path/SHA");
+            Check(probe.Runtime != null && Version.TryParse(probe.Runtime.Version, out var ver) && ver >= new Version(3, 10), "runtime probe: version >=3.10");
+
+            string payload = Path.Combine(AppContext.BaseDirectory, "payload");
+            string launcher = Path.Combine(AppContext.BaseDirectory, "launcher.py");
+            Check(Directory.Exists(payload) && File.Exists(launcher) && File.Exists(Path.Combine(payload, "wcb", "v2", "__init__.py")),
+                "sdk payload: bundled wcb.v2 and trusted launcher copied to App/test output");
+            string rev = Path.Combine(dir, "installed-rev");
+            Directory.CreateDirectory(rev);
+            File.WriteAllText(Path.Combine(rev, "provider.py"),
+                "import os,json\nfrom wcb.v2 import Hub\nprint(json.dumps({'sdk':Hub.__module__,'id':os.environ.get('WCB_CONTROL_ID'),'hub':os.environ.get('WCB_V2_HUB_FILE'),'cwd':os.getcwd()}))\n");
+            var lpsi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = python, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
+                WorkingDirectory = dir
+            };
+            foreach (var a in ControlInstaller.BuildLaunchPlan(python, launcher, payload, "local.launcher", rev, "provider.py", Path.Combine(dir, "hub.json")).Skip(1))
+                lpsi.ArgumentList.Add(a);
+            using var lp = System.Diagnostics.Process.Start(lpsi)!;
+            string lout = await lp.StandardOutput.ReadToEndAsync();
+            string lerr = await lp.StandardError.ReadToEndAsync();
+            await lp.WaitForExitAsync();
+            Check(lp.ExitCode == 0, "launcher: real isolated (-I -B -X utf8 -u) launch exits 0 " + lerr);
+            Check(lp.ExitCode == 0 && lout.Trim().Length > 0, "launcher: provider produced JSON output; stderr=" + lerr);
+            if (lp.ExitCode == 0 && lout.Trim().Length > 0)
+            {
+                var lj = JsonDocument.Parse(lout.Trim()).RootElement;
+                Check(lj.GetProperty("sdk").GetString() == "wcb.v2.client", "launcher: injects read-only SDK payload into sys.path");
+                Check(lj.GetProperty("id").GetString() == "local.launcher" &&
+                      lj.GetProperty("cwd").GetString() == rev &&
+                      lj.GetProperty("hub").GetString() == Path.Combine(dir, "hub.json"), "launcher: fixed args/env/cwd reach installed provider");
+            }
+            Check(ControlInstaller.ComputeDirectorySha(payload).Length == 64, "sdk payload: deterministic directory SHA available");
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}
+
+Console.WriteLine($"v3 MCP + staging + approval + runtime probe: {checks - fails.Count}/{checks} checks passed");
 if (fails.Count > 0)
 {
     foreach (var f in fails) Console.WriteLine("FAIL: " + f);

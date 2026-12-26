@@ -280,3 +280,18 @@ v2_tiles_built count=2 ... canvas=324x288 style=neutral_placeholder
 
 - App v3 构建 0 warnings / 0 errors：[v3-app-approval-install.log](../artifacts/build/v3-app-approval-install.log)。
 - `tests/app-v3-mcp` **144/144 checks passed**：[test-v3-approval-install.log](../artifacts/test-v3-approval-install.log)。新增 16 项用 scratch fake runtime/launcher/SDK 文件验证：提权拒绝、批准生成内容寻址记录/argv/hashes、固定文件复制、draft 安装后失效、同 id 新 revision 保留旧安装、记录持久化、完好验证、安装文件篡改拒绝、批准后改 staging 不影响安装副本、runtime 漂移拒绝、SDK SHA 错拒绝、argv 篡改拒绝；原有 128 项保持通过。fixture 不代表真实 Python 探测或真实运行 E2E。
+
+## M2（Runtime 探测与只读 SDK payload/launcher，未接 UI/受管启动）· 第 14 轮
+
+- 新增 `ControlRuntimeProbe`：仅接受绝对路径真实 `python.exe`，拒目录/缺失/reparse/`py.exe`/`WindowsApps` Store 占位；`UseShellExecute=false`、固定 `-I -B -c` 内置无草稿脚本、空白白名单环境（SystemRoot/WINDIR/PATH System32）、stdin 关闭、stdout/stderr 各自并发有界读取（4KiB 字符）、5s 超时 `Kill(entireProcessTree:true)`；要求 CPython >=3.10、返回的 sys.executable 与选中路径一致；返回路径/版本/二进制 SHA256。超时/输出溢出/退出非零/非 JSON/非 CPython 均明确错误码。**没有 Job Object/内存 CPU 硬限或网络隔离**，spec 的 AST 子进程同样待接。
+- 新增 App 随包只读 payload `src/app-v3/controls-sdk/`：8 个纯 Python `wcb` v1/v2 文件（来自 src/sdk，不含 pycache）+ manifest.json（api2/payloadVersion3.0.0/sdkVersion2.0.0）；`controls-launcher.py` 为独立 launcher。csproj 以 `controls/sdk/**` 与 `controls/launcher.py` 放入 build/publish（已核实 build 输出两份存在）。
+- Launcher：`-I` 下显式把只读 payload 插入 sys.path[0]、安装 revisionDir sys.path[1]；只接受 `provider.py`，设置 WCB_CONTROL_ID/REVISION_DIR/HUB_FILE，chdir 到安装目录并 `runpy.run_path` 执行入口。未接受任意额外参数/shell；不是沙箱，同用户 Python 可读同用户数据。
+
+### 测试
+
+- App v3 编译 0 warnings / 0 errors：[v3-app-runtime-probe.log](../artifacts/build/v3-app-runtime-probe.log)。
+- `tests/app-v3-mcp` **155/155 checks passed**：[test-v3-runtime-probe.log](../artifacts/test-v3-runtime-probe.log)。
+  - 真实 CPython 3.14（uv 解压的真实 python.exe，非 `.local\bin` shim）Probe 通过并给版本/路径/SHA；null 相对路径拒绝、fake `python.exe` 拒绝。测试中 uv shim 执行失败说明 shim 不应作为选中 runtime；生产选择与 UI 仍待接。
+  - 从 BuildLaunchPlan 真实启动 `-I -B -X utf8 -u` launcher：退出 0，安装 provider 成功 `from wcb.v2 import Hub`，输出 JSON 证明 sys.path payload、control id、cwd、hub file 正确传入；之前测试发现把 argv[0] runtime 重复传入会报错，已按 `FileName=argv[0] + ArgumentList=argv.Skip(1)` 校正。155 项包含原 staging/approval/MCP 全部继续通过。
+- **未接线**：设置 UI 文件选择器、RuntimeProbe 选后会话绑定、审批 UI、受管启动/Job Object/Stop/日志/环境完整白名单、运行状态均未实现；无人可 ApproveAndInstall 或启动控件。Launcher 单独被执行验证不等同受管进程管理或真实 Hub 控件的 E2E。
+- 安全边界：probe 输出/错误只返回固定 code；第三方代码运行仍须单独审批；当前无受管内存/CPU 硬限和网络隔离；同用户风险不宣称防住。
