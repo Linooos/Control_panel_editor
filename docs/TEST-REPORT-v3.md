@@ -62,3 +62,14 @@ v2_bridge_authenticated
 - 已测：`tests/test_v2_app_projection.py` 3 tests（凭据/角色/405/日志脱敏、live rows/tiles 白名单/离线、截断/不变性）；与既有 `test_v2_hub.py`、`test_v2_sdk.py` 合计 **Ran 71 tests in 12.778s, OK**，日志 [test-v3-hub-regression.log](../artifacts/test-v3-hub-regression.log)、[test-v3-app-projection.log](../artifacts/test-v3-app-projection.log)。
 
 这是 Hub 侧支撑，不是 A1 App UI 或 MCP 服务完成；App v3 构建、MCP HTTP 服务/UI、native 视觉、卸载恢复仍待实现/实测。
+
+## S2（续）· Hook 配置坏写保留上次有效值
+
+修改 `src/renderer-v2/Hook/config.h`、`config.cpp`、`hook_tap.cpp`：
+
+- 新增 `TryLoadHookConfig(path, out)`：整份 JSON 必须闭合根对象且无尾随非空白；截断、缺失或不完整返回 false，不修改 out。
+- Watcher 热重载先解析到临时 `HookConfig`；失败仅写 `config_reload_rejected kept_last_valid=1`，不递增 generation、不调用 `ApplyConfigOnUI`，保留上次有效 operator 配置；后续有效写入可正常恢复重载。
+- 重新在 clone 中 MSVC 编译：仅既有 winrt `C4002 GetCurrentTime` warning；新 candidate **813,568 bytes**，SHA-256 `2C93B78C054F6CEBF3F392FE02FA4D378F76DF86FB64F95B805F1787191DFC24`；[DLL](../artifacts/build/WinControlBar.Hook-v3-s2b-candidate.dll)、[构建日志](../artifacts/build/v3-s2b-hook-msvc.log)。
+- 真实 clone 部署该二进制（从安装位取回哈希核对一致）并重启，日志确认 authenticated、`v2_l1_fallback_attached`、rows=1、tiles=3。
+- 实测：先备份 guest `config.json`，把它改成 15 字节截断 `{"enabled":true`；约 1 秒内 Hook 日志出现 `config_reload_rejected kept_last_valid=1`，没有 `Reloaded`/卸载行；打开真实 Control Center 截图仍显示 Fan duty、Boost/Reset 与 3 个 Provider tiles（[v3-s2-config-rejected.png](../artifacts/e2e/v3-s2-config-rejected.png)、[Hook log](../artifacts/e2e/v3-s2-config-rejected-hook.log)）。恢复原 config 文件（1707 bytes）后日志 `Reloaded config.json` 并重新挂载 rows=1/tiles=3，无重复（最终日志来自恢复后追加）。测试后 guest 配置已恢复有效，无 `.s2bak` 残留。
+- 该实测覆盖“坏配置不回落默认、不卸载现有动态内容”。其余卸载恢复/fault injection仍待 S2 Gate；A1 ConfigService 与 App 打包见后续记录。

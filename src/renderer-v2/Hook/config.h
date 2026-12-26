@@ -28,6 +28,9 @@ struct HookConfig {
 };
 
 HookConfig LoadHookConfig(const std::wstring& jsonPath);
+// Strict-enough whole-document parse for reload: on false the caller keeps its
+// previous valid HookConfig instead of silently reverting to defaults.
+bool TryLoadHookConfig(const std::wstring& jsonPath, HookConfig& out);
 std::string EscapeJsonUtf8(const std::wstring& w);
 std::wstring Utf8ToWide(const std::string& s);
 std::string WideToUtf8(const std::wstring& w);

@@ -5075,7 +5075,15 @@ private:
                 EnsureControlCenterSubclassed();
                 bool signaled = (w == WAIT_OBJECT_0);
                 if (signaled || CheckConfigModified()) {
-                    m_config = LoadHookConfig(g_dataDir + L"\\config.json");
+                    HookConfig nextConfig;
+                    if (!TryLoadHookConfig(g_dataDir + L"\\config.json", nextConfig)) {
+                        // A non-atomic/in-progress write or damaged config must
+                        // not reset operator choices to defaults. Keep the last
+                        // complete valid snapshot and wait for the next change.
+                        LogLine("config_reload_rejected kept_last_valid=1");
+                        continue;
+                    }
+                    m_config = std::move(nextConfig);
                     m_configGeneration.fetch_add(1);
                     if (signaled) {
                         m_initialCaptureDone.store(false);

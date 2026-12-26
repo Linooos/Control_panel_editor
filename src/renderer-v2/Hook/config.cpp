@@ -214,13 +214,16 @@ public:
         return false;
     }
 
-    void ParseRoot(HookConfig& cfg) {
-        if (!Consume('{')) return;
+    bool ParseRoot(HookConfig& cfg) {
+        if (!Consume('{')) return false;
         while (i < s.size()) {
-            if (Consume('}')) return;
+            if (Consume('}')) {
+                SkipWs();
+                return i == s.size();
+            }
             std::wstring key;
-            if (!ReadString(key)) return;
-            if (!Consume(':')) return;
+            if (!ReadString(key)) return false;
+            if (!Consume(':')) return false;
             if (key == L"enabled") {
                 ReadBool(cfg.enabled);
             } else if (key == L"hidePager") {
@@ -265,6 +268,7 @@ public:
             }
             Consume(',');
         }
+        return false;
     }
 };
 
@@ -272,12 +276,19 @@ public:
 
 HookConfig LoadHookConfig(const std::wstring& jsonPath) {
     HookConfig cfg;
+    TryLoadHookConfig(jsonPath, cfg);
+    return cfg;
+}
+
+bool TryLoadHookConfig(const std::wstring& jsonPath, HookConfig& out) {
+    HookConfig cfg;
     std::ifstream ifs(jsonPath, std::ios::binary);
-    if (!ifs) return cfg;
+    if (!ifs) return false;
     std::ostringstream oss;
     oss << ifs.rdbuf();
     std::string content = oss.str();
     JsonReader reader(content);
-    reader.ParseRoot(cfg);
-    return cfg;
+    if (!reader.ParseRoot(cfg)) return false;
+    out = std::move(cfg);
+    return true;
 }
