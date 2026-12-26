@@ -2241,6 +2241,17 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
         double originX = m_baseContentX - scrollX;
         double originY = m_baseContentY - scrollY;
         V2LayoutMetrics metrics = MakeV2LayoutMetrics(hostOk ? hostW : 0.0, originX, originY, existingSlots, gv);
+        if (std::isfinite(gvH) && gvH > 0.0) {
+            const double cellH = metrics.tileCellHeightDip;
+            const double pitchY = cellH + metrics.tileGapYDip;
+            if (std::isfinite(cellH) && std::isfinite(pitchY) && cellH > 0.0 && pitchY > 0.0) {
+                const double fit = (gvH - cellH) / pitchY;
+                if (std::isfinite(fit) && fit >= 0.0) {
+                    int rows = static_cast<int>(std::floor(fit + 1e-6)) + 1;
+                    metrics.tileMaxRows = std::clamp(rows, 1, 64);
+                }
+            }
+        }
 
         V2LayoutPlan plan;
         V2LayoutError lerr;

@@ -1017,6 +1017,7 @@ static void TestMalformedMetricsFailAtomically() {
     { V2LayoutMetrics mm = good; mm.tileGapYDip = -1.0; expectBad("tile gap y negative", mm); }
     { V2LayoutMetrics mm = good; mm.tileGapYDip = inf; expectBad("tile gap y inf", mm); }
     { V2LayoutMetrics mm = good; mm.tileExistingSlots = -1; expectBad("existing slots negative", mm); }
+    { V2LayoutMetrics mm = good; mm.tileMaxRows = -1; expectBad("tile max rows negative", mm); }
     { V2LayoutMetrics mm = good; mm.tileOriginXDip = nan; expectBad("tile origin x nan", mm); }
     { V2LayoutMetrics mm = good; mm.tileOriginYDip = inf; expectBad("tile origin y inf", mm); }
     { V2LayoutMetrics mm = good; mm.tileCellWidthDip = 1e308; mm.tileGapXDip = 1e308;
@@ -1310,6 +1311,53 @@ static void TestTileOfflineCompactionAndOrigin() {
     CHECK_NEAR(c.yDip, 115.25);
 }
 
+static void TestTileCapacityOmitsClippedWithDiagnostic() {
+    const CatalogSnapshot cat = MakeCatalog();
+    const std::vector<V2SnapshotTile> tiles = MakeOrderedTiles(3);
+
+    // Actual WinControlBar flyout case: 3x3 visible grid, 7 native/operator
+    // slots already occupied, Provider publishes 3 tiles. Only idx 7 and 8 fit;
+    // idx 9 would be row 3 outside the visible canvas and must be omitted.
+    V2LayoutMetrics m = MakeMetrics();
+    m.tileExistingSlots = 7;
+    m.tileMaxRows = 3;
+    V2LayoutPlan plan;
+    V2LayoutError err;
+    CHECK(PlanV2Layout(cat, MakeSnapshot({}, tiles), m, {}, plan, &err));
+    CHECK(err.Ok());
+    CHECK(plan.ok);
+    CHECK(plan.tiles.size() == 2);
+    CHECK(plan.diagnostics.size() == 1);
+    if (plan.tiles.size() == 2) {
+        CHECK(plan.tiles[0].tileId == "tile-0" && plan.tiles[0].slotIndex == 7);
+        CHECK(plan.tiles[0].row == 2 && plan.tiles[0].col == 1);
+        CHECK(plan.tiles[1].tileId == "tile-1" && plan.tiles[1].slotIndex == 8);
+        CHECK(plan.tiles[1].row == 2 && plan.tiles[1].col == 2);
+    }
+    if (plan.diagnostics.size() == 1) {
+        CHECK(plan.diagnostics[0].code == "tile_no_room");
+        CHECK(plan.diagnostics[0].provider == "local.fan");
+        CHECK(plan.diagnostics[0].row == "tile-2");
+    }
+
+    // Full 3x3 native page: no free slot, all Provider tiles diagnosed and none
+    // emitted outside the viewport. (tileMaxRows=0 means legacy unbounded pure
+    // planner mode; Hook always injects a measured value >= 1.)
+    m.tileExistingSlots = 9;
+    V2LayoutPlan full;
+    V2LayoutError ferr;
+    CHECK(PlanV2Layout(cat, MakeSnapshot({}, tiles), m, {}, full, &ferr));
+    CHECK(ferr.Ok() && full.ok);
+    CHECK(full.tiles.empty());
+    CHECK(full.diagnostics.size() == 3);
+    for (size_t i = 0; i < full.diagnostics.size(); ++i) {
+        const auto& d = full.diagnostics[i];
+        CHECK(d.code == "tile_no_room");
+        CHECK(d.provider == ((i % 2 == 0) ? "local.fan" : "other.app"));
+        CHECK(d.row == "tile-" + std::to_string(i));
+    }
+}
+
 static void TestTileGeometryOverflowIsFatalAndAtomic() {
     const CatalogSnapshot cat = MakeCatalog();
     V2LayoutMetrics m = MakeMetrics();
@@ -1396,6 +1444,7 @@ int main() {
     TestInvalidModelInputsAtomic();
     TestTileGeometryForOneFourSixteen();
     TestTileOfflineCompactionAndOrigin();
+    TestTileCapacityOmitsClippedWithDiagnostic();
     TestTileGeometryOverflowIsFatalAndAtomic();
     TestFractionalBudgetNeverExceedsAvailable();
 

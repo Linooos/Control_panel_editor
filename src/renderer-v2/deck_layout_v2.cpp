@@ -94,6 +94,10 @@ bool ValidateMetrics(const V2LayoutMetrics& m, V2LayoutError& e) {
         return Fail(e, "invalid_metrics", "$.metrics.tileExistingSlots",
                     "tileExistingSlots must be non-negative");
     }
+    if (m.tileMaxRows < 0) {
+        return Fail(e, "invalid_metrics", "$.metrics.tileMaxRows",
+                    "tileMaxRows must be zero (unbounded) or positive");
+    }
     if (!std::isfinite(m.tileOriginXDip) || !std::isfinite(m.tileOriginYDip)) {
         return Fail(e, "invalid_metrics", "$.metrics.tileOriginXDip",
                     "tile origins must be finite");
@@ -462,6 +466,14 @@ bool PlanCore(const CatalogSnapshot& catalog, const V2Snapshot& snapshot,
         const int64_t idx = start + static_cast<int64_t>(emitted);
         const int64_t rowIndex = idx / columns;
         const int64_t colIndex = idx % columns;
+        if (metrics.tileMaxRows > 0 && rowIndex >= static_cast<int64_t>(metrics.tileMaxRows)) {
+            V2LayoutDiagnostic d;
+            d.code = "tile_no_room";
+            d.provider = tile.provider;
+            d.row = tile.id; // tile id for tile-scoped diagnostic
+            staged.diagnostics.push_back(std::move(d));
+            continue;
+        }
 
         double xOffset = 0.0;
         double yOffset = 0.0;

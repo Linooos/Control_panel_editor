@@ -231,6 +231,11 @@ struct V2LayoutMetrics {
     int tileExistingSlots = 0;
     double tileOriginXDip = 0.0;
     double tileOriginYDip = 0.0;
+    // Optional bounded viewport: maximum number of overlay tile rows that fit
+    // in the visible native grid. 0 keeps the legacy unbounded planner mode
+    // (used by pure geometry tests); >0 omits tiles that would be clipped and
+    // emits "tile_no_room" diagnostics. Negative is invalid.
+    int tileMaxRows = 0;
 };
 
 struct V2MeasuredWidth {
@@ -298,8 +303,9 @@ struct V2TileLayout {
 };
 
 struct V2LayoutDiagnostic {
-    // Currently only "row_no_room". Non-fatal: the row is excluded from
-    // out.rows, all other rows remain planned.
+    // "row_no_room": row omitted from out.rows. "tile_no_room": tile omitted
+    // from out.tiles (provider=tile.provider, row=tile.id because it is a
+    // tile-scoped diagnostic). Both are non-fatal and other items remain.
     std::string code;
     std::string provider;
     std::string row;

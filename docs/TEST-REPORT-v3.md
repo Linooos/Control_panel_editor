@@ -112,3 +112,36 @@ v2_bridge_authenticated
 - **视觉/布局缺陷**：真实 Control Center 本次可见的 Provider tile 只有 Auto 与 Boost，App/Hub 投影有 3 个（含 Quiet）。此前 v2 截图同样只见两枚；不能称“三枚均实机可见”，需在 S1/tile 矩阵诊断是宽度截断还是 row_no_room/Canvas 裁剪。当前仍是 placeholder 样式，S1 未通过。
 - App 仅完成中文实机截图；英文切换、Light/Dark/HC、DPI/640 DIP、键盘/焦点、无 Hub/401/坏 JSON/timeout/503/离线/恢复等页面状态未逐项实测。
 - App 旧页面/托盘/自启/退出/第二实例回归、配置保存失败 UI 实机、Hook 卸载/退出接管恢复、S2 故障注入、M1/M2 尚未完成。
+
+## S1/tile 容量（已定位并修复静默裁剪）· 第 6 轮
+
+### 根因
+
+真实 Flyout 当前原生/operator 已占 7 个 3 列槽位，Provider 发布 3 个 tiles。旧布局纯函数只按 `tileExistingSlots + emitted` 算行列坐标，不检查可见高度，Plan 会生成 idx 9 → row 3,col 0（y=288，超出 288px 可见 Canvas）；legacy `BuildV2TilesOnUI` 把第三个 Quiet 建在 Canvas 外，因此 Hub/App 看到 3 个而真实 Flyout 只见 Auto/Boost。不是 Quiet 丢失或 Hub 快照缺失，是 Hook 布局静默生成越界元素。
+
+### 修复
+
+- `V2LayoutMetrics` 新增 `tileMaxRows`：0 表 legacy 纯几何测试 unbounded；负值 invalid_metrics；>0 为最大可见行数。
+- `PlanV2Layout` 对超出可见行的 online tile 不发射，逐项写 `V2LayoutDiagnostic{code:"tile_no_room", provider:<provider>, row:<tileId>}`（tile-scoped diagnostic 复用 row 字段承载 tile id），其他 items 非致命继续。
+- Hook `RenderV2ModelOnUI` 根据真实 `gvH`、测得 cellHeight/vertical pitch 计算 `floor((gvH-cellH)/pitchY+eps)+1`，钳制 1..64 注入 `tileMaxRows`。不修改原生 GridView，只停止越界 overlay。
+- `tests/native/v2_layout_tests.cpp` 新增实际场景（existingSlots=7, cols=3, maxRows=3, 3 tiles → 只发 idx7/8，tile2 生成 `tile_no_room`）及满页 existingSlots=9 → 0 tiles、3 diagnostics；补齐负 tileMaxRows invalid_metrics。
+
+### 证据
+
+- MSVC 纯布局测试：`PASS: 2658 checks, 0 failure(s)`，[v3-layout-capacity-msvc.log](../artifacts/build/v3-layout-capacity-msvc.log)。
+- Hook 重新 MSVC 构建：candidate **815,104 bytes**，SHA-256 `7B89B4980CD700AB774246AE6B4D77160F999728889E8D9C2795AFBF1E0F305D`；[v3-s3-hook-msvc.log](../artifacts/build/v3-s3-hook-msvc.log) / [candidate DLL](../artifacts/build/WinControlBar.Hook-v3-s3-candidate.dll)。
+- 部署该候选到 clone，Hub readToken + App v3 正常；Hook 真实日志：
+
+```text
+v2_bridge_authenticated
+v2_layout_diagnostics 12:tile_no_room;12:local.fan.v2;9:fan.quiet;
+v2_l1_fallback_attached rows=1 insertRow=1
+v2_tiles_built count=2 ... canvas=324x288 style=neutral_placeholder
+```
+
+即 Quiet 被明确诊断为无可见空间，不再越界构建/静默消失；截图 [v3-s3-tile-capacity.png](../artifacts/e2e/v3-s3-tile-capacity.png) 显示可见 Auto 与 Boost、Fan duty 行与原生控件；完整日志 [v3-s3-tile-capacity-hook.log](../artifacts/e2e/v3-s3-tile-capacity-hook.log)。
+
+### 边界
+
+- 此修复只消除越界绘制并给出可诊断容量，不把 3 个 tiles 全塞进满页；若产品要求更多可见 Provider tiles，需要 Operator 隐藏部分原生/operator tiles、分页/翻页扩展或另行设计，当前未实现。
+- `tileMaxRows=0` legacy 无界仅用于旧纯函数测试；Hook 实测注入正数。S1 视觉、其它 DPI/主题/多 Provider 容量、M1/M2 仍未完成。

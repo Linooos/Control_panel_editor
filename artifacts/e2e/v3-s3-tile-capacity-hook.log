@@ -1,0 +1,20 @@
+[00:19:23.346] WinControlBar.Hook v2 (renderer-v2/proto2) attached! PID=1120 epoch=1
+[00:19:23.348] v2_catalog_loaded schemaVersion=2 catalogVersion=2026.12.26.2 catalogHash=42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0 file=C:\Program Files\WinControlBar\renderer\catalog.json
+[00:19:23.348] v2 Hook catalog gate=ok catalogVersion=2026.12.26.2 catalogHash=42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0
+[00:19:23.348] AdviseVisualTreeChange OK
+[00:19:23.348] Subclassed ControlCenterWindow (rcMonitor mode, topInset=0, y=0->0)
+[00:19:23.348] v2_bridge_starting proto=2 schemaVersion=2 catalogVersion=2026.12.26.2 catalogHash=42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0 bridgeConfig=C:\Users\pc\AppData\Local\WinControlBarDeck\v2\bridge.json epoch=1
+[00:19:23.351] v2_bridge_started
+[00:19:23.369] v2_bridge_authenticated
+[00:19:42.657] v2 UI timer started (33ms)
+[00:19:42.750] Captured original ItemsSource (6 items)
+[00:19:42.750] Applied unified slot order: native=5 custom=2 knownMeta=6
+[00:19:42.753] Stripped inner ScrollViewer from RootGridView via bare ItemsPresenter template
+[00:19:42.753] Wrapped RootGridView in clean outer ScrollViewer
+[00:19:42.775] OuterScrollMetrics: tiles=7 rows=3/3 extH=288.0 vpH=288.0 contentH=288.0 innerSv=0 fits1=1
+[00:19:42.775] FooterButtons placed at leftOffset=8.0 (count=1)
+[00:19:42.779] v2_layout_diagnostics 12:tile_no_room;12:local.fan.v2;9:fan.quiet;
+[00:19:42.779] v2_l1_fallback_attached rows=1 insertRow=1
+[00:19:42.779] v2_rows_built rows=1 hostW=358.000000 nativeStyle=1 nativeSample=1 palette=engineering_placeholder
+[00:19:42.782] v2_tiles_built count=2 theme=1 canvas=324x288 style=neutral_placeholder (native tile sample unmeasured)
+[00:19:42.793] v2_bridge_status state=3 linkUp=1 attempts=1 authenticated=1 snapshots=2 lastError=
