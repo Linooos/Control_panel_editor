@@ -128,6 +128,14 @@ Ran 7 tests in 2.194s — OK
   4. **顶部 toggle-split 主区 click**：点击 Auto 后 Provider 回推 `fan.auto active=true`，Hub 快照与 UI 蓝底 active 状态更新；[v2-auto-active.png](../artifacts/e2e/v2-auto-active.png)。
   - 权威快照摘录保存在 [v2-authoritative-snapshot.json](../artifacts/e2e/v2-authoritative-snapshot.json)。
 
+### 追加实机回归（事件日志 / 右箭头 / 离线 TTL / 新实例恢复）
+
+- `examples/fan_sim/provider_v2.py` 增加可选 `--event-log`，原始 Provider 收件记录保存在 [v2-events.jsonl](../artifacts/e2e/v2-events.jsonl)（脱敏 seq/provider/row/tile/item/type/value）。
+- 点击 toggle-split 右侧独立箭头：Provider 收到 `{"seq":11,"tile":"fan.auto","item":"more","type":"more","value":null}`；权威 `active` 保持 `false`，没有乐观翻转。
+- 新 Provider 取得 lease 后拖动滑块：依次收到 change 30/35/40/45/50 节流样本，最终 `commit=50`，UI 与权威快照 50%；[v2-slider-50-events.png](../artifacts/e2e/v2-slider-50-events.png)。
+- 强停 Provider 并越过 6s lease TTL：Hub 快照 `online=false`，slider 保留最后权威值 50；UI 行保留但灰显禁用，3 个 Provider tiles 全部从 overlay 移除，原生 tiles/系统控件不变；[v2-offline-row.png](../artifacts/e2e/v2-offline-row.png)。
+- 启动新 Provider 实例：Hub `online=true / leaseEpoch=3 / layoutRev=3 / value=40 / tiles_online=3`；UI 恢复唯一一行（无重复）和恰好 3 个 tiles，按钮恢复可交互；[v2-recovered-online.png](../artifacts/e2e/v2-recovered-online.png)。
+
 ### 运行时发现与架构偏差（必须披露）
 
 - G0 运行树表明 `SlidersGroup` 内原生滑块链为 `GridViewItem → ItemsStackPanel → ItemsPresenter → ScrollContentPresenter → … → SlidersGroup`；**不存在计划假设的安全普通纵向 StackPanel**。`ItemsStackPanel` 是 GridView 的内部 items panel，直接 append 普通行会触发 `0xc0000005 Unexpected parameters` ShellHost 崩溃。试错版本未作为交付，最终已明确排除该路径，并 reboot 验证干净启动。
@@ -137,6 +145,6 @@ Ran 7 tests in 2.194s — OK
 
 ## 5. 仍未完成/限制
 
-- 尚未执行完整矩阵：MMULTI Provider/FIFO 压力、离线 TTL/epoch 恢复、坏目录/哈希失配在真实 UI 的截图、只改 JSON 重启不重编 DLL 的 A/B、锁定/浅深色主题对比、1/4/16 tile 容量上限实测、四类原生 tile kind 精确视觉对照、滚动/DPI/触控边缘、DPI 缩放与卸载恢复截图。
+- 尚未执行完整矩阵：多 Provider/并发 FIFO 压力、坏目录/哈希失配在真实 UI 的截图、只改 JSON 重启不重编 DLL 的 A/B、锁定/浅深色主题对比、1/4/16 tile 容量上限实测、四类原生 tile kind 精确视觉对照、滚动/DPI/触控边缘、DPI 缩放与卸载恢复截图。
 - 离线/坏目录/失配等纯 Host+SDK 测试已通过；Hook 有 fail-closed 路径但未逐项真机确认。旧 `v1` DLL/源码保留；未 push 远端。
 - 原生 Provider tile 的 `more` 右箭头命中与 toggle active 回推已实现，本次仅实测主区 click；未单独对更多区发事件留证据。
