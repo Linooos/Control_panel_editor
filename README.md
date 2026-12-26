@@ -20,6 +20,7 @@ Agent 只写普通用户态 **Provider**（Python + `wcb` SDK）；不需要也�
 | [dist/wincontrolbar-hook/WinControlBar.Hook.dll](dist/wincontrolbar-hook/WinControlBar.Hook.dll) | 已编译的 x64 替换 DLL |
 | [skill/wincontrolbar-widgets/SKILL.md](skill/wincontrolbar-widgets/SKILL.md) | 给其他 Agent 的 Provider 编写指南与 SDK 副本 |
 | [docs/PLAN.md](docs/PLAN.md) | 最终设计与四轮评审后的冻结契约 |
+| [docs/PLAN-v2.md](docs/PLAN-v2.md) | 下一阶段执行清单：原生纵向容器内的水平行、数据驱动模板/原语目录、Provider 边界与 Git 工作流 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)、[docs/API.md](docs/API.md) | 架构说明与 API/SDK 参考 |
 | [docs/TEST-REPORT.md](docs/TEST-REPORT.md) | 实跑证据、哈希、范围与已知限制 |
 | [tests](tests) | 主机 Python 测试、三套 native C++ 测试源码与日志 |
