@@ -295,3 +295,23 @@ v2_tiles_built count=2 ... canvas=324x288 style=neutral_placeholder
   - 从 BuildLaunchPlan 真实启动 `-I -B -X utf8 -u` launcher：退出 0，安装 provider 成功 `from wcb.v2 import Hub`，输出 JSON 证明 sys.path payload、control id、cwd、hub file 正确传入；之前测试发现把 argv[0] runtime 重复传入会报错，已按 `FileName=argv[0] + ArgumentList=argv.Skip(1)` 校正。155 项包含原 staging/approval/MCP 全部继续通过。
 - **未接线**：设置 UI 文件选择器、RuntimeProbe 选后会话绑定、审批 UI、受管启动/Job Object/Stop/日志/环境完整白名单、运行状态均未实现；无人可 ApproveAndInstall 或启动控件。Launcher 单独被执行验证不等同受管进程管理或真实 Hub 控件的 E2E。
 - 安全边界：probe 输出/错误只返回固定 code；第三方代码运行仍须单独审批；当前无受管内存/CPU 硬限和网络隔离；同用户风险不宣称防住。
+
+## M2（受管子进程核心，仍未接 UI）· 第 15 轮
+
+- 新增 `ManagedControlRuntime.cs`：
+  - `ControlProcessLauncher.Start` 再次检查提权/`VerifyInstalled`/argv/runtime/cwd；每次创建 App 私有 run dir/temp，日志 `control.log`。
+  - `CreateProcessW` + `CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW`，stdin=NUL，stdout/stderr 独立继承管道；空白白名单环境仅 SystemRoot/WINDIR/PATH(System32)/TEMP/TMP(private)/WCB_V2_HUB_FILE/PYTHONIOENCODING；不继承父环境或 token。
+  - `CreateJobObject` + ExtendedLimit：`KILL_ON_JOB_CLOSE`、ProcessMemory 256MiB、JobMemory 512MiB；创建进程后 Assign 成功才 ResumeThread，失败清理句柄/终止。API 无 shell，argv 逐项按 Windows 引号规则构造。
+  - stdout/stderr 双并发泵，单行/块截断 2048 chars，去 ANSI 及控制符；内存环最多 200 行；滚动文件 256KiB active，超限移 `.old`，再次超限替换旧文件（实际最多 active+old 两份，不宣称无限历史）。
+  - StopAsync：写 per-run `stop.requested` 协作提示，等最多 2s，再 TerminateJobObject，再等最多 3s，总共≤5s；操作者主动停标记 Stopped。Dispose 终止 job/closes handles。异常退出保存 exit code、状态 Failed，不自动重启。
+- **未接线**：无审批/启动/停止 UI，无运行记录/runs.json/托盘/卸载；MCP 仍无 approve/run/stop 工具；当前用户无法通过 App 启动生成控件。第三方代码信任警告/退出状态 UI 等后续。
+- **未覆盖/风险**：未实测 App 强杀/崩溃后 job 自动回收（仅在进程内 Stop 验证）、内存上限超限、日志洪泛/滚动、并发启动/卸载运行中、真实 Hub 上线 provider 接收 events；未捕获全部继承句柄（按 CreateProcess bInheritHandles=true + 管道默认非继承，未用 PROC_THREAD_ATTRIBUTE_HANDLE_LIST 严格限定）；未做 CPU 时间硬限；网络无隔离，同用户密钥仍可被第三方读取。AST 校验仍未实现。
+
+### 测试
+
+- App v3 编译 0 warnings/0 errors：[v3-app-managed-runtime.log](../artifacts/build/v3-app-managed-runtime.log)。
+- `tests/app-v3-mcp` **168/168 checks passed**：[test-v3-managed-runtime.log](../artifacts/test-v3-managed-runtime.log)。
+  - 以真实 CPython + 实际 `wcb.v2` payload/launcher + 完整 create→update→validate→request_review→ApproveAndInstall 创建受管记录，实际 CreateProcess 挂起→Job 分配→恢复执行。
+  - provider 输出环境 JSON 后 exit 7：状态 Failed/exitCode7，无自动重启；日志含白名单 WCB_V2_HUB_FILE/TEMP，不含父进程哨兵 `WCB_TEST_SECRET_TOKEN`/值；cwd 为内容寻址安装目录。
+  - provider 启动 grandchild sleep60：日志泵得到 grandchild pid；StopAsync <5s，状态 Stopped，grandchild 经 job 终止；提权 launcher 拒绝启动。
+  - 修正测试发现的 Stop 后状态被非零终止码覆盖为 Failed，操作者主动 Stop 明确置 Stopped。原 155 项继续通过。

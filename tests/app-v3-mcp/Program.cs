@@ -525,7 +525,93 @@ static int ErrorCode(string? body) => JsonDocument.Parse(body!).RootElement.GetP
     }
 }
 
-Console.WriteLine($"v3 MCP + staging + approval + runtime probe: {checks - fails.Count}/{checks} checks passed");
+// ------------------------------ managed suspended job + pipes + env whitelist ------------------------------
+{
+    var uvRoot2 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "uv", "python");
+    string? python = Directory.Exists(uvRoot2)
+        ? Directory.EnumerateDirectories(uvRoot2).Select(d => Path.Combine(d, "python.exe")).Where(File.Exists)
+            .OrderByDescending(p => p, StringComparer.OrdinalIgnoreCase).FirstOrDefault()
+        : null;
+if (python != null)
+{
+    string dir = Path.Combine(Path.GetTempPath(), "wcb-v3-managed-" + Guid.NewGuid().ToString("N")[..8]);
+    Directory.CreateDirectory(dir);
+    try
+    {
+        var store = new CustomControlStore(Path.Combine(dir, "authoring"), Path.Combine(dir, "state"));
+        var probe = await ControlRuntimeProbe.ProbeAsync(python);
+        Check(probe.Ok && probe.Runtime != null, "managed: real CPython probe fixture");
+        string payload = Path.Combine(AppContext.BaseDirectory, "payload");
+        string launcher = Path.Combine(AppContext.BaseDirectory, "launcher.py");
+        string payloadSha = ControlInstaller.ComputeDirectorySha(payload);
+        string launcherSha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(launcher))).ToLowerInvariant();
+        var sdk = new ControlSdkInfo(2, "3.0.0", payload, payloadSha, launcher, launcherSha);
+        var ins = new ControlInstaller(store, Path.Combine(dir, "installed"), Path.Combine(dir, "state"), Path.Combine(dir, "hub.json"), () => false);
+        var launcherSvc = new ControlProcessLauncher(ins, () => false);
+
+        async Task<ControlApprovalRecord> Install(string id, string code)
+        {
+            var d = store.Create(id, "Managed " + id, null, "\ue777");
+            var u = store.UpdateFile(id, "provider", code, d.BaseSha256);
+            _ = store.Validate(id, u.BaseSha256);
+            _ = store.RequestReview(id, u.BaseSha256);
+            return ins.ApproveAndInstall(id, u.BaseSha256, probe.Runtime!, sdk);
+        }
+        string oldSentinel = Environment.GetEnvironmentVariable("WCB_TEST_SECRET_TOKEN") ?? "";
+        Environment.SetEnvironmentVariable("WCB_TEST_SECRET_TOKEN", "SENTINEL123");
+        try
+        {
+            string code1 = "import os,json,time\nprint(json.dumps(sorted(os.environ.keys())),flush=True)\nprint('CWD='+os.getcwd(),flush=True)\nraise SystemExit(7)\n";
+            var rec1 = await Install("local.managed1", code1);
+            var st1 = launcherSvc.Start(rec1, Path.Combine(dir, "runs"));
+            Check(st1.Ok && st1.Process != null && st1.Process.Pid > 0, "managed: CreateProcess suspended/assign job/resume started real CPython");
+            var proc1 = st1.Process!;
+            var endState = await proc1.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            await Task.Delay(150);
+            Check(endState == ManagedControlState.Failed && proc1.ExitCode == 7, "managed: abnormal exit recorded not auto-restarted");
+            string logText = string.Join("\n", proc1.Log.Snapshot().Select(l => l.Text));
+            Check(logText.Contains("WCB_V2_HUB_FILE") && logText.Contains("TEMP") && !logText.Contains("WCB_TEST_SECRET_TOKEN") && !logText.Contains("SENTINEL123"),
+                "managed: child env rebuilt whitelist; parent secret sentinel absent");
+            Check(logText.Contains("CWD=" + rec1.InstalledDir), "managed: working directory fixed installed content-addressed dir");
+            proc1.Dispose();
+
+            string code2 = "import subprocess,sys,time\nc=subprocess.Popen([sys.executable,'-I','-B','-c','import time;time.sleep(60)'])\nprint('CHILD='+str(c.pid),flush=True)\ntime.sleep(60)\n";
+            var rec2 = await Install("local.managed2", code2);
+            var st2 = launcherSvc.Start(rec2, Path.Combine(dir, "runs"));
+            Check(st2.Ok && st2.Process != null, "managed: tree fixture started");
+            var proc2 = st2.Process!;
+            int childPid = 0;
+            for (int i = 0; i < 80 && childPid == 0; i++)
+            {
+                await Task.Delay(50);
+                var line = proc2.Log.Snapshot().FirstOrDefault(l => l.Text.StartsWith("CHILD="));
+                if (line != null) int.TryParse(line.Text[6..], out childPid);
+            }
+            Check(childPid > 0, "managed: grandchild spawned and stdout/err dual pump captured pid");
+            Check(proc2.State == ManagedControlState.Running, "managed: long-running child remains running");
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            await proc2.StopAsync();
+            sw.Stop();
+            Check(sw.Elapsed < TimeSpan.FromSeconds(5.5), "managed: stop bounded <=5s");
+            await proc2.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            Check(proc2.State == ManagedControlState.Stopped, "managed: stop transitions to stopped");
+            Check(proc2.Log.Snapshot().All(l => l.Text.Length <= 2048), "managed: log line bounded after ANSI/control strip");
+            bool childGone = false;
+            try { using var cp = System.Diagnostics.Process.GetProcessById(childPid); childGone = cp.HasExited; }
+            catch (ArgumentException) { childGone = true; }
+            Check(childGone, "managed: Stop terminates grandchild via job/tree");
+            proc2.Dispose();
+
+            var elevatedLauncher = new ControlProcessLauncher(ins, () => true);
+            Check(!elevatedLauncher.Start(rec1, Path.Combine(dir, "runs")).Ok, "managed: elevated start refused");
+        }
+        finally { Environment.SetEnvironmentVariable("WCB_TEST_SECRET_TOKEN", oldSentinel); }
+    }
+    finally { Directory.Delete(dir, true); }
+}
+}
+
+Console.WriteLine($"v3 MCP + staging + approval + runtime probe + managed: {checks - fails.Count}/{checks} checks passed");
 if (fails.Count > 0)
 {
     foreach (var f in fails) Console.WriteLine("FAIL: " + f);
