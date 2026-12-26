@@ -76,6 +76,14 @@ Ran 7 tests in 2.194s — OK
 
 **限制**：这是 MinGW/Zig C++20 目标编译结果，不是 MSVC/C++/WinRT 构建；Windows SDK/cppwinrt 与 Hook 集成仍无法在此工具链下验证。
 
+### v2 bridge 客户端（已用 Zig 编译并跑 fake + 真 Hub）
+
+- `src/renderer-v2/deck_bridge_v2.h/.cpp`：proto2 hello 带 schema/catalog 三元组与 contract；首快照二次核验后才开 outbox/linkUp；reject/身份失配结构化终态且清队列；单 IO owner、帧上限、idle 不断、epoch 自停、重连清旧事件、Stop 幂等。
+- `tests/native/v2_bridge_tests.cpp`：`zig c++ -std=c++20 -O2 -Wall -Wextra ... -lws2_32 -lshell32 -lole32` 无告警，实际 `v2_bridge_tests: PASS (1467 checks)`，日志 [v2-bridge-tests.log](../artifacts/build/v2-bridge-tests.log)。
+- `tests/test_v2_bridge_integration.py`：启动真实 `deckhub2` 临时 Hub/catalog，原生客户端对真实 proto2 服务完成认证、slider commit 量化、button/tile click/more、>2.3s idle 同连接、state 推送新快照、epoch 自停、`rejectedEvents==0`；`Ran 1 test in 2.460s — OK`，日志 [test-v2-bridge-integration.log](../artifacts/test-v2-bridge-integration.log)。
+
+**未完成边界**：bridge 交付的是已验身份的最新快照原始 JSON 行；rows/tiles 的完整快照解析、布局与原语创建、Hook WinRT/XAML 集成仍待做。v2 native bridge 目前作为独立测试 executable 运行，未编入 Hook DLL。
+
 本轮还尝试把 VS Build Tools 以非管理员方式安装到 `.runtime/toolchain`：bootstrapper 下载成功但安装未落盘（宿主用户非管理员，无法提权），没有产生可用 `cl.exe`；该目录被 `.gitignore` 排除，不属于交付。
 
 ## 4. 尚未完成 / 阻塞
