@@ -1,0 +1,35 @@
+# Local runtime state (vmtools invite/client configs, tokens, temp files)
+.runtime/
+*.tmp
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Large third-party inputs, caches and local tool distributions
+baseline-snapshot/
+vendor/
+vmtools/
+artifacts/test-exchange/
+artifacts/recon/
+
+# Generated native binaries and compiler intermediates
+dist/**/*.dll
+dist/**/*.exe
+dist/**/*.pdb
+dist/**/*.lib
+dist/**/*.exp
+dist/**/*.obj
+src/**/*.dll
+src/**/*.exe
+src/**/*.pdb
+src/**/*.lib
+src/**/*.exp
+src/**/*.obj
+*.vcxproj.user
+
+# OS/editor noise
+Thumbs.db
+Desktop.ini
+.vs/
+.vscode/

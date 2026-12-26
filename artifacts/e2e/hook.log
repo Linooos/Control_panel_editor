@@ -1,0 +1,19 @@
+[16:37:35.282] WinControlBar.Hook v11.26300.2612.2503 attached! PID=1956 epoch=1
+[16:37:35.282] AdviseVisualTreeChange OK
+[16:37:35.282] Subclassed ControlCenterWindow (rcMonitor mode, topInset=0, y=0->0)
+[16:37:35.282] Deck bridge client starting
+[16:37:35.284] Deck bridge client started
+[16:38:16.553] Deck UI timer started
+[16:38:16.765] Captured original ItemsSource (6 items)
+[16:38:16.767] Applied unified slot order: native=6 custom=0 knownMeta=6
+[16:38:16.775] Stripped inner ScrollViewer from RootGridView via bare ItemsPresenter template
+[16:38:16.775] Wrapped RootGridView in clean outer ScrollViewer
+[16:38:16.802] OuterScrollMetrics: tiles=6 rows=2/2 extH=192.0 vpH=192.0 contentH=192.0 innerSv=0 fits1=1
+[16:38:16.811] DeckHost attached widgets=1
+[16:38:16.814] OuterScrollMetrics: tiles=6 rows=2/2 extH=192.0 vpH=192.0 contentH=192.0 innerSv=0 fits1=1
+[16:39:41.698] DeckHost attached widgets=1
+[16:46:44.768] WinControlBar.Hook v11.26300.2612.2503 attached! PID=5668 epoch=1
+[16:46:44.768] AdviseVisualTreeChange OK
+[16:46:44.768] Subclassed ControlCenterWindow (rcMonitor mode, topInset=0, y=0->0)
+[16:46:44.768] Deck bridge client starting
+[16:46:44.771] Deck bridge client started
