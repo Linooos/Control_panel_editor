@@ -73,3 +73,12 @@ v2_bridge_authenticated
 - 真实 clone 部署该二进制（从安装位取回哈希核对一致）并重启，日志确认 authenticated、`v2_l1_fallback_attached`、rows=1、tiles=3。
 - 实测：先备份 guest `config.json`，把它改成 15 字节截断 `{"enabled":true`；约 1 秒内 Hook 日志出现 `config_reload_rejected kept_last_valid=1`，没有 `Reloaded`/卸载行；打开真实 Control Center 截图仍显示 Fan duty、Boost/Reset 与 3 个 Provider tiles（[v3-s2-config-rejected.png](../artifacts/e2e/v3-s2-config-rejected.png)、[Hook log](../artifacts/e2e/v3-s2-config-rejected-hook.log)）。恢复原 config 文件（1707 bytes）后日志 `Reloaded config.json` 并重新挂载 rows=1/tiles=3，无重复（最终日志来自恢复后追加）。测试后 guest 配置已恢复有效，无 `.s2bak` 残留。
 - 该实测覆盖“坏配置不回落默认、不卸载现有动态内容”。其余卸载恢复/fault injection仍待 S2 Gate；A1 ConfigService 与 App 打包见后续记录。
+
+## A1（基础，已完成编译/单测）· 隔离 App v3 与耐久配置
+
+- 从冻结基线复制到 `src/app-v3/`，不修改 `src/WinControlBar`。csproj 修正 ico 相对路径，只携带 `dist/wincontrolbar-hook-v2/WinControlBar.Hook.dll`（构建输出核对 SHA-256 `8c8a042b…551e86e`，811,520 bytes，不是 v1）；ARM64 在无 v2 Hook 时显式构建拒绝。
+- 用本地下载到被忽略 `.runtime/dotnet` 的 .NET SDK 10.0.100 构建：`dotnet build src/app-v3/WinControlBar.App.csproj -c Release -p:Platform=x64` **0 warnings / 0 errors**；输出 `WinControlBar.exe` SHA-256 `933c8269…e9fff7`、`WinControlBar.dll` 598,016 bytes、随包 v2 Hook 811,520 bytes。日志 [v3-app-baseline.log](../artifacts/build/v3-app-baseline.log)。首次因 AppIcon 仍指旧 `..\..\WinControlBar.ico` 失败，已改为 `..\WinControlBar\WinControlBar.ico` 后重编成功；未把失败版当完成。
+- `AppConfig` 新增 `v2ProviderRowsEnabled` / `v2ProviderTilesEnabled`，缺省 true；`AppConfig` 和 `CustomActionItem` 都加 `JsonExtensionData` 保留未知字段。
+- `ConfigService`：可注入隔离 dataDir 供测试；损坏/空 config 不自动覆盖，优先从上一有效 `.bak` 恢复并记录 `LastLoadError`；保存写同目录临时文件、flush(true)、备份当前有效版本、原子替换并带短暂共享冲突重试；失败返回 false、记录 `LastSaveError`、保留原文件、清临时文件；`ResetDefaults` 保存失败恢复原 Current。
+- 新测试工程 `tests/app-v3-config`：实际运行 **29/29 checks passed**（默认与迁移、两个新开关持久化、未知顶层和自定义按钮嵌套字段保留、坏主文件从 .bak 恢复且不覆盖证据、无备份不覆盖、备份失败回滚、100 次保存与并发读取无半 JSON/无永久占用失败）。日志 [test-v3-app-config.log](../artifacts/test-v3-app-config.log)。
+- 尚未做：将 App v3 替换部署到 clone、旧页面/托盘/接管/自启/退出回归、UI 开关/状态页、真实 401/503/超时状态；本项是基础，不声称 A1 Gate 完成。
