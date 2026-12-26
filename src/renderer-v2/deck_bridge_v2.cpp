@@ -213,7 +213,7 @@ private:
         if (overflow) return true;
         out.kind = JsonField::Kind::Integer;
         if (neg) {
-            if (acc == (uint64_t(1) << 63)) out.integer = std::numeric_limits<int64_t>::min();
+            if (acc == (uint64_t(1) << 63)) out.integer = (std::numeric_limits<int64_t>::min)();
             else out.integer = -static_cast<int64_t>(acc);
         } else {
             out.integer = static_cast<int64_t>(acc);

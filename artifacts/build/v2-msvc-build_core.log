@@ -1,0 +1,29 @@
+v2_outbox_tests.cpp
+deck_outbox_v2.cpp
+正在生成代码...
+v2_outbox_tests: PASS (6686 checks)
+v2_catalog_tests.cpp
+tests\native\v2_catalog_tests.cpp(589): warning C4127: 条件表达式是常量
+tests\native\v2_catalog_tests.cpp(589): note: 考虑改用 "if constexpr" 语句
+tests\native\v2_catalog_tests.cpp(590): warning C4127: 条件表达式是常量
+tests\native\v2_catalog_tests.cpp(590): note: 考虑改用 "if constexpr" 语句
+tests\native\v2_catalog_tests.cpp(592): warning C4127: 条件表达式是常量
+tests\native\v2_catalog_tests.cpp(592): note: 考虑改用 "if constexpr" 语句
+tests\native\v2_catalog_tests.cpp(593): warning C4127: 条件表达式是常量
+tests\native\v2_catalog_tests.cpp(593): note: 考虑改用 "if constexpr" 语句
+tests\native\v2_catalog_tests.cpp(594): warning C4127: 条件表达式是常量
+tests\native\v2_catalog_tests.cpp(594): note: 考虑改用 "if constexpr" 语句
+tests\native\v2_catalog_tests.cpp(595): warning C4127: 条件表达式是常量
+tests\native\v2_catalog_tests.cpp(595): note: 考虑改用 "if constexpr" 语句
+tests\native\v2_catalog_tests.cpp(596): warning C4127: 条件表达式是常量
+tests\native\v2_catalog_tests.cpp(596): note: 考虑改用 "if constexpr" 语句
+tests\native\v2_catalog_tests.cpp(597): warning C4127: 条件表达式是常量
+tests\native\v2_catalog_tests.cpp(597): note: 考虑改用 "if constexpr" 语句
+tests\native\v2_catalog_tests.cpp(598): warning C4127: 条件表达式是常量
+tests\native\v2_catalog_tests.cpp(598): note: 考虑改用 "if constexpr" 语句
+tests\native\v2_catalog_tests.cpp(175): warning C4505: “Row”: 已删除具有内部链接的未引用函数
+tests\native\v2_catalog_tests.cpp(181): warning C4505: “LimitsIn”: 已删除具有内部链接的未引用函数
+tests\native\v2_catalog_tests.cpp(189): warning C4505: “Limits4”: 已删除具有内部链接的未引用函数
+deck_catalog_v2.cpp
+正在生成代码...
+v2_catalog_tests: PASS (1198 checks)
