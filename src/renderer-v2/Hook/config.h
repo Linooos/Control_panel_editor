@@ -20,6 +20,9 @@ struct HookConfig {
     bool enabled = true;
     bool hidePager = false;
     bool rememberScrollPosition = false;
+    // Operator-local visibility (App config); absent fields default visible.
+    bool v2ProviderRowsEnabled = true;
+    bool v2ProviderTilesEnabled = true;
     int maxVisibleRows = 3;
     std::wstring brightnessMode = L"off";
     std::vector<std::wstring> hiddenTileIds;

@@ -82,3 +82,33 @@ v2_bridge_authenticated
 - `ConfigService`：可注入隔离 dataDir 供测试；损坏/空 config 不自动覆盖，优先从上一有效 `.bak` 恢复并记录 `LastLoadError`；保存写同目录临时文件、flush(true)、备份当前有效版本、原子替换并带短暂共享冲突重试；失败返回 false、记录 `LastSaveError`、保留原文件、清临时文件；`ResetDefaults` 保存失败恢复原 Current。
 - 新测试工程 `tests/app-v3-config`：实际运行 **29/29 checks passed**（默认与迁移、两个新开关持久化、未知顶层和自定义按钮嵌套字段保留、坏主文件从 .bak 恢复且不覆盖证据、无备份不覆盖、备份失败回滚、100 次保存与并发读取无半 JSON/无永久占用失败）。日志 [test-v3-app-config.log](../artifacts/test-v3-app-config.log)。
 - 尚未做：将 App v3 替换部署到 clone、旧页面/托盘/接管/自启/退出回归、UI 开关/状态页、真实 401/503/超时状态；本项是基础，不声称 A1 Gate 完成。
+
+## A1/S2（进行中）· 滑条区域状态页与 Operator 可见性开关
+
+### 实现
+
+- App v3 新增 `Services/V2HubClient.cs`：只读 discovery `readToken` + 回环 `/v2/app/snapshot`；1.8s 超时、禁代理/重定向、响应上限、schemaVersion=1；状态区分 NoDiscovery/InvalidDiscovery/Unauthorized/Incompatible/Unavailable/Ok；不写日志、不发写 token、不代启动 Hub。
+- 新增 `Views/SliderAreaPage.xaml(.cs)` 与导航项“滑条区域”：
+  - 显示 Hub 只读投影状态、catalog version/full hash、独立 hookConnected、seq、leaseTtl、Provider 列表；
+  - 只读 App 预览 rows/tiles（slider 以不可交互 ProgressBar 示意，明确标“App 内只读示意，不驱动真实 Control Center”）；
+  - Operator 开关 `v2ProviderRowsEnabled` / `v2ProviderTilesEnabled`，保存失败时回滚 UI 开关并显示错误；
+  - Loaded/Unloaded 管理 1s 定时刷新、失败 2/5/15s 退避、generation 防离开页面后更新；中英 Loc 键补齐。
+- Hook config 解析新增两布尔（缺省 true）；`ApplyConfigOnUI` 更新原子可见性并仅清理/重渲染插件 rows/tiles，不退出接管、不删原生 Slider；Render 分别按开关隐藏本插件行或 overlay。
+- App self-contained publish 验证：`dotnet publish -r win-x64 --self-contained true` 输出含 coreclr 与 `renderer\catalog.json`（SHA-256 `42fc1b1f…26119a0`），修复先前普通 build 缺 .NET Desktop Runtime 以及 package 初始未带 catalog 的问题。最终 publish 0 warnings/0 errors；日志 [v3-app-selfcontained.log](../artifacts/build/v3-app-selfcontained.log)。
+- Hook 重新构建：candidate **814,592 bytes**，SHA-256 `416EE8F7BED8BA9453DED3D2B86862B79CFB815D622A2FA7086606E1A9BA3C58`；[DLL](../artifacts/build/WinControlBar.Hook-v3-s2c-candidate.dll)、[日志](../artifacts/build/v3-s2c-hook-msvc.log)。
+
+### 真机 E2E（App v3 + Hub readToken + Hook candidate）
+
+- clone 临时将官方 App 目录移到 `C:\WCB\WinControlBar.before-appv3`，部署自包含 App v3（exe SHA-256 `7a4786a2…c9fc708`、Hook `416ee8f7…63c58`）；普通 framework-dependent build 首次启动提示缺 .NET Desktop Runtime，未当作通过；改用 self-contained publish 后真实 App 启动并显示新导航项。首次 publish 未带 catalog 导致 Hook `catalog_missing` 拒绝，补 csproj 打包并核对后恢复 gate ok/auth。clone 安装位 catalog 用同二进制手动复制补齐；最终 publish 已验证自带。
+- Hub 使用新 `readToken` 源码（部署 guest 的 `deckhub2/api.py`），`hook.log` 确认 catalog gate ok、bridge authenticated。
+- 截图 [v3-app-slider-area-online.png](../artifacts/e2e/v3-app-slider-area-online.png)：页面真实显示 Hub 在线、catalog `2026.12.26.2` 与完整 hash、Hook 是、seq/lease、Fan v2（local.fan.v2）在线、两个开关默认开。
+- 向下滚动截图 [v3-app-slider-area-preview.png](../artifacts/e2e/v3-app-slider-area-preview.png)：真实投影显示 Fan duty 40%（只读 ProgressBar）+ Boost/Reset，以及 Auto(toggle-split inactive)、Boost(action)、Quiet(toggle inactive) 三 tile 的 App 示意。
+- 点击关闭 Rows 后 [v3-app-slider-area-rows-off.png](../artifacts/e2e/v3-app-slider-area-rows-off.png) 页面标题改“本机已隐藏；Hub 仍在线”；打开真实 Flyout [v3-hook-rows-hidden.png](../artifacts/e2e/v3-hook-rows-hidden.png)：Fan duty 行消失，原生音量与控件保留，Provider tiles 仍在（当前可见 Auto/Boost）。
+- 再关闭 Tiles [v3-hook-rows-tiles-hidden.png](../artifacts/e2e/v3-hook-rows-tiles-hidden.png)：真实 Flyout 不再有 Provider 行/磁贴，只剩原生磁贴、原生系统音量；App 两开关均关闭，仍显示 Provider online。
+- 再开启两开关后 [v3-hook-visibility-restored.png](../artifacts/e2e/v3-hook-visibility-restored.png)：真实 Flyout 恢复 Fan duty 40%、Boost/Reset、Auto/Boost tiles；guest 最终 `config.json` 两字段 true（[v3-config-restored.json](../artifacts/e2e/v3-config-restored.json)）。
+
+### 仍未通过/新发现
+
+- **视觉/布局缺陷**：真实 Control Center 本次可见的 Provider tile 只有 Auto 与 Boost，App/Hub 投影有 3 个（含 Quiet）。此前 v2 截图同样只见两枚；不能称“三枚均实机可见”，需在 S1/tile 矩阵诊断是宽度截断还是 row_no_room/Canvas 裁剪。当前仍是 placeholder 样式，S1 未通过。
+- App 仅完成中文实机截图；英文切换、Light/Dark/HC、DPI/640 DIP、键盘/焦点、无 Hub/401/坏 JSON/timeout/503/离线/恢复等页面状态未逐项实测。
+- App 旧页面/托盘/自启/退出/第二实例回归、配置保存失败 UI 实机、Hook 卸载/退出接管恢复、S2 故障注入、M1/M2 尚未完成。

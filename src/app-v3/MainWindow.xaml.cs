@@ -106,6 +106,7 @@ public sealed partial class MainWindow : Window
         NavOverview.Content = Loc.T("nav_overview");
         NavTiles.Content = Loc.T("nav_tiles");
         NavActions.Content = Loc.T("nav_actions");
+        NavSliderArea.Content = Loc.T("nav_slider_area");
         if (NavView.SettingsItem is NavigationViewItem settingsItem)
         {
             settingsItem.Content = Loc.T("nav_settings");
@@ -166,6 +167,7 @@ public sealed partial class MainWindow : Window
                 case "overview": ContentFrame.Navigate(typeof(OverviewPage)); break;
                 case "tiles": ContentFrame.Navigate(typeof(TilesPage)); break;
                 case "actions": ContentFrame.Navigate(typeof(CustomActionsPage)); break;
+                case "sliderarea": ContentFrame.Navigate(typeof(SliderAreaPage)); break;
             }
         }
     }

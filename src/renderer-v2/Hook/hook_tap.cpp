@@ -79,6 +79,8 @@ static std::wstring g_dataDir;
 static std::atomic<long> g_refCount{ 0 };
 static std::atomic<bool> g_clampEnabled{ true };
 static std::atomic<bool> g_rememberScrollPos{ false };
+static std::atomic<bool> g_v2ProviderRowsEnabled{ true };
+static std::atomic<bool> g_v2ProviderTilesEnabled{ true };
 static std::mutex g_ccHiddenMutex;
 static void (*g_onCcHidden)(void*) = nullptr;
 static void* g_onCcHiddenCtx = nullptr;
@@ -2275,7 +2277,13 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
             for (const auto& r : snap.rows) { std::string k = V2RowManifestKey(r); V2SigAdd(o, k); }
             rowSig = o.str();
         }
-        if (!hostOk) {
+        if (!g_v2ProviderRowsEnabled.load()) {
+            // Operator-local hide: remove only our Provider rows. Native
+            // SlidersGroup and the rest of takeover mode stay untouched.
+            if (m_v2Host || !m_v2Rows.empty()) RemoveV2RowsOnUI();
+            m_v2Host = nullptr;
+            m_v2HostWarned = false;
+        } else if (!hostOk) {
             if (!m_v2HostWarned || m_v2HostWarnGen != gen || m_v2HostWarnReason != probe.reason) {
                 m_v2HostWarned = true;
                 m_v2HostWarnGen = gen;
@@ -2327,7 +2335,9 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
             geomSig = g.str();
         }
         bool geomUsable = m_v2GridMetricsValid && gv && tileHost && gvW > 0.0 && gvH > 0.0;
-        if (!geomUsable) {
+        if (!g_v2ProviderTilesEnabled.load()) {
+            if (m_v2TileCanvas || !m_v2Tiles.empty()) RemoveV2TileOverlayOnUI();
+        } else if (!geomUsable) {
             if (m_v2TileCanvas || !m_v2Tiles.empty()) RemoveV2TileOverlayOnUI();
         } else {
             bool tileAttached = m_v2TileCanvas && m_v2TileParent && m_v2TileGv &&
@@ -3240,6 +3250,8 @@ public:
             m_config = LoadHookConfig(g_dataDir + L"\\config.json");
             g_clampEnabled.store(m_config.enabled);
             g_rememberScrollPos.store(m_config.rememberScrollPosition);
+            g_v2ProviderRowsEnabled.store(m_config.v2ProviderRowsEnabled);
+            g_v2ProviderTilesEnabled.store(m_config.v2ProviderTilesEnabled);
             {
                 std::lock_guard<std::mutex> lock(g_ccHiddenMutex);
                 g_onCcHiddenCtx = this;
@@ -4686,6 +4698,17 @@ private:
         try {
             EnsureControlCenterSubclassed();
             g_clampEnabled.store(m_config.enabled);
+            {
+                bool rows = m_config.v2ProviderRowsEnabled;
+                bool tiles = m_config.v2ProviderTilesEnabled;
+                bool changed = (rows != g_v2ProviderRowsEnabled.load()) ||
+                               (tiles != g_v2ProviderTilesEnabled.load());
+                g_v2ProviderRowsEnabled.store(rows);
+                g_v2ProviderTilesEnabled.store(tiles);
+                // Only plugin-owned rows/overlay are cleared; next timer tick
+                // re-renders the retained authoritative snapshot when enabled.
+                if (changed && m_v2HaveSnap) ClearV2OnUI();
+            }
 
             if (!m_config.enabled) {
                 m_isApplying.store(false);
