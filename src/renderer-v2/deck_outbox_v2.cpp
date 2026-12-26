@@ -27,9 +27,11 @@ bool OutboxV2::EnqueueLocked(V2Event&& ev) {
     }
     ChannelKey key;
     key.lane = (shape == V2EventShape::Slider) ? uint8_t(0) : uint8_t(1);
-    key.provider = std::move(ev.provider);
-    key.row = std::move(ev.row);
-    key.item = std::move(ev.item);
+    // The channel key is only an index; the queued event must keep its own
+    // routing fields so the I/O thread can serialize a complete frame.
+    key.provider = ev.provider;
+    key.row = ev.row;
+    key.item = ev.item;
     auto it = m_channels.find(key);
 
     if (shape == V2EventShape::Slider) {

@@ -798,6 +798,7 @@ private:
     }
 
     bool ValidateTemplate(const std::string& id, const JValue& obj, const std::vector<CatalogPrimitive>& prims, CatalogTemplate& out) {
+        out.id = id;
         const std::string p = JoinPath("$.templates", id);
         if (obj.kind != JValue::Object) return Fail("catalog_invalid_type", p, obj.offset, "template must be an object");
         const JValue* kindv = obj.Find("kind");
@@ -931,7 +932,7 @@ private:
 
         const std::string lp = FieldPath(p, "limits");
         if (lv->kind != JValue::Object) return Fail("catalog_invalid_type", lp, lv->offset, "limits must be an object");
-        if (!Closed(lv, lp, { "minItems", "maxItems", "maxSlider", "maxButtons" })) return false;
+        if (!Closed(*lv, lp, { "minItems", "maxItems", "maxSlider", "maxButtons" })) return false;
         // Presence of every required limit is checked before any value type,
         // as in the Python reference.
         if (!Need(*lv, lp, "minItems")) return false;

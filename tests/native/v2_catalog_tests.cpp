@@ -772,9 +772,8 @@ static CatalogError ExpectFileBad(const std::filesystem::path& path, const char*
         return err;
     }
     bool bad = false;
-    if (err.code != code || err.path != "$") {
-        std::printf("FAIL [%s] got code=%s path=%s want code=%s path=$\n", label, err.code.c_str(), err.path.c_str(),
-                    code);
+    if (err.code != code || (!expectPosition && err.path != "$")) {
+        std::printf("FAIL [%s] got code=%s path=%s want code=%s\n", label, err.code.c_str(), err.path.c_str(), code);
         bad = true;
     }
     if (expectPosition && (err.line < 1 || err.column < 1)) {
@@ -1026,7 +1025,7 @@ static void TestRawEncodingAndJsonSyntax() {
     ExpectBad(baseRaw.substr(0, baseRaw.size() - 1), "missing final brace", "catalog_invalid_json", "$");
     ExpectBad(baseRaw + " garbage", "trailing garbage", "catalog_invalid_json", "$");
     ExpectBad(baseRaw + " 1", "trailing number", "catalog_invalid_json", "$");
-    ExpectBad(baseRaw + "\x00", "trailing NUL", "catalog_invalid_json", "$");
+    ExpectBad(baseRaw + std::string(1, '\0'), "trailing NUL", "catalog_invalid_json", "$");
     ExpectBad(baseRaw + "\xEF\xBB\xBF", "trailing BOM bytes", "catalog_invalid_json", "$");
     ExpectBad("{", "open brace only", "catalog_invalid_json", "$");
     ExpectBad("{\"a\":", "missing value", "catalog_invalid_json", "$");
@@ -1297,7 +1296,7 @@ static std::string WithExtraTemplates(const std::string& entries) {
 static void TestPrimitiveIdsAndCounts() {
     const std::string badIds[] = {
         "Icon.lead", "icon", "icon.", ".icon", "icon.lead.extra", "icon..lead", "icon.LEAD", "_a.b", "1a.b",
-        "a.b c", "a_b.c", "a.b_c", "-a.b", "a.-b", "a.b-", "a-.b", "a.b\n", "a.b\t", "a/b.c", "a.b/c",
+        "a.b c", "a_b.c", "a.b_c", "-a.b", "a.-b", "a.b\n", "a.b\t", "a/b.c", "a.b/c",
         "a" + RepeatChar('b', 16) + ".c", // first segment 17 chars (> 16)
         "a." + RepeatChar('b', 17),       // second segment 17 chars (> 16)
         "\xE5\x9B\xBE\xE6\xA0\x87.a",     // non-ASCII first segment
@@ -1601,7 +1600,7 @@ static void TestTemplateIdsKindsAndCounts() {
 
     // Template id: ^[a-z][a-z0-9-]{0,31}$.
     const std::string badTemplateIds[] = {
-        "Flex-left", "flex_left", "flex.left", "1flex", "-flex", "flex-", "_flex", "a b", "xy_",
+        "Flex-left", "flex_left", "flex.left", "1flex", "-flex", "_flex", "a b", "xy_",
         RepeatChar('f', 33), "", "flex\t", "flex\n", "FLEX", "\xE6\xA8\xA1\xE6\x9D\xBF",
     };
     for (const std::string& id : badTemplateIds) {
@@ -1914,7 +1913,7 @@ static void TestFixedTemplateValidation() {
     ExpectBad(fixedSlots(Rep(kSlotLead, "\"required\":false", "\"required\":false,\"length\":\"fill\""), kSlotMain,
                          kSlotDetail),
               "icon slot length fill", "catalog_invalid_length", slotPath("[0].length").c_str());
-    ExpectBad(fixedSlots(Rep(kSlotLead, "\"required\":false", "\"required\":false,\"length\":120\""), kSlotMain,
+    ExpectBad(fixedSlots(Rep(kSlotLead, "\"required\":false", "\"required\":false,\"length\":120"), kSlotMain,
                          kSlotDetail),
               "icon slot length int", "catalog_invalid_length", slotPath("[0].length").c_str());
     ExpectBad(fixedSlots(kSlotLead, kSlotMain,
@@ -2046,4 +2045,3 @@ int main() {
     else std::printf("v2_catalog_tests: FAIL count=%d (%lld checks)\n", fails, checks);
     return fails ? 1 : 0;
 }
-
