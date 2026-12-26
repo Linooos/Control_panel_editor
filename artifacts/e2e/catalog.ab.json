@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 2,
+  "catalogVersion": "2026.12.26.ab",
+  "primitives": {
+    "icon.lead": {
+      "kernel": "icon"
+    },
+    "slider.main": {
+      "kernel": "slider",
+      "length": {
+        "default": "fill",
+        "min": 96,
+        "max": 480,
+        "allowFixed": true
+      }
+    },
+    "text.detail": {
+      "kernel": "text.detail"
+    },
+    "button.icon": {
+      "kernel": "button.icon"
+    }
+  },
+  "templates": {
+    "inline-slider": {
+      "kind": "fixed",
+      "row": [
+        {
+          "slot": "lead",
+          "primitive": "icon.lead",
+          "required": false
+        },
+        {
+          "slot": "main",
+          "primitive": "slider.main",
+          "required": true,
+          "length": "fill"
+        },
+        {
+          "slot": "detail",
+          "primitive": "text.detail",
+          "required": false
+        }
+      ]
+    },
+    "flex-left": {
+      "kind": "flex",
+      "allowed": [
+        "icon.lead",
+        "slider.main",
+        "button.icon",
+        "text.detail"
+      ],
+      "limits": {
+        "minItems": 1,
+        "maxItems": 3,
+        "maxSlider": 1,
+        "maxButtons": 1
+      }
+    }
+  }
+}
