@@ -6,6 +6,7 @@ This is the application/provider layer: it only chooses catalog templates and
 primitive business data, never layout/style/catalog files.
 """
 import argparse
+import json
 import os
 import signal
 import sys
@@ -23,6 +24,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--hub-file")
     ap.add_argument("--duration", type=float, default=None)
+    ap.add_argument("--event-log", default=None)
     args = ap.parse_args(argv)
     hub = Hub.discover(args.hub_file)
     provider = hub.provider("local.fan.v2", title="Fan v2", order=20)
@@ -40,6 +42,15 @@ def main(argv=None):
         ])
 
     def on_event(ev):
+        if args.event_log:
+            try:
+                with open(args.event_log, "a", encoding="utf-8") as f:
+                    f.write(json.dumps({"seq": ev.seq, "provider": ev.provider,
+                                        "row": ev.row, "tile": ev.tile, "item": ev.item,
+                                        "type": ev.type, "value": ev.value},
+                                       ensure_ascii=False, separators=(",", ":")) + "\n")
+            except OSError:
+                pass
         if ev.row == "fan" and ev.item == "duty":
             if ev.type == "change":
                 with gate:
