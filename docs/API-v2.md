@@ -1,6 +1,6 @@
 # WinControlDeck v2 API / SDK 参考
 
-状态：v2 Host（`deckhub2`）与 `wcb.v2` 已实现并通过主机测试；v2 Renderer 仍在 G0/M4 阻塞，当前 v1 DLL 不能连接本 API。
+状态：v2 Host（`deckhub2`）、`wcb.v2` 与隔离 v2 Hook/协议已在真实 clone 运行，证据见 [TEST-REPORT-v2.md](TEST-REPORT-v2.md)。v1 DLL 仍不能连接本 API；v1/v2 不混跑。下文的 `readToken`/App 投影是 v3 兼容增量。
 
 ## 版本与入口
 
@@ -9,6 +9,15 @@
 - Discovery：`hub.json` 中 `api: 2`；SDK 默认 `%LOCALAPPDATA%\WinControlBarDeck\v2\hub.json`，`WCB_V2_HUB_FILE` 或显式 path 覆盖。
 - 健康：`GET /v2/health`，含 `api:2`、`catalogAvailable`、`catalogVersion`、`catalogHash`、`catalogError`。
 - **v1 与 v2 不混跑**：旧 `deckhub`、`wcb` 与 v1 DLL 保持冻结。
+
+## 只读凭据与 App/MCP 投影（v3 增量，向后兼容）
+
+- `hub.json` 在原有 `token`（Provider 写操作）之外新增独立 `readToken`；两者不同且都不写入 Hub 日志。`bridgeToken` 仍只在 `bridge.json`。
+- `GET /v2/catalog`：继续接受原 `token`（兼容 v2），也接受 `readToken`。
+- `GET /v2/app/snapshot`（v3 新增）：**只接受 `readToken`**，写 token 返回 401；非 GET 返回 405 `method_not_allowed`。
+- `GET /v2/snapshot` 仍是调试/测试用诊断包，只接受写 `token`；App/MCP 不使用它，避免泄露 `providers[].instance` 等诊断字段。
+- `app/snapshot` 响应为紧凑 JSON：`schemaVersion:1, seq, capturedAt(UTC Z), hookConnected, catalog:{available,version,hash}, leaseTtlSec, providers:[{provider,title,online}], rows, tiles, truncated`。`hookConnected` 独立于 snapshot 的 connected 概念；不返回任何 token、instance、heartbeat 或内部计数。
+- 总大小上限 256 KiB；超限时从尾部先丢 Provider tiles、再丢 rows，标 `truncated:true`，不改变 Hub/Provider 状态。测试见 `tests/test_v2_app_projection.py` 与 `artifacts/test-v3-app-projection.log`。
 
 ## Catalog JSON（仅收窄 kernel）
 

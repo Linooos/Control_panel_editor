@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from datetime import datetime, timezone
 import hmac
 import json
 import os
@@ -23,6 +24,8 @@ from .state import HubState
 ROUTE_RE = re.compile(
     r"\A/v2/providers/([a-z0-9][a-z0-9._-]{1,47})/(publish|state|heartbeat|events|retire)\Z"
 )
+APP_SNAPSHOT_SCHEMA = 1
+APP_SNAPSHOT_MAX_BYTES = 256 * 1024
 
 
 def _reject_constant(x):
@@ -112,6 +115,21 @@ class DeckHandler(BaseHTTPRequestHandler):
         if not isinstance(auth, str) or not hmac.compare_digest(auth, expected):
             raise ApiError(401, "unauthorized", "missing or invalid bearer token")
 
+    def _check_read_auth(self, allow_write_legacy=False):
+        """Read-only credential for app/snapshot and catalog.
+
+        The publish/state token is never accepted by the app projection. Catalog
+        keeps accepting the v2 write token for existing v2 clients only.
+        """
+        auth = self.headers.get("Authorization", "")
+        if not isinstance(auth, str):
+            raise ApiError(401, "unauthorized", "missing or invalid read token")
+        ok = hmac.compare_digest(auth, "Bearer " + self.hub.read_token)
+        if allow_write_legacy:
+            ok = ok or hmac.compare_digest(auth, "Bearer " + self.hub.http_token)
+        if not ok:
+            raise ApiError(401, "unauthorized", "missing or invalid read token")
+
     def _instance(self):
         return HubState.check_instance(self.headers.get("X-WCB-Instance"))
 
@@ -196,9 +214,16 @@ class DeckHandler(BaseHTTPRequestHandler):
                 # Read-only: every non-GET verb is rejected before auth and never touches state.
                 if method != "GET":
                     raise ApiError(405, "catalog_read_only", "catalog is read-only", allow="GET")
-                self._check_auth()
+                self._check_read_auth(allow_write_legacy=True)
                 status_for_log = 200
                 self._send_json(200, self.hub.catalog_document())
+                return
+            if path == "/v2/app/snapshot":
+                if method != "GET":
+                    raise ApiError(405, "method_not_allowed", "GET only", allow="GET")
+                self._check_read_auth(allow_write_legacy=False)
+                status_for_log = 200
+                self._send_json(200, self.hub.app_snapshot())
                 return
             self._check_auth()
             if path == "/v2/snapshot":
@@ -289,6 +314,7 @@ class Hub:
         self._log_lock = threading.Lock()
         self.log_to_file = log_to_file
         self.http_token = os.urandom(32).hex()
+        self.read_token = os.urandom(32).hex()
         self.bridge_token = os.urandom(32).hex()
         self.hub_instance_id = os.urandom(16).hex()
         self.catalog_file = (os.path.abspath(os.fspath(catalog_file)) if catalog_file is not None
@@ -320,7 +346,7 @@ class Hub:
 
     # ------------------------------------------------------------------ logging
     def _sanitize(self, text):
-        for secret in (self.http_token, self.bridge_token):
+        for secret in (self.http_token, self.read_token, self.bridge_token):
             if secret:
                 text = text.replace(secret, "[redacted]")
         return text
@@ -388,6 +414,52 @@ class Hub:
             raise ApiError(503, "catalog_unavailable", "no valid catalog snapshot is loaded")
         return self.catalog.document(include_hash=True)
 
+    def app_snapshot(self):
+        """Whitelisted read-only projection for App UI and MCP (never debug data)."""
+        with self.state.lock:
+            snap = self.state.snapshot_locked()
+            providers = [
+                {"provider": p.id, "title": p.title, "online": bool(p.online)}
+                for p in sorted(self.state.providers.values(), key=lambda x: (x.order, x.id))
+            ]
+            rows = list(snap["rows"])
+            tiles = list(snap["tiles"])
+            seq = snap["seq"]
+        cat = self.catalog
+        hook_connected = bool(self.bridge and self.bridge.hook_connected)
+        obj = {
+            "schemaVersion": APP_SNAPSHOT_SCHEMA,
+            "seq": seq,
+            "capturedAt": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+            "hookConnected": hook_connected,
+            "catalog": {
+                "available": cat is not None,
+                "version": cat.catalog_version if cat is not None else None,
+                "hash": cat.catalog_hash if cat is not None else None,
+            },
+            "leaseTtlSec": self.state.ttl,
+            "providers": providers,
+            "rows": rows,
+            "tiles": tiles,
+            "truncated": False,
+        }
+
+        def encoded_size(value):
+            return len(json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8"))
+
+        # Deterministic bound: drop trailing Provider tiles first, then trailing
+        # rows. Provider summaries and identity remain intact. Hook/Provider
+        # leases and state are never modified by this read-only projection.
+        if encoded_size(obj) > APP_SNAPSHOT_MAX_BYTES:
+            obj["truncated"] = True
+            while encoded_size(obj) > APP_SNAPSHOT_MAX_BYTES and obj["tiles"]:
+                obj["tiles"].pop()
+            while encoded_size(obj) > APP_SNAPSHOT_MAX_BYTES and obj["rows"]:
+                obj["rows"].pop()
+        if encoded_size(obj) > APP_SNAPSHOT_MAX_BYTES:
+            raise ApiError(503, "app_snapshot_unavailable", "projection exceeds size bound")
+        return obj
+
     # ------------------------------------------------------------------ lifecycle
     def _acquire_lock(self):
         lock_path = os.path.join(self.state_dir, "hub.lock")
@@ -440,7 +512,8 @@ class Hub:
             hub_file = {
                 "api": API, "proto": PROTO, "hubInstanceId": self.hub_instance_id,
                 "url": f"http://127.0.0.1:{self.port}", "port": self.port,
-                "token": self.http_token, "pid": os.getpid(), "startedAt": time.time(),
+                "token": self.http_token, "readToken": self.read_token,
+                "pid": os.getpid(), "startedAt": time.time(),
                 "leaseTtlSec": self.state.ttl,
                 "schemaVersion": cat.schema_version if cat is not None else None,
                 "catalogVersion": cat.catalog_version if cat is not None else None,

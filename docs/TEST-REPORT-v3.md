@@ -49,3 +49,16 @@ v2_bridge_authenticated
 - 卸载恢复、退出接管恢复、原 row/span/RowDefinitions 逐项 before/after 相等截图或标签。
 - 原生挂载中修改行/增删定义、第 k 项失败、weak_ref 失效、重复开合 100 次等故障注入自动测试。
 - S1 原生视觉、App v3/A1、MCP/M1/M2 尚未开始生产实现。
+
+## A1/M1 支撑（已实现并测试）· Hub 只读凭据与 App 专用投影
+
+修改 `src/deckhub2/api.py`、`docs/API-v2.md`，新增 `tests/test_v2_app_projection.py`：
+
+- Hub 启动生成独立 `read_token`；discovery `hub.json` 写 `readToken`，与写 `token`、bridgeToken 三者不同；日志 redact 列表包含三种秘密。
+- `GET /v2/app/snapshot` 只接受 `readToken`（写 token/bridge token/无 token 均 401），非 GET 在鉴权前 405。`/v2/snapshot` 仍只写 token；publish/state 等仍只写 token。`/v2/catalog` 兼容旧 token 并接受 readToken。
+- App 投影白名单根：`schemaVersion=1, seq, capturedAt UTC Z, hookConnected, catalog{available,version,hash}, leaseTtlSec, providers[{provider,title,online}], rows, tiles, truncated`；不含 token、instance、heartbeat、pending、debug 计数。
+- `hookConnected` 实际取 bridge 活动连接；本次测试为 false，不把 snapshot 的 connected 当 Hook 状态。
+- 紧凑 JSON 超过 256 KiB 时确定性移除尾部 tiles、再尾部 rows 并标 `truncated:true`；只读不改 Hub state。
+- 已测：`tests/test_v2_app_projection.py` 3 tests（凭据/角色/405/日志脱敏、live rows/tiles 白名单/离线、截断/不变性）；与既有 `test_v2_hub.py`、`test_v2_sdk.py` 合计 **Ran 71 tests in 12.778s, OK**，日志 [test-v3-hub-regression.log](../artifacts/test-v3-hub-regression.log)、[test-v3-app-projection.log](../artifacts/test-v3-app-projection.log)。
+
+这是 Hub 侧支撑，不是 A1 App UI 或 MCP 服务完成；App v3 构建、MCP HTTP 服务/UI、native 视觉、卸载恢复仍待实现/实测。
