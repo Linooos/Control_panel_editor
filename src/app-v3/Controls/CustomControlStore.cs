@@ -470,4 +470,17 @@ public sealed class CustomControlStore
             SaveState(state);
         }
     }
+
+    public void ForgetInstalled(string id)
+    {
+        lock (_gate)
+        {
+            var state = LoadState(_stateFile);
+            if (state.TryGetValue(id, out var rec) && rec.DraftRevision == null)
+            {
+                state.Remove(id);
+                SaveState(state);
+            }
+        }
+    }
 }

@@ -652,16 +652,28 @@ if (python != null)
             var p = svc.Start("local.service", out var stErr);
             Check(p != null && stErr == "" && p.Pid > 0, "service: explicit start launches approved instance");
             Check(svc.Start("local.service", out var dupErr) == null && dupErr == "already_running", "service: same id cannot start second instance");
+            Check(!svc.Uninstall("local.service", out var unRunErr) && unRunErr == "control_running", "service: uninstall rejected while running");
             var end = await p!.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(8));
             await Task.Delay(100);
             Check(end == ManagedControlState.Stopped && p.ExitCode == 0 && p.Log.Snapshot().Any(l => l.Text.Contains("SERVICE_PROVIDER_OK")),
                 "service: normal exit zero and log captured");
+            var run = svc.GetRun("local.service");
+            Check(run != null && run.State == "stopped" && run.ExitCode == 0 && !string.IsNullOrEmpty(run.ExitedAt), "service: terminal run record persisted with exit code");
+            var reopened = new CustomControlRuntimeService(
+                Path.Combine(dir, "authoring"), Path.Combine(dir, "state"), Path.Combine(dir, "installed"),
+                Path.Combine(dir, "hub.json"), Path.Combine(AppContext.BaseDirectory, "payload"),
+                Path.Combine(AppContext.BaseDirectory, "launcher.py"), Path.Combine(dir, "runs"), () => false);
+            var reopenedRun = reopened.GetRun("local.service");
+            Check(reopenedRun != null && reopenedRun.State == "stopped" && reopenedRun.ExitCode == 0 && reopened.SelectedRuntime == null &&
+                  reopened.GetProcess("local.service") == null, "service: App reopen shows run history without auto-start/runtime carryover");
             if (otherPython != null)
             {
                 Check(await svc.SelectRuntimeAsync(otherPython), "service: changed runtime selected");
                 Check(svc.Start("local.service", out var rcErr) == null && rcErr == "runtime_changed_reapproval_required",
                     "service: changing runtime invalidates old approval for start");
             }
+            Check(svc.Uninstall("local.service", out var unErr) && unErr == "" && svc.GetRecord("local.service") == null &&
+                  svc.GetRun("local.service") == null && !Directory.Exists(rec!.InstalledDir), "service: uninstall after stop removes installed dir/record/run");
             await svc.StopAsync("unknown-id");
             svc.Shutdown();
             p.Dispose();

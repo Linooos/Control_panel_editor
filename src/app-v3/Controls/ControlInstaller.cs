@@ -188,6 +188,23 @@ public sealed class ControlInstaller
         catch { code = "verify_failed"; return false; }
     }
 
+    public void Uninstall(string id)
+    {
+        lock (_gate)
+        {
+            var all = LoadRecords();
+            all.Remove(id);
+            string target = Path.Combine(_installedRoot, id);
+            if (Directory.Exists(target))
+            {
+                if (IsReparse(target)) throw new ControlStoreException("uninstall_path_unsafe");
+                Directory.Delete(target, recursive: true);
+            }
+            SaveRecords(all);
+            _store.ForgetInstalled(id);
+        }
+    }
+
     private static void VerifyRuntimeAndSdk(ControlRuntimeInfo runtime, ControlSdkInfo sdk)
     {
         if (!Path.IsPathFullyQualified(runtime.AbsolutePath) || !File.Exists(runtime.AbsolutePath) || IsReparse(runtime.AbsolutePath))

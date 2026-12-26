@@ -350,3 +350,21 @@ v2_tiles_built count=2 ... canvas=324x288 style=neutral_placeholder
 - self-contained 重新 publish 并部署 clone，实测新 App exe SHA `636c6961…41d4dd`、dll `c0a134c8…82230`、随包 Hook `266295a2…54a74`、catalog `42fc1b1f…6119a0`；`controls\sdk\wcb\v2\__init__.py` 与 `controls\launcher.py` 均随 publish 输出。
 - 真机截图 [v3-controls-ui-empty.png](../artifacts/e2e/v3-controls-ui-empty.png)：实际 WinUI 页面显示常驻第三方代码警告、未选 runtime/空草稿/空安装卡片、独立选择按钮；页面无崩溃；Hub/Hook 与真实 Control Center 仍正常。**本轮未在真机做文件选择器选 runtime/批准/启动点击**，这些由 179 项自动化实际 CPython 服务测试覆盖服务逻辑，UI 点击仍需后续验证。
 - 构建 0 warnings/0 errors：[v3-app-controls-ui.log](../artifacts/build/v3-app-controls-ui.log)、[v3-app-controls-ui-publish.log](../artifacts/build/v3-app-controls-ui-publish.log)。
+
+## M2（runs.json 历史与卸载核心/UI，新构建未重新部署 clone）· 第 18 轮
+
+- `CustomControlRuntimeService` 新增：
+  - App 私有 `state/runs.json`（原子写）：Start 记录 id/pid/state running/startedAt；进程退出更新 state stopped/failed、exitCode/exitedAt；Stop 更新；重开 App 可显示上次运行状态但**不自动重启/不恢复选中 runtime/进程句柄**。加载时发现上次仍为 running/starting 的残留记录改 `failed + app_exit_unknown`（该分支尚未单测，仅代码路径）。
+  - `GetRun/Runs` 返回副本；`Uninstall(id,out error)` 拒绝提权与 Starting/Running，调用 Installer 删除该 id 全部已安装目录与 approval 记录、store ForgetInstalled、移除进程/run 记录；无运行中拒卸载 UI 按钮。
+  - `ControlInstaller.Uninstall` 删除内容寻址目录和 approval；`CustomControlStore.ForgetInstalled` 移除已安装状态记录（无活动 draft 时），不删除 staging 草稿。
+- `CustomControlsPage` 已装卡片新增“卸载”按钮并显示持久化 run 状态/exit/error；构建通过但**尚未重新 publish/deploy clone**（clone 当前为第17轮页面，没有卸载按钮）。仍无真机点击完整批准/启动/卸载流程、无托盘入口、无卸载确认对话框。
+- 风险/未完成：安装目录文件未设置只读 ACL（普通同用户可改，校验能检测漂移）；卸载删除失败错误映射；runs.json 不含日志尾部持久副本（日志仍在 run 目录 control.log）；App 崩溃期间写 runs 仍 running 的恢复未实测；不自动重试/重启。
+
+### 测试
+
+- App v3 编译 0 warnings/0 errors：[v3-app-runs-uninstall.log](../artifacts/build/v3-app-runs-uninstall.log)。
+- `tests/app-v3-mcp` **183/183 checks passed**：[test-v3-runs-uninstall.log](../artifacts/test-v3-runs-uninstall.log)。
+  - 运行中 Uninstall 返回 `control_running`；正常退出后 run 记录 state=stopped/exit0/exitedAt 非空。
+  - 重新构造 service（同一 state 目录）能读回 stopped 历史，同时 SelectedRuntime 为空、无活动进程引用，证明重开不自动启动。
+  - 停止后 Uninstall 成功：approval 记录、run 记录、已安装内容寻址目录均删除。
+  - 测试发现并修复 runs.json 序列化为数组却按字典读取导致重开丢历史；改回稳定 id→record 映射后 183 全绿。

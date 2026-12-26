@@ -128,7 +128,9 @@ public sealed partial class CustomControlsPage : Page
             start.Click += Start_Click;
             var stop = new Button { Content = L("controls_stop"), Tag = r.Id, IsEnabled = !_busy };
             stop.Click += Stop_Click;
-            buttons.Children.Add(start); buttons.Children.Add(stop);
+            var uninstall = new Button { Content = L("controls_uninstall"), Tag = r.Id, IsEnabled = !_busy && p?.State is not (ManagedControlState.Running or ManagedControlState.Starting) };
+            uninstall.Click += Uninstall_Click;
+            buttons.Children.Add(start); buttons.Children.Add(stop); buttons.Children.Add(uninstall);
             sp.Children.Add(buttons);
             sp.Children.Add(Txt(L("controls_logs_untrusted"), true));
             var log = Txt("", true, true); _logBlocks[r.Id] = log; sp.Children.Add(log);
@@ -143,7 +145,14 @@ public sealed partial class CustomControlsPage : Page
         foreach (var id in _stateBlocks.Keys.ToArray())
         {
             var p = App.Controls.GetProcess(id);
-            if (p == null) { _stateBlocks[id].Text = L("controls_state_never_started"); continue; }
+            if (p == null)
+            {
+                var run = App.Controls.GetRun(id);
+                _stateBlocks[id].Text = run == null ? L("controls_state_never_started") :
+                    L("controls_process_live") + run.State + " · PID " + run.Pid +
+                    (run.ExitCode is int rec ? " · exit " + rec : "") + (run.ErrorCode != null ? " · " + run.ErrorCode : "");
+                continue;
+            }
             _stateBlocks[id].Text = L("controls_process_live") + " " + p.State + " · PID " + p.Pid +
                                     (p.ExitCode is int ec ? " · exit " + ec : "");
             var lines = p.Log.Snapshot();
@@ -198,5 +207,15 @@ public sealed partial class CustomControlsPage : Page
         _busy = true;
         try { await App.Controls.StopAsync(id); ControlsErrorBar.IsOpen = false; }
         finally { _busy = false; RefreshRunning(); }
+    }
+    private void Uninstall_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || sender is not Button { Tag: string id }) return;
+        _busy = true;
+        try
+        {
+            if (!App.Controls.Uninstall(id, out var code)) ShowError(code); else ControlsErrorBar.IsOpen = false;
+        }
+        finally { _busy = false; SyncAll(); }
     }
 }
