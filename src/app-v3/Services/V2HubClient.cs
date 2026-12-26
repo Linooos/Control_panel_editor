@@ -79,6 +79,8 @@ public sealed record V2HubPollResult(V2HubViewState State, V2AppSnapshotView? Sn
     public bool IsOk => State == V2HubViewState.Ok && Snapshot != null;
 }
 
+public sealed record V2CatalogFetchResult(V2HubViewState State, JsonElement? Document, string? ErrorCode);
+
 /// <summary>
 /// Read-only v3 App client. Only uses the dedicated readToken from hub.json
 /// against loopback /v2/app/snapshot; never sends the write token, never logs
@@ -161,6 +163,54 @@ public sealed class V2HubClient
         catch (OperationCanceledException) { return new(V2HubViewState.Unavailable, null, "timeout"); }
         catch (HttpRequestException) { return new(V2HubViewState.Unavailable, null, "connect_failed"); }
         catch (JsonException) { return new(V2HubViewState.Incompatible, null, "projection_invalid_json"); }
+        catch (IOException) { return new(V2HubViewState.Unavailable, null, "response_read_failed"); }
+    }
+
+    public async Task<V2CatalogFetchResult> FetchCatalogAsync(CancellationToken ct = default)
+    {
+        const int maxCatalogBytes = 1024 * 1024;
+        DiscoveryDoc? disc;
+        try
+        {
+            if (!File.Exists(_discoveryPath)) return new(V2HubViewState.NoDiscovery, null, "no_hub_discovery");
+            var bytes = await ReadLimitedFileAsync(_discoveryPath, MaxDiscoveryBytes, ct);
+            if (bytes == null) return new(V2HubViewState.InvalidDiscovery, null, "discovery_too_large");
+            disc = JsonSerializer.Deserialize<DiscoveryDoc>(bytes);
+        }
+        catch (OperationCanceledException) { return new(V2HubViewState.Unavailable, null, "canceled"); }
+        catch (JsonException) { return new(V2HubViewState.InvalidDiscovery, null, "discovery_invalid_json"); }
+        catch (IOException) { return new(V2HubViewState.InvalidDiscovery, null, "discovery_read_failed"); }
+        catch (UnauthorizedAccessException) { return new(V2HubViewState.InvalidDiscovery, null, "discovery_unreadable"); }
+        if (disc == null || disc.Api != 2 || disc.Port < 1 || disc.Port > 65535 ||
+            disc.ReadToken == null || !Hex64.IsMatch(disc.ReadToken))
+            return new(V2HubViewState.InvalidDiscovery, null, "discovery_fields_invalid");
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{disc.Port}/v2/catalog");
+            req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", disc.ReadToken);
+            using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (resp.StatusCode == HttpStatusCode.Unauthorized)
+                return new(V2HubViewState.Unauthorized, null, "read_token_rejected");
+            if ((int)resp.StatusCode == 503)
+                return new(V2HubViewState.Unavailable, null, "catalog_unavailable_503");
+            if (!resp.IsSuccessStatusCode)
+                return new(V2HubViewState.Unavailable, null, "hub_http_" + (int)resp.StatusCode);
+            if (resp.Content.Headers.ContentLength is long len && len > maxCatalogBytes)
+                return new(V2HubViewState.Incompatible, null, "catalog_too_large");
+            var body = await ReadLimitedStreamAsync(await resp.Content.ReadAsStreamAsync(ct), maxCatalogBytes, ct);
+            if (body == null) return new(V2HubViewState.Incompatible, null, "catalog_too_large");
+            using var doc = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 32 });
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                return new(V2HubViewState.Incompatible, null, "catalog_schema_incompatible");
+            if (!doc.RootElement.TryGetProperty("catalogHash", out var ch) || ch.ValueKind != JsonValueKind.String ||
+                !doc.RootElement.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number ||
+                !sv.TryGetInt32(out var schema) || schema != 2)
+                return new(V2HubViewState.Incompatible, null, "catalog_schema_incompatible");
+            return new(V2HubViewState.Ok, doc.RootElement.Clone(), null);
+        }
+        catch (OperationCanceledException) { return new(V2HubViewState.Unavailable, null, "timeout"); }
+        catch (HttpRequestException) { return new(V2HubViewState.Unavailable, null, "connect_failed"); }
+        catch (JsonException) { return new(V2HubViewState.Incompatible, null, "catalog_invalid_json"); }
         catch (IOException) { return new(V2HubViewState.Unavailable, null, "response_read_failed"); }
     }
 

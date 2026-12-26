@@ -39,3 +39,5 @@ src/app-v3/bin/
 src/app-v3/obj/
 tests/app-v3-config/bin/
 tests/app-v3-config/obj/
+tests/app-v3-mcp/bin/
+tests/app-v3-mcp/obj/

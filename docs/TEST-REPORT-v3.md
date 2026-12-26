@@ -145,3 +145,29 @@ v2_tiles_built count=2 ... canvas=324x288 style=neutral_placeholder
 
 - 此修复只消除越界绘制并给出可诊断容量，不把 3 个 tiles 全塞进满页；若产品要求更多可见 Provider tiles，需要 Operator 隐藏部分原生/operator tiles、分页/翻页扩展或另行设计，当前未实现。
 - `tileMaxRows=0` legacy 无界仅用于旧纯函数测试；Hook 实测注入正数。S1 视觉、其它 DPI/主题/多 Provider 容量、M1/M2 仍未完成。
+
+## M1（核心，未接 UI）· 本机 MCP 协议 / 回环 HTTP / DPAPI 秘密与只读工具骨架 · 第 7 轮
+
+### 实现
+
+- `src/app-v3/Mcp/McpProtocol.cs`：MCP 2025-06-18 JSON-response 子集；仅支持修订；initialize 成功签发内存 32-byte session；未收到 `notifications/initialized` 前 tools 返回 `-32002`；缺 session 400、未知/过期 404、缺/错协议头或重复 initialize 400；固定 `Mcp-Session-Id` 绑 token generation；token 轮换/档位变化清 session；token 比较用 SHA-256 + FixedTimeEquals；工具调用闭集、未知/审批类工具拒绝；字符串/数字 id 回显；错误码 -32700/-32600/-32601/-32602/-32603/-32002；内存审计环 200 条仅时间/tool/结果/耗时/不可逆 token 指纹前 8 hex。
+- `src/app-v3/Mcp/LoopbackMcpServer.cs`：TcpListener 仅 `IPAddress.Loopback`；默认端口配置由调用者传入；HTTP/1.1 POST `/mcp` JSON-only；Host 仅 `127.0.0.1:port`/`localhost:port`；任何 Origin 403；重复安全头拒绝；GET/DELETE 405 Allow POST；未知路径 404；非 JSON 415；无/坏长度 411/异常；body>256KiB 413；错误 token 401 WWW-Authenticate；并发信号量 4，超过 429；输入完整读取后才分发，通知 202 空体；响应 no-store。首版工具 `wcb_status`、`wcb_catalog_describe`、`wcb_snapshot_read`；Draft 档在 M2 spec 实现前 tools 列表为空。
+- `src/app-v3/Mcp/V2McpBackend.cs` + `V2HubClient.FetchCatalogAsync`：状态/快照/目录都只经 App 同一 readToken 回环投影；返回显式 JSON DTO/错误码，不返回 token/path/discovery/debug 字段；无写工具/任意 HTTP/shell。
+- `src/app-v3/Mcp/McpSecretStore.cs`：直接 P/Invoke crypt32 DPAPI CurrentUser（无额外 NuGet 包），密文 envelope `{v:"1",alg:"dpapi-currentuser",blob}`；临时文件 WriteThrough + flush + 替换；缺文件/坏 JSON/base64/算法降级/篡改密文全部 fail-closed，不回落明文。
+- **尚未接入 App UI 或启动入口**：当前类已编译进 App v3 程序集但没有被实例化/监听；MCP 仍默认关闭，需下一轮 UI/生命周期/实测才可称 M1 Gate 通过。
+
+### 测试（.NET SDK 10.0.100 构建）
+
+- App v3 `dotnet build -c Release -p:Platform=x64`：0 warnings / 0 errors；[v3-app-mcp-core.log](../artifacts/build/v3-app-mcp-core.log)。
+- 新测试工程 `tests/app-v3-mcp` 真实启动 TcpListener ephemeral port + HttpClient/raw TcpClient/DPAPI：**62/62 checks passed**，[test-v3-mcp-core.log](../artifacts/test-v3-mcp-core.log)。
+  - 覆盖错 token 401、initialize 协商/回支持版本、未初始化 tools 拒、ping、协议头缺失/错误、通知 202、三只读工具、id 回显、工具额外参数/approve 类拒绝、未知方法、parse error、batch、session 缺/未知/重复、token 轮换旧凭据/旧 session、换档清 session、审计无原 token。
+  - HTTP 覆盖无鉴权、Origin403、init/session 返回、通知202空体、tools/list/call、GET/DELETE405、错路径404、text/plain415、超300KiB413、raw 错 Host403、重复 Authorization400、审计无原 token、Dispose 端口拒绝并可重新绑定。
+  - Secret 覆盖 missing、rotate/DPAPI roundtrip、磁盘无明文、再次轮换、坏 JSON/base64/算法降级/tampered blob fail-closed。
+- 测试过程中首版 HTTP header reader 会连同后续 body 一次读入本地 buffer 造成请求挂起；已改为精确读到 `\r\n\r\n` 不吞 body，再跑全绿。
+
+### 仍未完成
+
+- App UI 的 MCP 开关/端口/token 查看复制轮换/只读档显示/审计/会话计数；服务生命周期与托盘/退出、按需启动、默认关闭。
+- 正式 MCP 客户端联调（本测试用 HttpClient/raw；不是官方 SDK）；真实 Hub+App 端到端工具调用。
+- Draft 档工具、staging/manifest/审批/安装/受管运行（M2）尚未实现；当前没有任何 Agent 写文件工具。
+- S1 视觉、S2 卸载/故障注入、A1 其它状态/回归仍待。
