@@ -135,6 +135,7 @@ Ran 7 tests in 2.194s — OK
 - 新 Provider 取得 lease 后拖动滑块：依次收到 change 30/35/40/45/50 节流样本，最终 `commit=50`，UI 与权威快照 50%；[v2-slider-50-events.png](../artifacts/e2e/v2-slider-50-events.png)。
 - 强停 Provider 并越过 6s lease TTL：Hub 快照 `online=false`，slider 保留最后权威值 50；UI 行保留但灰显禁用，3 个 Provider tiles 全部从 overlay 移除，原生 tiles/系统控件不变；[v2-offline-row.png](../artifacts/e2e/v2-offline-row.png)。
 - 启动新 Provider 实例：Hub `online=true / leaseEpoch=3 / layoutRev=3 / value=40 / tiles_online=3`；UI 恢复唯一一行（无重复）和恰好 3 个 tiles，按钮恢复可交互；[v2-recovered-online.png](../artifacts/e2e/v2-recovered-online.png)。
+- **启动坏目录 fail-closed**：临时把安装目录 `renderer\catalog.json` 替换为截断 JSON 后重启 WinControlBar/ShellHost。Hook 日志为 `v2_catalog_rejected code=catalog_invalid_json path=$ line=1 column=20 ... rawSha256=f7b7d8…`、`v2 Hook catalog gate=rejected_zero_dynamic`，没有 `v2_bridge_starting`；实机 Control Center 保持原生 tiles/音量，无 Provider rows/tiles 或崩溃；[v2-bad-catalog-native-only.png](../artifacts/e2e/v2-bad-catalog-native-only.png)、[v2-bad-catalog-log.json](../artifacts/e2e/v2-bad-catalog-log.json)。随后恢复 catalog（SHA-256 `42fc1b1f…26119a0`）并重启，日志恢复 `v2_catalog_loaded` / gate ok / bridge authenticated。
 
 ### 运行时发现与架构偏差（必须披露）
 
