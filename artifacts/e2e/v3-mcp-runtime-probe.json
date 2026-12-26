@@ -1,0 +1,19 @@
+﻿{
+    "token_length":  64,
+    "unauth_status":  401,
+    "init_status":  200,
+    "sid_length":  64,
+    "notify_status":  202,
+    "tools":  [
+                  "wcb_status",
+                  "wcb_catalog_describe",
+                  "wcb_snapshot_read"
+              ],
+    "list_status":  200,
+    "call_status":  200,
+    "isError":  false,
+    "hub_state":  "ok",
+    "hookConnected":  true,
+    "level":  "read_only",
+    "response_contains_token":  false
+}

@@ -21,6 +21,7 @@ public sealed partial class MainWindow : Window
     private readonly TrayIconService _tray;
     private readonly TrayMenuWindow _trayMenu;
     private bool _reallyExiting;
+    private bool _cleanedUp;
 
     public MainWindow(bool startHidden)
     {
@@ -107,6 +108,7 @@ public sealed partial class MainWindow : Window
         NavTiles.Content = Loc.T("nav_tiles");
         NavActions.Content = Loc.T("nav_actions");
         NavSliderArea.Content = Loc.T("nav_slider_area");
+        NavMcp.Content = Loc.T("nav_mcp");
         if (NavView.SettingsItem is NavigationViewItem settingsItem)
         {
             settingsItem.Content = Loc.T("nav_settings");
@@ -145,6 +147,11 @@ public sealed partial class MainWindow : Window
 
     private void CleanupBeforeExit()
     {
+        if (_cleanedUp) return;
+        _cleanedUp = true;
+        // Stop MCP listener before the original injector/tray cleanup. This is
+        // idempotent and runs only once even if Closing is raised twice.
+        App.Mcp.Stop();
         Loc.LanguageChanged -= OnLanguageChanged;
         App.Injector.NotificationRequested -= OnNotificationRequested;
         _trayMenu.Cleanup();
@@ -168,6 +175,7 @@ public sealed partial class MainWindow : Window
                 case "tiles": ContentFrame.Navigate(typeof(TilesPage)); break;
                 case "actions": ContentFrame.Navigate(typeof(CustomActionsPage)); break;
                 case "sliderarea": ContentFrame.Navigate(typeof(SliderAreaPage)); break;
+                case "mcp": ContentFrame.Navigate(typeof(McpPage)); break;
             }
         }
     }

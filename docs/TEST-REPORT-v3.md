@@ -171,3 +171,40 @@ v2_tiles_built count=2 ... canvas=324x288 style=neutral_placeholder
 - 正式 MCP 客户端联调（本测试用 HttpClient/raw；不是官方 SDK）；真实 Hub+App 端到端工具调用。
 - Draft 档工具、staging/manifest/审批/安装/受管运行（M2）尚未实现；当前没有任何 Agent 写文件工具。
 - S1 视觉、S2 卸载/故障注入、A1 其它状态/回归仍待。
+
+## M1（只读档已接 App UI / 真机）· MCP 页面、生命周期与 App-hosted 只读调用 · 第 8 轮
+
+### 实现
+
+- `McpRuntimeService`：App 启动只构造、绝不自动监听；每次启用必由本次 UI 手势；非管理员检查失败/提权时 `elevated_app_refused`；启动时只读 DPAPI secret，不存在/损坏则新轮换；端口占用显式 `port_unavailable`；关闭幂等释放端口并清 session；轮换 token 后旧 token/session 立即失效；只读/显式复制 token 与临时客户端配置；审计/工具查询。Draft 档未实现前 tools 列表为空且 UI 不暴露升档。
+- App/MainWindow 接线：`App.Mcp` 静态实例；清理只执行一次并先 `Stop()` 释放监听，处理重复 Closing。
+- 新 `McpPage.xaml(.cs)` + 导航“MCP 与自定义控件”+中英 Loc：
+  - 默认关闭状态、端点、只读档说明；
+  - 开关启用/关闭；token 默认掩码 + 指纹前8（不是 token 明文），显式“显示”才查看；剪贴板复制 token/客户端配置；轮换 token；只读三工具说明；最近审计最多24行显示（服务端内存环200）；失败 InfoBar 只显示安全代码；
+  - 明确文案：Draft/自定义控件写入尚未开放、开机/`--background` 不自动启用。
+- 用 self-contained publish 重新打包并部署 clone：exe SHA-256 `6a25a481…f1b7046`、App dll `ef3ba2e6…84ba3ef`、随包 Hook tile-capacity candidate `7b89b498…f305d`、catalog `42fc1b1f…26119a0`；真实运行并确认之前的 Hub/Hook/滑块区域仍正常（[v3-app-mcp-ui-publish.log](../artifacts/build/v3-app-mcp-ui-publish.log)）。
+
+### 真机 E2E
+
+- [v3-app-mcp-off.png](../artifacts/e2e/v3-app-mcp-off.png)：真实 App 首次进入 MCP 页默认关闭、无端点、token 隐藏、写工具不可用、按钮禁用。
+- 点击唯一启用开关后 [v3-app-mcp-on.png](../artifacts/e2e/v3-app-mcp-on.png)：显示 `MCP 正在本机运行（只读档）`、Endpoint `http://127.0.0.1:47893/mcp`、token 为掩码+fingerprint、三只读工具、Draft 未开放。
+- 从真实 UI 点击“复制 Token”，guest 内 PowerShell 仅于内存取剪贴板（不写文件/不回显 token）调用 App 实际监听的 MCP：
+
+```json
+{"token_length":64,"unauth_status":401,"init_status":200,"sid_length":64,
+ "notify_status":202,"tools":["wcb_status","wcb_catalog_describe","wcb_snapshot_read"],
+ "list_status":200,"call_status":200,"isError":false,"hub_state":"ok",
+ "hookConnected":true,"level":"read_only","response_contains_token":false}
+```
+
+  归档 [v3-mcp-runtime-probe.json](../artifacts/e2e/v3-mcp-runtime-probe.json) 仅包含脱敏摘要，无 token/Authorization；剪贴板随后覆盖为空白。真实 `wcb_status` 返回当前 Hub `ok` 且 `hookConnected=true`，证明从 App 监听到真实只读投影链路已通。
+- 点击关闭后 [v3-app-mcp-stopped.png](../artifacts/e2e/v3-app-mcp-stopped.png) 回默认关闭；guest TCP connect 127.0.0.1:47893 失败（`port_open=false`），端口已释放。
+- 单元/回环生命周期测试扩展到 **84/84 checks passed**，含提权拒绝、默认关闭、真实 HTTP 初始化/tools/call wcb_status(no Hub safe state)、token 轮换旧会话401、配置脱敏、端口占用报错、Stop 幂等/端口重绑定、DPAPI token 重启复用；[test-v3-mcp-runtime.log](../artifacts/test-v3-mcp-runtime.log)。
+- App v3 构建 0 warnings / 0 errors：[v3-app-mcp-ui.log](../artifacts/build/v3-app-mcp-ui.log)。
+
+### 仍未完成
+
+- 正式第三方/官方 MCP SDK 客户端互操作尚未跑；当前是真实 App HTTP + PowerShell `Invoke-WebRequest` 客户端与单元 raw/HttpClient 测试。
+- 托盘显示 MCP/运行控件计数与托盘快捷停止、关闭到托盘时的运行提示、重启 App 后“曾运行”记录、轮换/错误等 UI 状态截图、英文/主题/DPI 等未全测。
+- Draft 档、staging 写入工具、manifest、审批、安装、受管 Python 运行与 Job Object（M2）尚未实现，当前 Agent 不能通过 MCP 写任何文件/启动进程。
+- S1 视觉/S2 故障注入等仍未完成。

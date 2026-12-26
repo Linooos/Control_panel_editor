@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
+using WinControlBar.App.Mcp;
 using WinControlBar.App.Services;
 
 namespace WinControlBar.App;
@@ -22,6 +23,7 @@ public partial class App : Application
 
     public static ConfigService Config { get; private set; } = null!;
     public static HookInjectorService Injector { get; private set; } = null!;
+    public static McpRuntimeService Mcp { get; private set; } = null!;
     public static MainWindow? MainWindowInstance { get; private set; }
 
     public App()
@@ -44,6 +46,8 @@ public partial class App : Application
         Config = new ConfigService();
         Loc.SetLanguage(Config.Current.Language, raiseEvent: false);
         Injector = new HookInjectorService(Config);
+        // Always constructed stopped/read-only. Never auto-started by startup or --background.
+        Mcp = new McpRuntimeService();
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)

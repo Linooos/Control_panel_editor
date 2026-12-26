@@ -211,6 +211,73 @@ static int ErrorCode(string? body) => JsonDocument.Parse(body!).RootElement.GetP
     finally { Directory.Delete(dir, true); }
 }
 
+// ------------------------------ runtime service lifecycle ------------------------------
+{
+    string dir = Path.Combine(Path.GetTempPath(), "wcb-v3-mcp-runtime-" + Guid.NewGuid().ToString("N")[..8]);
+    Directory.CreateDirectory(dir);
+    try
+    {
+        string secret = Path.Combine(dir, "mcp-secret.json");
+        var elevated = new McpRuntimeService(secret, 0, () => true);
+        Check(!elevated.IsRunning, "runtime: starts disabled");
+        Check(!elevated.Start() && !elevated.IsRunning && elevated.LastErrorCode == "elevated_app_refused", "runtime: elevated refused");
+
+        var svc = new McpRuntimeService(secret, 0, () => false);
+        Check(!svc.IsRunning && svc.Endpoint == null && svc.Tools().Count == 0, "runtime: initial stopped read-only no endpoint");
+        Check(svc.Start() && svc.IsRunning && svc.Port > 0 && svc.Endpoint != null, "runtime: explicit start on ephemeral loopback");
+        Check(svc.TryCopyToken(out string t1) && t1.Length == 64, "runtime: token available only through explicit copy");
+        Check(svc.Tools().Count == 3 && svc.Tools().All(t => !t.Name.Contains("approve")), "runtime: only read-only tools");
+        string redacted = svc.BuildClientConfigJson(false) ?? "";
+        string full = svc.BuildClientConfigJson(true) ?? "";
+        Check(redacted.Contains(svc.Endpoint!) && !redacted.Contains(t1), "runtime: config redaction hides token");
+        Check(full.Contains(svc.Endpoint!) && full.Contains(t1), "runtime: explicit config copy includes token");
+
+        using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{svc.Port}"), Timeout = TimeSpan.FromSeconds(5) };
+        async Task<HttpResponseMessage> PostRuntime(string json, string? tok, string? sid = null, string? proto = null)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, "/mcp") { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+            if (tok != null) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tok);
+            if (sid != null) req.Headers.TryAddWithoutValidation("Mcp-Session-Id", sid);
+            if (proto != null) req.Headers.TryAddWithoutValidation("MCP-Protocol-Version", proto);
+            return await http.SendAsync(req);
+        }
+        string init = """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}""";
+        var rInit = await PostRuntime(init, t1);
+        string s1 = rInit.Headers.GetValues("Mcp-Session-Id").Single();
+        Check(rInit.StatusCode == System.Net.HttpStatusCode.OK, "runtime: start creates working MCP endpoint");
+        var rNote = await PostRuntime("""{"jsonrpc":"2.0","method":"notifications/initialized"}""", t1, s1, "2025-06-18");
+        Check((int)rNote.StatusCode == 202, "runtime: notification accepted");
+        var rList = await PostRuntime("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""", t1, s1, "2025-06-18");
+        Check((await rList.Content.ReadAsStringAsync()).Contains("wcb_status"), "runtime: tools/list real server");
+        var rCall = await PostRuntime("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"wcb_status","arguments":{}}}""", t1, s1, "2025-06-18");
+        string callBody = await rCall.Content.ReadAsStringAsync();
+        Check(callBody.Contains("no_discovery") && callBody.Contains("\"isError\":false"), "runtime: wcb_status with no Hub returns safe state");
+        Check(!callBody.Contains(t1), "runtime: tool response has no token");
+
+        string t2 = "";
+        Check(svc.TryRotateToken(out _) && svc.TryCopyToken(out t2) && t2 != t1, "runtime: rotate changes token");
+        var oldAfter = await PostRuntime("""{"jsonrpc":"2.0","id":4,"method":"ping"}""", t1, s1, "2025-06-18");
+        Check((int)oldAfter.StatusCode == 401, "runtime: old token rejected after rotate");
+        var newAfter = await PostRuntime(init, t2);
+        Check(newAfter.StatusCode == System.Net.HttpStatusCode.OK, "runtime: new token works after rotate");
+        Check(svc.Audit().Count > 0 && svc.Audit().All(a => !a.TokenFingerprint.Contains(t2)), "runtime: audit populated without raw token");
+
+        var conflict = new McpRuntimeService(Path.Combine(dir, "other-secret.json"), svc.Port, () => false);
+        Check(!conflict.Start() && !conflict.IsRunning && conflict.LastErrorCode == "port_unavailable", "runtime: occupied port reports explicit error");
+        int port = svc.Port;
+        await svc.StopAsync();
+        Check(!svc.IsRunning && svc.Endpoint == null, "runtime: stop idempotent first");
+        await svc.StopAsync();
+        Check(!svc.IsRunning, "runtime: stop idempotent second");
+        var restart = new McpRuntimeService(secret, port, () => false);
+        Check(restart.Start(), "runtime: port released after stop; persisted DPAPI token reused");
+        string t3 = "";
+        Check(restart.TryCopyToken(out t3) && t3 == t2, "runtime: persisted token reload matches rotated value");
+        await restart.StopAsync();
+    }
+    finally { Directory.Delete(dir, true); }
+}
+
 Console.WriteLine($"v3 MCP core: {checks - fails.Count}/{checks} checks passed");
 if (fails.Count > 0)
 {
