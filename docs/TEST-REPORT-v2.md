@@ -113,14 +113,30 @@ Ran 7 tests in 2.194s — OK
 
 本轮还尝试把 VS Build Tools 以非管理员方式安装到 `.runtime/toolchain`：bootstrapper 下载成功但安装未落盘（宿主用户非管理员，无法提权），没有产生可用 `cl.exe`；该目录被 `.gitignore` 排除，不属于交付。
 
-## 4. 尚未完成 / 阻塞
+## 4. 真实 clone 的 v2 Hook 编译与 E2E（已执行）
 
-- **G0 未通过**：应用户许可已从 ROOT 快照1 重新创建并启动一次性 clone `E:\VM\VMWARE\WCB-Eval-v2-20261226`；但宿主没有该 Windows 客户机的会话密码/既有 vmtools 配置，无法注入工具、安装工具链或交互登录，因此尚未 dump 运行树/原生样本。下一轮需提供 guest `pc` 的可用凭据或预先配置自动登录/工具链。
-- **Hook 生产集成进行中**：当前 `dist/wincontrolbar-hook/WinControlBar.Hook.dll` 仍是 v1（SHA-256 `6C8FFFCC…74409`）。v2 已隔离到 `src/renderer-v2/Hook` 开发，不覆盖 v1；尚未生成/验证 v2 DLL，不得把 v1 DLL 配 v2 Hub 使用。
-- **原生几何/样式调整未验证**：尚未实际移除/替换 v1 DeckHost 后的新扁平行，也没有新截图；旧截图仅属于 v1。
-- **尚无 v2 VM E2E**：真实拖动、按钮多槽 FIFO、离线/epoch、坏目录、哈希失配、原生磁贴 kind 样式/命中、只改 JSON 不重编 DLL 的 A/B 均待 G0 与实际构建后执行。
-- SDK docs/Skill 与示例尚未更新到 v2；当前 README/API/Skill 仍描述 v1。`wcb.v2` 可由源码测试参考。
+- 用户提供 guest `pc` 登录凭据后，应用到一次性 clone；为验证设置临时自动登录、桥接网络与 VmAgent，凭据/邀请均只留在 `.runtime` 被忽略，不入库。正式安装公开缓存的官方 WinControlBar 11.26300.2612.2503 baseline 后，将 v2 Hook 部署到 `C:\Program Files\WinControlBar\WinControlBar.Hook.dll`，catalog 部署到默认 `renderer\catalog.json`（SHA-256 `42fc1b1f…26119a0`）。
+- v2 Hook 隔离源码在 `src/renderer-v2/Hook/`，legacy `src/WinControlBar` 和 `dist/wincontrolbar-hook` 的 v1 未改。新 `build_hook.bat` 在 guest 用 **MSVC 14.44.35207 cl 19.44** + WinSDK 26100、C++20 `/utf-8 /O2 /LD /MD` 实际构建成功，产物 `dist/wincontrolbar-hook-v2/WinControlBar.Hook.dll`：
+  - size **811,520 bytes**
+  - SHA-256 **`8c8a042bad329418a66c4a4cdcd76737d3bf6dfe8968a1bdccea2e590551e86e`**
+  - 构建日志 [v2-hook-final-msvc.log](../artifacts/build/v2-hook-final-msvc.log)
+- Hook 实际启动日志：`WinControlBar.Hook v2 (renderer-v2/proto2) attached`、catalog gate ok（同一 hash）、`v2_bridge_authenticated`、`v2_rows_built rows=1 hostW=358 nativeStyle=1`、`v2_tiles_built count=3`。未连接任何 v1 `/v1`。
+- 真实 guest 内运行 `deckhub2` + 便携 Python 3.13 + 示例 Provider `local.fan.v2`（1 个 flex-left 行 + action/toggle/toggle-split 3 tiles），打开原生 Win+A 快速设置：
+  1. **初始渲染**：底部 Fan duty 滑块（20..100, 40%）、Boost/Reset 按钮；顶部 Auto（toggle-split 带右箭头）、Boost（action）与原生 WLAN/蓝牙/夜间/投影/电源等磁贴并存，原生项未被改；[v2-initial.png](../artifacts/e2e/v2-initial.png)。
+  2. **真实鼠标拖动**：滑块从 40% 拖至 60%；Provider 收到 commit 回推权威值，Hub `/v2/snapshot` 为 `value=60`，UI 显示 60%；[v2-slider-60.png](../artifacts/e2e/v2-slider-60.png)。
+  3. **行内按钮 click**：点击 Boost 后 Provider 回推 `value=100`，Hub 权威快照与 UI 均显示 100%；[v2-boost-100.png](../artifacts/e2e/v2-boost-100.png)。
+  4. **顶部 toggle-split 主区 click**：点击 Auto 后 Provider 回推 `fan.auto active=true`，Hub 快照与 UI 蓝底 active 状态更新；[v2-auto-active.png](../artifacts/e2e/v2-auto-active.png)。
+  - 权威快照摘录保存在 [v2-authoritative-snapshot.json](../artifacts/e2e/v2-authoritative-snapshot.json)。
 
-## 5. 下一步恢复条件
+### 运行时发现与架构偏差（必须披露）
 
-需要可用的隔离 Windows VM 凭据（或预装 MSVC/Windows SDK 的 Windows 环境），从 ROOT 快照 `1` 新建 disposable clone；按 `PLAN-v2.md` M1 完成 G0，随后集成并编译 v2 Hook、运行 native/v2 E2E、回传 v2 DLL 与证据后再更新发布说明。在此之前 Host 侧 v2 是可运行、可测试的独立后端/SDK，但不是完整可部署的 v2 UI 产品。
+- G0 运行树表明 `SlidersGroup` 内原生滑块链为 `GridViewItem → ItemsStackPanel → ItemsPresenter → ScrollContentPresenter → … → SlidersGroup`；**不存在计划假设的安全普通纵向 StackPanel**。`ItemsStackPanel` 是 GridView 的内部 items panel，直接 append 普通行会触发 `0xc0000005 Unexpected parameters` ShellHost 崩溃。试错版本未作为交付，最终已明确排除该路径，并 reboot 验证干净启动。
+- 最终安全实现：找不到普通纵向 StackPanel 时 fail-open 到原 **L1Grid**，在 SlidersGroup 行前插入 N 个 Auto RowDefinition，保存原行号/跨行并下移，再把每个水平行作为 **L1Grid 的直接子元素/平级 sibling** 放入各自行；无 DeckHost、无嵌套纵向 StackPanel。移除时逆序按身份移除行、还原原行号/跨行并移除插入的 RowDefinition。没有改动原生 GridView ItemsSource/Transform/分页。
+- 因此结果**不是**“直接 append 到原生 SlidersGroup 内部纵向容器”的字面方案，而是实测后选定的 L1Grid 平级行回退方案。若必须改原生 ItemsStackPanel，需要另行设计 ItemsControl 容器级扩展；当前安全证据不支持该做法。
+- Tile overlay 使用中性复刻样式（圆角、半透明 active 蓝底、独立更多区），**非测得原生像素级样本**；布局度量仍为工程占位参数，未声称与原生逐像素相同。安全宿主与最终二进制通过实测；最后一处只删除重复诊断日志的最终源码重建后 DLL 已归档，运行中截图来自同一功能版本（诊断日志差异不影响行为）。
+
+## 5. 仍未完成/限制
+
+- 尚未执行完整矩阵：MMULTI Provider/FIFO 压力、离线 TTL/epoch 恢复、坏目录/哈希失配在真实 UI 的截图、只改 JSON 重启不重编 DLL 的 A/B、锁定/浅深色主题对比、1/4/16 tile 容量上限实测、四类原生 tile kind 精确视觉对照、滚动/DPI/触控边缘、DPI 缩放与卸载恢复截图。
+- 离线/坏目录/失配等纯 Host+SDK 测试已通过；Hook 有 fail-closed 路径但未逐项真机确认。旧 `v1` DLL/源码保留；未 push 远端。
+- 原生 Provider tile 的 `more` 右箭头命中与 toggle active 回推已实现，本次仅实测主区 click；未单独对更多区发事件留证据。
