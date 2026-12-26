@@ -84,6 +84,17 @@ Ran 7 tests in 2.194s — OK
 
 **未完成边界**：bridge 交付的是已验身份的最新快照原始 JSON 行；rows/tiles 的完整快照解析、布局与原语创建、Hook WinRT/XAML 集成仍待做。v2 native bridge 目前作为独立测试 executable 运行，未编入 Hook DLL。
 
+### v2 snapshot 解析器（已用 Zig 编译并跑真实 Hub 输出）
+
+- `src/renderer-v2/deck_snapshot_v2.h/.cpp`：解析真实 `deckhub2` 的 proto2 bridge 快照（根 `proto/schemaVersion/catalogVersion/catalogHash/hubInstanceId/seq/connected/rows/tiles`；row 含 `layoutRev/leaseEpoch`、items 含 `kernel/props/state/length`；tile action 无 active、toggle/toggle-split 必有 active）；严格 JSON/UTF-8/重复 key/闭集/文本/milli/step/grid/配额，无 WinRT/Win32 依赖。
+- 提供 `ValidateV2SnapshotIdentity` 与 `ValidateV2SnapshotAgainstCatalog`；解析失败不改 `out`。
+- `tests/native/v2_snapshot_tests.cpp` 含真实 Hub full/offline/empty/no-catalog/debug-envelope fixtures，Zig C++20 `-Wall -Wextra` 构建无 warning，实际 `v2_snapshot_tests: PASS (987 checks)`。日志：[v2-snapshot-tests.log](../artifacts/build/v2-snapshot-tests.log)。
+- 未包含的测试：tile 负例矩阵、全局配额触发、身份/目录 helper 的正式 native 断言（临时 smoke 通过，但需补正式测试）；仍未接入 bridge/Hook。
+
+### v2 SDK 文档/Skill（部分 M6）
+
+- 新增 [API-v2.md](API-v2.md)、[SKILL-v2.md](../skill/wincontrolbar-widgets/SKILL-v2.md)，同步 `wcb.v2` 与 API 副本到 Skill 目录；明确 Provider 只能填白名单业务参数、不能写目录/样式/模板，tile active 仅权威回推。
+
 本轮还尝试把 VS Build Tools 以非管理员方式安装到 `.runtime/toolchain`：bootstrapper 下载成功但安装未落盘（宿主用户非管理员，无法提权），没有产生可用 `cl.exe`；该目录被 `.gitignore` 排除，不属于交付。
 
 ## 4. 尚未完成 / 阻塞
