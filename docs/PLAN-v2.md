@@ -30,6 +30,11 @@
 5. **Git 工作流**
    - 当前工作区已初始化 Git；之后每个独立修改步骤一个小提交，提交前跑相应测试，不提交凭据/`.runtime`/大体积外部缓存。
    - 不向远端 push，除非操作者明确要求。
+6. **顶部 Quick Actions 是独立的磁贴网格布局域，不复用滑条行模板**
+   - `TogglesGroup / RootGridView` 是原生 3 列磁贴网格；单元、列宽、行列间距从原生 `GridViewItem` 实测。原生磁贴必须保持原生 `QuickActionViewModel`，不能把插件对象塞进其 `ItemsSource`；插件磁贴继续用与原生网格同步的独立 overlay 层。
+   - 顶部原语统一使用控制面板风格的圆角矩形磁贴外观（固定样式由插件定义），但允许不同行为 kernel：`tile.button`（简单点击）、`tile.toggle`（开关状态）、`tile.split`（主区动作 + 右侧箭头次级动作，仿 WLAN/蓝牙的分区交互）。
+   - WLAN/蓝牙在 UI 行为上属于 split tile 家族；其原生控件继续保留，不替换成插件实现。插件可定义自己的 `tile.split`，但次级事件只回传 Provider，不能假称能直接控制系统 WLAN/蓝牙飞出菜单；原生飞出的系统集成属于单独的原生能力。
+   - 顶部模板/原语仍归插件；Provider 只能选择 `tile.button/toggle/split`、填业务数据并接收 `click/toggle/primary/secondary` 事件，不能自定义圆角、颜色、区域比例或添加任意嵌套控件。磁贴固定外框下，JSON 可增删预设/模板组合/文案限制；新的磁贴行为 kernel 仍需更新插件。
 
 ## 1. 目录文件草案（执行前可细化，但方向冻结）
 
@@ -64,6 +69,30 @@
       "styleProfile": "native.qs.detail",
       "props": { "text": {} },
       "width": { "kind": "auto", "maxPercent": 40 }
+    },
+    "core.tile.button": {
+      "kernel": "tile-button",
+      "styleProfile": "native.qs.rounded-tile",
+      "props": { "glyph": {}, "label": {}, "enabled": {} },
+      "events": ["click"]
+    },
+    "core.tile.toggle": {
+      "kernel": "tile-toggle",
+      "styleProfile": "native.qs.rounded-tile",
+      "props": { "glyph": {}, "label": {}, "active": {}, "enabled": {} },
+      "events": ["toggle"]
+    },
+    "core.tile.main": {
+      "kernel": "tile-split-main",
+      "styleProfile": "native.qs.split-tile-main",
+      "props": { "glyph": {}, "label": {}, "enabled": {} },
+      "events": ["primary"]
+    },
+    "core.tile.chevron": {
+      "kernel": "tile-split-more",
+      "styleProfile": "native.qs.split-tile-trailing",
+      "props": { "enabled": {} },
+      "events": ["secondary"]
     }
   },
   "templates": {
@@ -81,6 +110,19 @@
       "layout": { "axis": "horizontal", "align": "left", "wrap": false, "verticalAlign": "center" },
       "allowed": ["core.icon", "core.slider", "core.button.icon", "core.text.detail"],
       "limits": { "minItems": 1, "maxItems": 4, "maxSlider": 1, "maxButtons": 2 }
+    },
+    "tile.simple": {
+      "kind": "fixed",
+      "layout": { "kernel": "tile-grid-slot", "shape": "native.rounded-tile" },
+      "parts": [ { "slot": "main", "primitive": "core.tile.button" } ]
+    },
+    "tile.split": {
+      "kind": "fixed",
+      "layout": { "kernel": "tile-grid-slot", "shape": "native.rounded-tile" },
+      "parts": [
+        { "slot": "main", "primitive": "core.tile.main", "area": "fill" },
+        { "slot": "more", "primitive": "core.tile.chevron", "area": "trailing-fixed" }
+      ]
     }
   }
 }
@@ -92,6 +134,7 @@
 - 样式只能引用插件内置 `styleProfile`，JSON 不允许颜色/字体/任意 XAML/CSS/脚本/表达式/绑定代码。
 - 长度使用有效像素或 `fill`，有最小/最大和整行预算；按钮/图标宽度一般固定，滑条可 `fill` 或受限固定长度。
 - 文件解析失败、schema 不匹配、引用非法时 **fail closed**：动态行不渲染，原生控制中心不受影响，Hub/日志给出明确诊断；不部分加载。
+- 顶部磁贴原语草案：`core.tile.button`（圆角矩形，glyph/label/enabled，`click`）、`core.tile.toggle`（增加 active，`toggle`）、`core.tile.main + core.tile.chevron`（split 主区/次级区，`primary/secondary`）。形状和分区比例属于固定样式 kernel，不是 Provider 可传字段。
 
 ## 2. 协议、状态与事件（v2 目标）
 
@@ -162,6 +205,16 @@
 - [ ] 固定 `inline-slider` 由同批原语构建，视觉与 flex-left 共享实现。
 - [ ] 更新 `examples/fan_sim` 使用新结构（可展示 slider + 两个按钮的真实事件），退出恢复行为保持。
 
+### M5B — 顶部 Quick Actions 磁贴域（与滑条行分开）
+
+- [ ] 读取并记录原生 `RootGridView`/`GridViewItem` 的列宽、行高、间距、圆角矩形 ToggleButton/Button 样式；确认 overlay 与原生磁贴位置同步方式沿用原始基线安全路径。
+- [ ] 定义磁贴模板/原语命名空间与校验：顶部只能选择 tile 原语，不能把行原语塞进磁贴；底部不能放 tile。
+- [ ] `core.tile.button`：固定圆角矩形表面、图标/标签、hover/press 状态、`click` event。
+- [ ] `core.tile.toggle`：同一外观的 active/inactive 状态映射，Provider 回推真实 active 状态；初期仅 UI 状态，不控制系统无线电。
+- [ ] `core.tile.split`：主区 `primary` + 右侧固定箭头区 `secondary`，两块命中区域互不重叠，键盘/无障碍名称可区分；不对系统 WLAN/蓝牙做假控制。
+- [ ] 磁贴插入/删除/重排只影响插件 overlay 槽位，不改原生 `ItemsSource`；关闭重开和布局重建不叠加。
+- [ ] VM 测试：在原生网格中显示自定义 simple/toggle/split 磁贴，点击主区/右箭头产生各自事件，视觉与原生圆角磁贴一致；不使用 Provider 修改样式。
+
 ### M6 — SDK、只读发现与 Skill/文档
 
 - [ ] SDK 新类型：`Row`/灵活模板与 `Icon/Slider/Button/Text` 构造器；旧 `Slider` 便捷 API 兼容。
@@ -198,6 +251,7 @@ v2 完成必须同时满足：
 
 1. 视觉结构是原生纵向容器内的平级水平行，不再有纵向 Host/内容栈和额外 L1 行间距。
 2. `inline-slider` 与 `flex-left` 共用插件原语；Provider 只能提交受限数据，不能提供布局代码或修改目录。
+2a. 顶部磁贴网格有独立模板/原语域；至少支持固定圆角矩形的 button/toggle/split，split 的主区和右侧箭头区分别产生受限事件；原生 WLAN/蓝牙保持不动。
 3. 改模板/原语预设只需改并校验 JSON，不重编译 Hook DLL；新行为 kernel 仍走版本化插件升级。
 4. Hub、SDK、Hook 对 catalog 的版本/限制一致，错误目录 fail-closed。
 5. 自动化测试、真实 ShellHost E2E、文档、Git 小步提交完整。
