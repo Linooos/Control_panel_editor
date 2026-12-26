@@ -45,6 +45,7 @@
 
 ### 0.6 事件通道与状态归属（冻结 v2 规则）
 - 域键 `(provider,rowId,slot)`；快照/事件显式含 `provider,row,item,type,value?`，不用含糊别名。Hub 先验 hubInstance/provider/active epoch/layoutRev/row/slot/kernel 是否允许该 type，再更新 pending。未知/过期拒绝计数并限频记录，不污染状态。
+- 顶部磁贴事件在传输层映射为离散槽：`row = "@tile:<tileId>"`（或等价独立命名空间字段），`slot = "main"|"more"`，与 Provider row id 冲突拒绝；`click/more` 载荷无 value。全局离散 pending 达 256 时，新事件若目标槽已存在仅按该槽 FIFO 处理；若目标槽尚空则丢弃新事件并增加 `dropped_full`，绝不从其它槽淘汰。
 - 滑条：每个 slider slot 独立 latest-wins 槽，`commit` 可覆盖未取走的 `change`；不同 slot 互不覆盖。状态机 per slider slot，保持 v1 的等待/回滚/离线取消；change 非保证送达，commit 权威由后续快照与 Provider 回推确认。
 - 离散操作：`click`/`more` 按每 `(provider,row,slot)` 独立有界 FIFO（深度 16），总量上限 256；不跨 slot 淘汰，不把两次快速点击合并为一次。全局总计由 Hub 分配严格递增 `seq`，轮询按 seq 返回；同 slot FIFO 保序，不同 slot 不承诺 UI 点击与实际到达为严格因果序。溢出丢该 slot 最旧事件并累计 `dropped` 诊断；at-most-once 仍声明。Hook outbox v2 同规则：滑块 latest-wins 槽与离散 slot FIFO 分离，I/O 线程轮转发送；断线/epoch 清所有旧队列，不补发。
 - Toggle 类型 `active` 只由权威快照驱动；点击只是意图。`more` 无值不伪造数值；所有事件带 type 固有形状。
@@ -100,7 +101,9 @@
 ### M1 — 环境重建与运行树 G0（硬门；无环境即不宣称 E2E）
 - [ ] 在本机或可用隔离 clone 恢复 MSVC/Windows SDK/Python/vmtools 与一次性测试 VM；从 ROOT 快照 `1` linked clone，不清写 ROOT。若缺凭据/工具链，记录为未通过硬门，不跳写证据。
 - [ ] 安装官方 WinControlBar + v1 基线，dump `SlidersGroup` 类型/直接子项/原生 volume row 的父子/行高/pitch/gap/水平基准/可用宽/主题/DPI；插入空水平测试行验证可逆。
+- [ ] G0-A/B/C：空测试行升级为多行真实高度/增长裁剪/命中/恢复容差一起过；v2 生产切换前旧独立 `BuildBrightnessSliderUI` 必须停用或迁移，并以 brightness off/on 回归；校验原生 `Style()/Template()` 非空、Light/Dark/HC，采样排除任何 `WinControlBar.*` 自有元素。
 - [ ] dump `RootGridView/GridViewItem` 原生磁贴样式/尺寸/列距及原生 kind 清单；若原生样本不可得，M5B 相应 kind 不宣告。
+- [ ] G0-D：逐个原生 kind 有实测样本才宣告；追加 1/4/16 个 Provider tile 的 PoC 决定不改原生尺寸/分页前提下的真实容量与上限，再冻结顶部配额。
 - [ ] 写 `docs/renderer-runtime-tree.md`、日志、G0 pass/fail；清理 clone/秘密，核对 ROOT hash。
 
 ### M2 — 冻结协议/能力表/Catalog 夹具（可并行于 M1）
@@ -119,12 +122,12 @@
 ### M4 — Renderer v2 核心（Host 能力表 + catalog + 扁平行）
 - [ ] 从 v1 Hook 派生 v2 模块（可在同 fork 内替换生产路径，保留 v1 Git history/DLL）；新增严格 catalog parser/validator、immutable snapshot、hello proto2/身份/拒绝处理、清理旧行；不读取 Provider 环境路径。
 - [ ] 移除 `DeckHost/L1Grid` row-shift 路径；实现直接原生纵向容器子行管理（仅 G0 通过的插入点）、事务添加/回滚/身份移除；保留 timer ticket/epoch IO 自停/两阶段清理。
-- [ ] 最小通用 primitive engine：先启用同一引擎的 `core.slider` + `core.text.detail` + `core.icon` 构造 `inline-slider`；滑条按 slot 独立状态机，不破坏原生滑块采样（排除自身创建的元素）。
+- [ ] 最小通用 primitive engine：先启用同一引擎的 `slider.main` + `text.detail` + `icon.lead` 构造 `inline-slider`；滑条按 slot 独立状态机，不破坏原生滑块采样（排除自身创建的元素）。v2 生产路径停用或迁移旧独立亮度 L1 插行，避免双轨。
 - [ ] 运行期几何计算/溢出 `row_no_room`、无 wrap/无嵌套；日志字段 parent/row/pitch/gap；数据 patch 不重建，manifest/模板改变重建。
 - [ ] `tests/native/v2_*` 链接生产 loader/protocol/bridge/outbox/状态逻辑；坏目录零行、身份拒绝、事务故障注入、outbox 多槽、epoch/断线清队列。
 
 ### M5 — `flex-left`、按钮原语与顶部原生种类
-- [ ] 启用 `core.button.icon`（固定原生按钮样式、enabled、`click`）和 `flex-left` 组合/长度预算；固定 `inline-slider` 与 flex 共用 primitive 渲染器，不写第二套。
+- [ ] 启用 `button.icon`（固定原生按钮样式、enabled、`click`）和 `flex-left` 组合/长度预算；固定 `inline-slider` 与 flex 共用 primitive 渲染器，不写第二套。
 - [ ] Outbox v2 分离 slider latest-wins 与离散 FIFO、公平轮转，UI 快速点击/滑条拖动互不吞事件；Hub pending 同模型。
 - [ ] 实现顶部 fixed native tile kernel(s)：仅 M1 实测可用 kinds；action/toggle/toggle-split 各自固定外观；Provider schema 仅允许 glyph/title/active（按 kind），样式锁死；overlay 追加排序、原生未触碰、离线移除、权威 active、`click/more` FIFO。
 - [ ] 更新 `examples/fan_sim` 提供 v2 flex 行（slider + buttons/可选 tile）；退出恢复安全状态；不控制系统 WLAN/蓝牙。
