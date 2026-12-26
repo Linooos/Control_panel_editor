@@ -19,6 +19,7 @@
     <Compile Include="..\..\src\app-v3\Controls\ControlInstaller.cs" Link="Controls\ControlInstaller.cs" />
     <Compile Include="..\..\src\app-v3\Controls\ControlRuntimeProbe.cs" Link="Controls\ControlRuntimeProbe.cs" />
     <Compile Include="..\..\src\app-v3\Controls\ManagedControlRuntime.cs" Link="Controls\ManagedControlRuntime.cs" />
+    <Compile Include="..\..\src\app-v3\Controls\CustomControlRuntimeService.cs" Link="Controls\CustomControlRuntimeService.cs" />
     <Compile Include="..\..\src\app-v3\Services\V2HubClient.cs" Link="Services\V2HubClient.cs" />
   </ItemGroup>
 </Project>

@@ -314,4 +314,26 @@ v2_tiles_built count=2 ... canvas=324x288 style=neutral_placeholder
   - 以真实 CPython + 实际 `wcb.v2` payload/launcher + 完整 create→update→validate→request_review→ApproveAndInstall 创建受管记录，实际 CreateProcess 挂起→Job 分配→恢复执行。
   - provider 输出环境 JSON 后 exit 7：状态 Failed/exitCode7，无自动重启；日志含白名单 WCB_V2_HUB_FILE/TEMP，不含父进程哨兵 `WCB_TEST_SECRET_TOKEN`/值；cwd 为内容寻址安装目录。
   - provider 启动 grandchild sleep60：日志泵得到 grandchild pid；StopAsync <5s，状态 Stopped，grandchild 经 job 终止；提权 launcher 拒绝启动。
-  - 修正测试发现的 Stop 后状态被非零终止码覆盖为 Failed，操作者主动 Stop 明确置 Stopped。原 155 项继续通过。
+- 修正测试发现的 Stop 后状态被非零终止码覆盖为 Failed，操作者主动 Stop 明确置 Stopped。原 155 项继续通过。
+
+## M2（会话协调 Service，仍未接 UI）· 第 16 轮
+
+- 新增 `CustomControlRuntimeService`，将定制目录授权的 Store、Approval/Installer、ProcessLauncher 为一个 App 级服务：
+  - 注入可选 authoring/state/installed/hub/payload/launcher/run roots 供测试；正式默认使用 `%LOCALAPPDATA%\WinControlBarDeck\authoring`、`custom-controls`、`v2\hub.json`、App `controls\sdk`、`controls\launcher.py`、`%LOCALAPPDATA%\WinControlBar\v3\runs`。
+  - Runtime 只在本 App 会话显式 `SelectRuntimeAsync` 后生效（调用 Probe），无持久自动选择。
+  - `Approve` 仅 Medium 且已选 runtime，无运行实例时调用 Installer，绑定当前 runtime 与随包 SDK/launcher SHA。
+  - `Start` 仅 Medium、已选 runtime、同一 id 无 Running 实例、存在 approval 且记录 runtime 路径/SHA 与当前选中的相等；否则 `runtime_not_selected`/`already_running`/`approval_missing`/`runtime_changed_reapproval_required` 等。
+  - 启动记录按 id 保留最后进程以读取状态/log/exit；StopAsync 调用受管 Stop；Shutdown 停止并 Dispose 所有实例。
+  - 改选不同 runtime 后旧 approval 启动被拒，要求重新审批。
+- App 构造 `App.Controls` 并 MainWindow 退出清理先 `Shutdown()` 后停 MCP；仍没有页面调用 Select/Approve/Start/Stop，实际 UI 无人可操作，MCP 也无批准/运行工具。
+- 尚未实现：审批/运行页、Runtime 文件选择器、警告文案/批准与启动分离按钮、runs.json 持久化、卸载/运行中拒卸载、日志查看 UI、托盘状态。
+- 边界：服务不自动运行任何控件；启动前仍验证安装/runtime/SDK/launcher SHA；runtime 切换仅使选中旧 runtime 的启动失败，不删除旧审批副本；同用户篡改风险如 spec。
+
+### 测试
+
+- App v3 编译 0 warnings/0 errors：[v3-app-control-service.log](../artifacts/build/v3-app-control-service.log)。
+- `tests/app-v3-mcp` **179/179 checks passed**：[test-v3-control-service.log](../artifacts/test-v3-control-service.log)。
+  - 未选 runtime 时 Approve `runtime_not_selected`；无效 runtime probe fail closed；真实 CPython 选择成功；提权实例 Approve/Start 都 `elevated_refused`。
+  - 正常选中 runtime → Approve 安装→ Start 启动真实 Python provider 输出 SERVICE_PROVIDER_OK→正常退出0→状态 Stopped/日志捕获。
+  - 同 id 运行中二次 Start `already_running`；切到另一真实 CPython 后旧 approval Start `runtime_changed_reapproval_required`；未知 id Stop 无异常。
+  - 之前 staging/install/probe/managed 168 项全部保持通过。

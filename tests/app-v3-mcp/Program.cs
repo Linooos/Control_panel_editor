@@ -611,7 +611,66 @@ if (python != null)
 }
 }
 
-Console.WriteLine($"v3 MCP + staging + approval + runtime probe + managed: {checks - fails.Count}/{checks} checks passed");
+// ------------------------------ session coordinator: select -> approve -> start/stop -> runtime invalidation ------------------------------
+{
+    var uvRoot3 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "uv", "python");
+    var pythons = Directory.Exists(uvRoot3)
+        ? Directory.EnumerateDirectories(uvRoot3).Select(d => Path.Combine(d, "python.exe")).Where(File.Exists)
+            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToArray()
+        : Array.Empty<string>();
+    string? python = pythons.LastOrDefault();
+    string? otherPython = pythons.Length > 1 ? pythons.FirstOrDefault(p => !string.Equals(p, python, StringComparison.OrdinalIgnoreCase)) : null;
+    Check(python != null, "service: host CPython fixture available");
+    if (python != null)
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "wcb-v3-service-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var svc = new CustomControlRuntimeService(
+                Path.Combine(dir, "authoring"), Path.Combine(dir, "state"), Path.Combine(dir, "installed"),
+                Path.Combine(dir, "hub.json"), Path.Combine(AppContext.BaseDirectory, "payload"),
+                Path.Combine(AppContext.BaseDirectory, "launcher.py"), Path.Combine(dir, "runs"), () => false);
+            var d = svc.Store.Create("local.service", "Service Demo", null, "\ue777");
+            d = svc.Store.UpdateFile("local.service", "provider", "print('SERVICE_PROVIDER_OK',flush=True)\n", d.BaseSha256);
+            d = svc.Store.Validate("local.service", d.BaseSha256);
+            d = svc.Store.RequestReview("local.service", d.BaseSha256);
+            Check(svc.SelectedRuntime == null && svc.Approve("local.service", d.BaseSha256, out var e0) == null && e0 == "runtime_not_selected",
+                "service: approval disabled until Operator selects runtime");
+            Check(!await svc.SelectRuntimeAsync(Path.Combine(dir, "missing", "python.exe")) && svc.SelectedRuntime == null &&
+                  (svc.LastErrorCode ?? "").Contains("runtime_missing"), "service: bad runtime selection fails closed");
+            Check(await svc.SelectRuntimeAsync(python) && svc.SelectedRuntime != null && svc.SelectedRuntime.Version.StartsWith("3."),
+                "service: real CPython selection bound in App session");
+            var elevated = new CustomControlRuntimeService(
+                Path.Combine(dir, "authoring"), Path.Combine(dir, "state"), Path.Combine(dir, "installed"),
+                Path.Combine(dir, "hub.json"), Path.Combine(AppContext.BaseDirectory, "payload"),
+                Path.Combine(AppContext.BaseDirectory, "launcher.py"), Path.Combine(dir, "runs"), () => true);
+            Check(elevated.Approve("local.service", d.BaseSha256, out var ee) == null && ee == "elevated_refused" &&
+                  elevated.Start("local.service", out var es) == null && es == "elevated_refused", "service: elevated approval/start refused");
+            var rec = svc.Approve("local.service", d.BaseSha256, out var ea);
+            Check(rec != null && ea == "" && svc.GetRecord("local.service")?.InstalledDir == rec.InstalledDir, "service: explicit approval installs selected runtime record");
+            var p = svc.Start("local.service", out var stErr);
+            Check(p != null && stErr == "" && p.Pid > 0, "service: explicit start launches approved instance");
+            Check(svc.Start("local.service", out var dupErr) == null && dupErr == "already_running", "service: same id cannot start second instance");
+            var end = await p!.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(8));
+            await Task.Delay(100);
+            Check(end == ManagedControlState.Stopped && p.ExitCode == 0 && p.Log.Snapshot().Any(l => l.Text.Contains("SERVICE_PROVIDER_OK")),
+                "service: normal exit zero and log captured");
+            if (otherPython != null)
+            {
+                Check(await svc.SelectRuntimeAsync(otherPython), "service: changed runtime selected");
+                Check(svc.Start("local.service", out var rcErr) == null && rcErr == "runtime_changed_reapproval_required",
+                    "service: changing runtime invalidates old approval for start");
+            }
+            await svc.StopAsync("unknown-id");
+            svc.Shutdown();
+            p.Dispose();
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}
+
+Console.WriteLine($"v3 MCP + staging + approval + runtime probe + managed + service: {checks - fails.Count}/{checks} checks passed");
 if (fails.Count > 0)
 {
     foreach (var f in fails) Console.WriteLine("FAIL: " + f);

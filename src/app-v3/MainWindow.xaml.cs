@@ -151,6 +151,7 @@ public sealed partial class MainWindow : Window
         _cleanedUp = true;
         // Stop MCP listener before the original injector/tray cleanup. This is
         // idempotent and runs only once even if Closing is raised twice.
+        App.Controls.Shutdown();
         App.Mcp.Stop();
         Loc.LanguageChanged -= OnLanguageChanged;
         App.Injector.NotificationRequested -= OnNotificationRequested;

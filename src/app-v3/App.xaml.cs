@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
+using WinControlBar.App.Controls;
 using WinControlBar.App.Mcp;
 using WinControlBar.App.Services;
 
@@ -24,6 +25,7 @@ public partial class App : Application
     public static ConfigService Config { get; private set; } = null!;
     public static HookInjectorService Injector { get; private set; } = null!;
     public static McpRuntimeService Mcp { get; private set; } = null!;
+    public static CustomControlRuntimeService Controls { get; private set; } = null!;
     public static MainWindow? MainWindowInstance { get; private set; }
 
     public App()
@@ -48,6 +50,7 @@ public partial class App : Application
         Injector = new HookInjectorService(Config);
         // Always constructed stopped/read-only. Never auto-started by startup or --background.
         Mcp = new McpRuntimeService();
+        Controls = new CustomControlRuntimeService();
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
