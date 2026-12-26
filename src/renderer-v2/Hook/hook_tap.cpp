@@ -2082,6 +2082,90 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
         return v;
     }
 
+    // S1 read-only runtime measurement. Only active when the developer sets
+    // WCB_V2_NATIVE_PROBE=1 in the Hook's environment; never mutates native UI.
+    void LogNativeTileProbeOnUI(wuxc::GridView const& gv) {
+        static bool s_done = false;
+        if (s_done || !gv) return;
+        wchar_t flag[8]{};
+        bool envOn = GetEnvironmentVariableW(L"WCB_V2_NATIVE_PROBE", flag, 8) == 1 && flag[0] == L'1';
+        bool fileOn = GetFileAttributesW(L"C:\\WCB\\native_probe.flag") != INVALID_FILE_ATTRIBUTES;
+        if (!envOn && !fileOn) return;
+        s_done = true;
+        try {
+            auto items = gv.Items();
+            uint32_t n = (std::min)(items.Size(), 4u);
+            LogLine("v2_native_probe_begin samples=" + std::to_string(n) + " theme=" + std::to_string((int)gv.ActualTheme()));
+            for (uint32_t i = 0; i < n; ++i) {
+                auto root = gv.ContainerFromIndex(i);
+                if (!root) { LogLine("v2_native_probe idx=" + std::to_string(i) + " container=null"); continue; }
+                std::vector<std::pair<wux::DependencyObject, int>> q;
+                q.emplace_back(root, 0);
+                size_t emitted = 0;
+                while (!q.empty() && emitted < 48) {
+                    auto [node, depth] = q.front(); q.erase(q.begin());
+                    std::wstring cl(winrt::get_class_name(node));
+                    std::wstring nm; double w = -1, h = -1;
+                    std::wstring extra;
+                    if (auto fe = node.try_as<wux::FrameworkElement>()) {
+                        try { nm = std::wstring(fe.Name()); } catch (...) {}
+                        try { w = fe.ActualWidth(); h = fe.ActualHeight(); } catch (...) {}
+                    }
+                    if (auto ctl = node.try_as<wuxc::Control>()) {
+                        try {
+                            auto m = ctl.Margin(); auto p = ctl.Padding(); auto bt = ctl.BorderThickness();
+                            auto fw = ctl.FontWeight();
+                            std::ostringstream o;
+                            o << " margin=" << m.Left << "," << m.Top << "," << m.Right << "," << m.Bottom
+                              << " pad=" << p.Left << "," << p.Top << "," << p.Right << "," << p.Bottom
+                              << " bth=" << bt.Left << "," << bt.Top << "," << bt.Right << "," << bt.Bottom
+                              << " font=" << ctl.FontSize() << "/" << fw.Weight;
+                            if (auto sb = ctl.Background().try_as<wuxm::SolidColorBrush>()) {
+                                auto c = sb.Color(); o << " bg=" << (int)c.A << ":" << (int)c.R << "," << (int)c.G << "," << (int)c.B;
+                            }
+                            if (auto sf = ctl.Foreground().try_as<wuxm::SolidColorBrush>()) {
+                                auto c = sf.Color(); o << " fg=" << (int)c.A << ":" << (int)c.R << "," << (int)c.G << "," << (int)c.B;
+                            }
+                            extra = Utf8ToWide(o.str());
+                        } catch (...) {}
+                    } else if (auto tb = node.try_as<wuxc::TextBlock>()) {
+                        try {
+                            auto fw = tb.FontWeight();
+                            std::ostringstream o;
+                            o << " font=" << tb.FontSize() << "/" << fw.Weight << " text=" << WideToUtf8(std::wstring(tb.Text()));
+                            if (auto sf = tb.Foreground().try_as<wuxm::SolidColorBrush>()) {
+                                auto c = sf.Color(); o << " fg=" << (int)c.A << ":" << (int)c.R << "," << (int)c.G << "," << (int)c.B;
+                            }
+                            extra = Utf8ToWide(o.str());
+                        } catch (...) {}
+                    }
+                    if (auto br = node.try_as<wuxc::Border>()) {
+                        try {
+                            auto r = br.CornerRadius(); auto bt = br.BorderThickness();
+                            std::ostringstream o;
+                            o << " radius=" << r.TopLeft << " bth=" << bt.Left;
+                            if (auto sb = br.Background().try_as<wuxm::SolidColorBrush>()) {
+                                auto c = sb.Color(); o << " bg=" << (int)c.A << ":" << (int)c.R << "," << (int)c.G << "," << (int)c.B;
+                            }
+                            extra += Utf8ToWide(o.str());
+                        } catch (...) {}
+                    }
+                    LogLine("v2_native_probe idx=" + std::to_string(i) + " d=" + std::to_string(depth) +
+                            " type=" + WideToUtf8(cl) + " name=" + WideToUtf8(nm) +
+                            " w=" + std::to_string(w) + " h=" + std::to_string(h) + WideToUtf8(extra));
+                    emitted++;
+                    if (depth < 8) {
+                        int cc = 0;
+                        try { cc = wuxm::VisualTreeHelper::GetChildrenCount(node); } catch (...) {}
+                        for (int c = 0; c < cc && c < 8; ++c) {
+                            try { q.emplace_back(wuxm::VisualTreeHelper::GetChild(node, c), depth + 1); } catch (...) {}
+                        }
+                    }
+                }
+            }
+        } catch (...) { LogLine("v2_native_probe_failed"); }
+    }
+
     void ApplyV2TileActive(const std::shared_ptr<V2TileUi>& t, bool active) {
         if (!t || !t->alive) return;
         t->active = active;
@@ -2228,6 +2312,7 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
                 gvH = std::isnan(gh) ? gv.ActualHeight() : gh;
             }
         } catch (...) {}
+        if (gv) LogNativeTileProbeOnUI(gv);
 
         int existingSlots = 0;
         if (gv) {

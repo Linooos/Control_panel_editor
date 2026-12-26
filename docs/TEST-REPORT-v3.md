@@ -245,3 +245,14 @@ v2_tiles_built count=2 ... canvas=324x288 style=neutral_placeholder
   - 新增：运行中显式升 Draft 成功、停止/提权实例不能升档、3→9 工具且无 approve/launch、真实 HTTP Draft session `custom_control_create` 成功仅写注入的临时 authoring 根、未知 `custom_control_approve` 被拒、显式降档后回 3 工具、Stop 后重启回只读即使之前曾升档。
 - **未在 clone 重新部署此最新构建**：第 8 轮的实机截图/探针仍是上一 UI 构建（只有只读）；Draft 开关的实机截图与真实 Agent 草稿调用待补。原 119 项 storage 测试和 84 项前序测试语义保留并扩到128。
 - 仍未实现：AST 语法检查、审批记录、安装副本、受管 Python/Job Object、运行/停止/卸载 UI；当前 Draft 仅允许写 staging 草稿和请求审核，不能安装或执行。M2 Gate 未关闭。
+
+## S1（原生测量，不改 UI）· 只读实时树探针 · 第 11 轮
+
+- 在 `hook_tap.cpp` 添加仅诊断开关触发的只读 native probe（环境变量 `WCB_V2_NATIVE_PROBE=1` 或测试文件 `C:\\WCB\\native_probe.flag`），遍历真实 `RootGridView` 前 4 项并记录 ActualWidth/Height、Margin/Padding、BorderThickness、FontSize/Weight、SolidColorBrush 颜色/透明度和 Border CornerRadius；正常发布无 env/flag 时不输出不修改视觉树。
+- 在 clone 真实 Control Center 实测得到 [v3-s1-native-probe.log](../artifacts/e2e/v3-s1-native-probe.log)（56 条 probe）：
+  - `GridViewItem`：96×88 DIP，Margin `6,4,6,4`，Padding 0，BorderThickness 0，字体 14/400。
+  - 内部 `ListViewItemPresenter`/`Border`/`ContentControl`：96×88，内部 Border radius 0（视觉圆角由 presenter/template 决定，不能从该 Border 属性推断）。
+  - `PaginatedToggleButton`：96×48，Padding 0，BorderThickness 1，实际主题 `theme=1`；背景透明 `179:255,255,255`，前景 `228:0,0,0`；普通 Button 96×24 同类边框/透明背景。
+  - 这证明现 placeholder 的 visual token/尺寸并非原生：native tile slot 是 96×88 + 6/4 margin，native segmented button 高 48、不是当前粗边框灰底模板。
+- 编译成功，探针候选 [WinControlBar.Hook-v3-s1probe.dll](../artifacts/build/WinControlBar.Hook-v3-s1probe.dll)（828,416 bytes，SHA-256 `F53C4028893B6BB689441507042EE96575B2E907DA6D9488EDD77CDC408AEEE4`），clone 实测通过。
+- **本轮只采集，不冒充视觉修复**：placeholder 视觉仍未改成原生，CornerRadius 和字体实际渲染还需进一步模板/视觉采样；S1 Gate 未通过。
