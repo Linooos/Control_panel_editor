@@ -56,7 +56,7 @@ Ran 7 tests in 2.194s — OK
 
 新增 `examples/fan_sim/provider_v2.py`：发布一个 `flex-left` 行（icon + slider + 两个按钮）以及 `action/toggle/toggle-split` 三个磁贴，展示预览、commit、按钮与权威 toggle patch。已对真实 `deckhub2 + renderer/catalog/catalog.json` 实跑 1.5 秒：publish 201、事件 long-poll、state 200、retire 200，退出恢复 40。
 
-## 3. Renderer v2 纯模块（已用 Zig C++ 编译验证；Hook 仍未集成）
+## 3. Renderer v2 纯模块（历史过程：先 Zig 验证，后已用 MSVC 与 Hook 集成见第4节）
 
 新增：
 
@@ -148,6 +148,7 @@ Ran 7 tests in 2.194s — OK
 
 ## 5. 仍未完成/限制
 
-- 尚未执行完整矩阵：多 Provider/并发 FIFO 压力、坏目录/哈希失配在真实 UI 的截图、只改 JSON 重启不重编 DLL 的 A/B、锁定/浅深色主题对比、1/4/16 tile 容量上限实测、四类原生 tile kind 精确视觉对照、滚动/DPI/触控边缘、DPI 缩放与卸载恢复截图。
-- 离线/坏目录/失配等纯 Host+SDK 测试已通过；Hook 有 fail-closed 路径但未逐项真机确认。旧 `v1` DLL/源码保留；未 push 远端。
-- 原生 Provider tile 的 `more` 右箭头命中与 toggle active 回推已实现，本次仅实测主区 click；未单独对更多区发事件留证据。
+- 已确认完成：更多区 `more` 实测（见事件日志 seq11）、坏目录/哈希失配实机原生 UI、catalog JSON A/B、离线 TTL 与新实例恢复；不再列为未完成。
+- 尚未执行完整矩阵：多 Provider/并发 FIFO 压力、锁定/浅深/高对比主题、1/4/16 tile 容量上限实测、四类原生 tile kind 精确视觉对照、滚动/DPI/触控边缘、DPI 缩放与卸载恢复截图。
+- 最终源码/归档证据归口：功能与 A/B 实机来自 `93e2aa0` 的集成源码与后续仅改动测试/profile 的提交；最终归档 DLL `8c8a…` 为删除重复诊断日志后的重建，业务行为一致但截图未逐张绑定到该最终二进制。v3 的 V0 将重编同源码归档并建立逐图/commit/SHA 账本。
+- Visual 状态：按钮/tiles 仍为 `neutral_placeholder` 仿写，不作为原生视觉验收通过；已由 PLAN-v3 承接整改。旧 `v1` DLL/源码保留；未 push 远端。
