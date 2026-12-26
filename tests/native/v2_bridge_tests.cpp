@@ -1196,7 +1196,7 @@ static int RunLiveSmoke(const std::wstring& cfgPath, const std::string& ver, con
         }, 8000), "authoritative_update_received")) return 1;
     if (!require(client.OutboxPending() == 0, "outbox_drained")) return 1;
     // Idle > 2 s on the live link.
-    const uint64_t snapsBefore = snapCount.load();
+    const int snapsBefore = snapCount.load();
     SleepMs(2300);
     if (!require(client.State() == V2BridgeState::Authenticated && box->linkUp.load() && authCount.load() == 1 && snapCount.load() == snapsBefore, "idle_2300ms_same_link")) return 1;
     if (!require(client.EnqueueEvent(RowEvent("fan", "main", "change", true, 45000, 1, 1, cfg.hubInstanceId, "local.smoke")), "enqueue_after_idle")) return 1;
