@@ -22,6 +22,7 @@ Agent 只写普通用户态 **Provider**（Python + `wcb` SDK）；不需要也�
 | [docs/PLAN.md](docs/PLAN.md) | 最终设计与四轮评审后的冻结契约 |
 | [docs/PLAN-v2.md](docs/PLAN-v2.md) | 下一阶段执行清单：原生纵向容器内的水平行、数据驱动模板/原语目录、Provider 边界与 Git 工作流 |
 | [docs/TEST-REPORT-v2.md](docs/TEST-REPORT-v2.md) | v2 执行现状：已通过的 Host/SDK 测试、未编译的 C++ 模块与尚未完成的 G0/Hook 集成 |
+| [docs/API-v2.md](docs/API-v2.md)、[SKILL-v2.md](skill/wincontrolbar-widgets/SKILL-v2.md) | v2 Host/SDK 接口、Provider 编写边界与已同步的 `wcb.v2` Skill 副本 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)、[docs/API.md](docs/API.md) | 架构说明与 API/SDK 参考 |
 | [docs/TEST-REPORT.md](docs/TEST-REPORT.md) | 实跑证据、哈希、范围与已知限制 |
 | [tests](tests) | 主机 Python 测试、三套 native C++ 测试源码与日志 |
