@@ -76,6 +76,22 @@ Ran 7 tests in 2.194s — OK
 
 **限制**：这是 MinGW/Zig C++20 目标编译结果，不是 MSVC/C++/WinRT 构建；Windows SDK/cppwinrt 与 Hook 集成仍无法在此工具链下验证。
 
+### 纯布局规划器 + 正式 MSVC 编译验证
+
+- 新增 `src/renderer-v2/deck_layout_v2.h/.cpp` 与 `tests/native/v2_layout_tests.cpp`：几何全部由调用者 `V2LayoutMetrics` 注入（零值无效，不冒充原生量测）；固定 icon/button、text 测量/百分比上限/fallback、slider fill/fixed 取剩余并 clamp 到 kernel/preset 边界且总宽不超可用宽、不足整行 `row_no_room` 不挂载且其它行不受影响、离线保留/禁用、tile 按在线项连续编号且固定网格坐标。实际 `PASS: 2632 checks, 0 failure(s)`，日志 [v2-layout-tests.log](../artifacts/build/v2-layout-tests.log)。
+- 已修复新 clone：从 ROOT 快照1 链接克隆；用户提供 guest 密码后启用临时自动登录，桥接网络取得 DHCP，安装 VmAgent 1.3.1 并导入私有 host 配置（凭据不入库）。在 guest 内以公开 bootstrapper 安装 **MSVC 19.44.35230 + Windows SDK 10.0.26100.0**，VsDevCmd 下 `cl` 可用。
+- 在 guest 内用正式 **MSVC x64 `/std:c++20 /utf-8`** 编译运行纯模块，全部通过：
+
+| 模块测试 | MSVC 结果 | 证据 |
+|---|---|---|
+| outbox | `v2_outbox_tests: PASS (6686 checks)` | [v2-msvc-build_core.log](../artifacts/build/v2-msvc-build_core.log) |
+| catalog | `v2_catalog_tests: PASS (1198 checks)` | 同上 |
+| snapshot | `v2_snapshot_tests: PASS (987 checks)` | [v2-msvc-build_snapshot.log](../artifacts/build/v2-msvc-build_snapshot.log) |
+| layout | `PASS: 2632 checks, 0 failure(s)` | [v2-msvc-build_layout.log](../artifacts/build/v2-msvc-build_layout.log) |
+| bridge | `v2_bridge_tests: PASS (1467 checks)` | [v2-msvc-build_bridge.log](../artifacts/build/v2-msvc-build_bridge.log) |
+
+- MSVC 发现并已修：`deck_bridge_v2.cpp` 的 `numeric_limits<int64_t>::min()` 被 Windows `min` 宏污染，改为 `(std::numeric_limits<int64_t>::min)()`；含字面 UTF-8 的测试构建必须加 `/utf-8`（已写入新构建约定）。Zig outbox 为 4649 checks，MSVC 为 6686，差异来自 `#ifdef _MSC_VER` 分支/源版本，均 PASS。
+
 ### v2 bridge 客户端（已用 Zig 编译并跑 fake + 真 Hub）
 
 - `src/renderer-v2/deck_bridge_v2.h/.cpp`：proto2 hello 带 schema/catalog 三元组与 contract；首快照二次核验后才开 outbox/linkUp；reject/身份失配结构化终态且清队列；单 IO owner、帧上限、idle 不断、epoch 自停、重连清旧事件、Stop 幂等。
@@ -100,7 +116,7 @@ Ran 7 tests in 2.194s — OK
 ## 4. 尚未完成 / 阻塞
 
 - **G0 未通过**：应用户许可已从 ROOT 快照1 重新创建并启动一次性 clone `E:\VM\VMWARE\WCB-Eval-v2-20261226`；但宿主没有该 Windows 客户机的会话密码/既有 vmtools 配置，无法注入工具、安装工具链或交互登录，因此尚未 dump 运行树/原生样本。下一轮需提供 guest `pc` 的可用凭据或预先配置自动登录/工具链。
-- **Hook 生产集成未完成**：当前 `dist/wincontrolbar-hook/WinControlBar.Hook.dll` 仍是 v1（SHA-256 `6C8FFFCC…74409`）。尚未把 v2 catalog/outbox/rows/tiles/hello-proto2 接入新的 Hook 源码并生成 v2 DLL；不得把 v1 DLL 配 v2 Hub 使用。
+- **Hook 生产集成进行中**：当前 `dist/wincontrolbar-hook/WinControlBar.Hook.dll` 仍是 v1（SHA-256 `6C8FFFCC…74409`）。v2 已隔离到 `src/renderer-v2/Hook` 开发，不覆盖 v1；尚未生成/验证 v2 DLL，不得把 v1 DLL 配 v2 Hub 使用。
 - **原生几何/样式调整未验证**：尚未实际移除/替换 v1 DeckHost 后的新扁平行，也没有新截图；旧截图仅属于 v1。
 - **尚无 v2 VM E2E**：真实拖动、按钮多槽 FIFO、离线/epoch、坏目录、哈希失配、原生磁贴 kind 样式/命中、只改 JSON 不重编 DLL 的 A/B 均待 G0 与实际构建后执行。
 - SDK docs/Skill 与示例尚未更新到 v2；当前 README/API/Skill 仍描述 v1。`wcb.v2` 可由源码测试参考。
