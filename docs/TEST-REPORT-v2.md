@@ -56,7 +56,7 @@ Ran 7 tests in 2.194s — OK
 
 新增 `examples/fan_sim/provider_v2.py`：发布一个 `flex-left` 行（icon + slider + 两个按钮）以及 `action/toggle/toggle-split` 三个磁贴，展示预览、commit、按钮与权威 toggle patch。已对真实 `deckhub2 + renderer/catalog/catalog.json` 实跑 1.5 秒：publish 201、事件 long-poll、state 200、retire 200，退出恢复 40。
 
-## 3. Renderer v2 模块（已写，未编译验证）
+## 3. Renderer v2 纯模块（已用 Zig C++ 编译验证；Hook 仍未集成）
 
 新增：
 
@@ -67,13 +67,20 @@ Ran 7 tests in 2.194s — OK
 
 提交：`ada8d9e feat(renderer): add v2 catalog validator and multi-slot outbox modules`。
 
-**状态限制**：本轮宿主无 MSVC/Windows SDK，且上一轮隔离 clone 已按清理约定删除；`.runtime` vmtools 凭据也已清除。故这些 C++ 文件尚未实际编译/运行，不能视为已验证；报告不会把源码测试算作 PASS。
+**验证更新**：应用户允许，在工作区 `.runtime/pytools` 安装了便携 Zig 0.17.1（不写系统环境），用 `zig c++ -std=c++20` 实际编译运行两份纯 C++ 模块测试并修复发现的问题：
+
+- outbox：修复入队时把路由字段 move 到 channel key 导致发送帧为空，现 `v2_outbox_tests: PASS (4649 checks)`；
+- catalog：修复 `ValidateTemplate` 未写入 template id、错误路径解引用指针；测试中的尾随 NUL 构造与非法 ID 期望亦按冻结 ID 规则修正，现 `v2_catalog_tests: PASS (1198 checks)`。
+
+日志：[v2-outbox-tests.log](../artifacts/build/v2-outbox-tests.log)、[v2-catalog-tests.log](../artifacts/build/v2-catalog-tests.log)。
+
+**限制**：这是 MinGW/Zig C++20 目标编译结果，不是 MSVC/C++/WinRT 构建；Windows SDK/cppwinrt 与 Hook 集成仍无法在此工具链下验证。
 
 本轮还尝试把 VS Build Tools 以非管理员方式安装到 `.runtime/toolchain`：bootstrapper 下载成功但安装未落盘（宿主用户非管理员，无法提权），没有产生可用 `cl.exe`；该目录被 `.gitignore` 排除，不属于交付。
 
 ## 4. 尚未完成 / 阻塞
 
-- **G0 未通过**：未重新取得可用 VM 凭据/构建工具链，未重建 clone，未 dump 运行树、原生纵向容器类型、几何间距或原生磁贴样本。
+- **G0 未通过**：应用户许可已从 ROOT 快照1 重新创建并启动一次性 clone `E:\VM\VMWARE\WCB-Eval-v2-20261226`；但宿主没有该 Windows 客户机的会话密码/既有 vmtools 配置，无法注入工具、安装工具链或交互登录，因此尚未 dump 运行树/原生样本。下一轮需提供 guest `pc` 的可用凭据或预先配置自动登录/工具链。
 - **Hook 生产集成未完成**：当前 `dist/wincontrolbar-hook/WinControlBar.Hook.dll` 仍是 v1（SHA-256 `6C8FFFCC…74409`）。尚未把 v2 catalog/outbox/rows/tiles/hello-proto2 接入新的 Hook 源码并生成 v2 DLL；不得把 v1 DLL 配 v2 Hub 使用。
 - **原生几何/样式调整未验证**：尚未实际移除/替换 v1 DeckHost 后的新扁平行，也没有新截图；旧截图仅属于 v1。
 - **尚无 v2 VM E2E**：真实拖动、按钮多槽 FIFO、离线/epoch、坏目录、哈希失配、原生磁贴 kind 样式/命中、只改 JSON 不重编 DLL 的 A/B 均待 G0 与实际构建后执行。
