@@ -1,223 +1,148 @@
-# Renderer v2 执行计划：数据驱动目录 + 原生纵向容器内的扁平水平行
+# Renderer v2 执行计划：数据驱动底部行 + 锁死原生样式顶部磁贴
 
-状态：DRAFT-1（需求与架构已对齐，待按阶段执行）  
-基线：`47c4c0a chore: import WinControlDeck v1 baseline`  
-目标：把 v1 的“单个 DeckHost 纵向栈”重构为原生控制面板风格的可组合行；模板/原语定义用可读 JSON 存储，改定义不重编译 Hook；Provider 只能提交受限数据，不能修改模板或原语。
+状态：**DRAFT-2（首轮三路评审后的实施基线）**  
+基线：Git `5c0fabc`（v1 可运行基线 `47c4c0a` 保持不变）  
+目标：把 v1 的单个纵向 `DeckHost` 重构为原生纵向区域内的扁平水平行；底部允许插件内置原语经受控 JSON 模板组合，顶部只允许选择插件内置原生磁贴种类并填白名单业务参数、样式完全锁死。
 
-## 0. 已确定的设计决策
+> 本文取代 DRAFT-1；首轮评审 `docs/reviews/v2-arch.md`、`v2-renderer.md`、`v2-qa.md` 的 BLOCKER 均在本文给出确定规则，未关闭项必须作为实现门而不是“实现时再定”。
 
-1. **布局扁平化**
-   - 原生滑条区域是纵向容器；插件向它直接插入水平行，作为原生音量行的兄弟节点。
-   - 删除 `WinControlBar_DeckHost` 这层纵向 `StackPanel`，不再向 `L1Grid` 插行、移 `Grid.Row/RowSpan`。
-   - 行内禁止纵向嵌套。一个 widget/row Self-contained 地占据一行。
-   - 行高、垂直位置、间距以原生音量行/滑条实测值为基准；不再自造 `MinHeight=54` 和上下 margin 导致额外空隙。
-2. **两层 UI 模型，全部归渲染插件所有**
-   - **原语（primitive）**：插件预定义的小控件，有固定外观/样式和受限属性，如图标、单滑条、图标按钮、只读文本；以后可有开关、下拉。
-   - **模板（template）**：把原语组织成一行的规则。 
-     - 固定模板：结构不可变，例如 `inline-slider`。
-     - 灵活模板：Provider 可从白名单原语中选择、排序、设置允许的长度，例如 `flex-left`。
-   - 固定模板由同一批原语组合而成，不单独实现另一套视觉。
-   - Provider/应用层 Agent 只能选择已注册模板、使用已注册原语和允许字段；不能写模板代码、XAML、CSS、脚本、嵌套容器或运行期加载实现。
-3. **数据驱动，但不假装一切皆数据**
-   - 目录使用 UTF-8 JSON（不引入 XML）：单一文件、一个版本号/哈希，原子读取和校验。
-   - JSON 可改变：原语预设（基于已有 kernel）、允许属性、宽度/长度范围与默认值、模板结构、固定模板组合、灵活模板白名单/数量限制。
-   - JSON **不能**创造新的行为 kernel。新增一种真正的新控件（例如 Toggle）仍需更新插件 C++、Hub 校验、SDK 类型和测试；但同一 kernel 的新预设、新模板、长度调整不需要重编译 Hook。
-   - 加载方式：P1 在 Hook 重建 UI / App 重启时读取即可，不需要重编译；运行期热重载只作为后续可选阶段，不阻塞主线。
-4. **模板/原语文件不是 Provider 可写配置**
-   - 不提供 MCP 写工具、HTTP 写接口、SDK 管理方法或 Provider 可调用的文件编辑路径。
-   - 目录由操作者作为插件安装内容管理，默认放安装目录（写保护由安装目录 ACL 决定）；Provider 只能读取公开的只读能力描述或通过 SDK 使用类型化构造器。
-   - Hub 提供只读 catalog 能力信息；`POST/PUT/PATCH/DELETE` 到 catalog 路由必须拒绝，不作为管理后台。
-5. **Git 工作流**
-   - 当前工作区已初始化 Git；之后每个独立修改步骤一个小提交，提交前跑相应测试，不提交凭据/`.runtime`/大体积外部缓存。
-   - 不向远端 push，除非操作者明确要求。
-6. **顶部 Quick Actions 使用原生磁贴种类，样式锁死，不做自定义模板组合**
-   - `TogglesGroup / RootGridView` 是原生 3 列磁贴网格；单元、列宽、行列间距、圆角、背景、状态动画全部按原生 `GridViewItem`/按钮实测实现。原生磁贴保持原生 `QuickActionViewModel`，插件自有磁贴只放与原生网格同步的独立 overlay 层。
-   - Provider 可以插入插件提供的多种**原生磁贴种类**，不是只允许 button。插件按运行时原生控件归纳对应的固定 kernel（至少覆盖实际存在的普通动作磁贴、开关/状态磁贴、分裂磁贴；具体清单由 M1/M5B 实测确定），每种 kernel 的样式与之一一绑定。
-   - 每种磁贴允许自定其业务参数（按该种类白名单：例如图标、标题、开关的 active 状态、是否有分裂箭头等）；不能修改样式。背景、圆角、边框、字体、图标/标题排版、尺寸、间距、内边距、hover/press/focus/checked 等状态外观、分裂区域比例均为插件固定原生复刻，不接收 Provider 样式字段。
-   - 不支持把原语自由拼成磁贴，也不支持宽磁贴/自定义形状/自定义模板。Provider 只能选择已提供的原生磁贴种类并填该类型的参数；新种类只能作为插件 kernel 扩展，不能让 Provider 或目录脚本创造新外观。
-   - WLAN/蓝牙等原生磁贴继续保留、不替换。插件自有分裂磁贴的箭头事件只回传 Provider，不能假称能直接控制系统 WLAN/蓝牙飞出菜单。
-   - 顶部磁贴种类/样式绑定不放进可编辑的底部滑条模板 JSON；顶部只开放固定的类型参数 schema，样式不可配置。
+## 0. 范围与硬决策
 
-## 1. 目录文件草案（执行前可细化，但方向冻结）
+### 0.1 硬门：先验证运行树，再写布局
+- 原生 `SlidersGroup` 的真实类型、直接父子关系、可用宽度、行高/间距/主题随动尚未在本轮测量；**不得把“直接插入原生纵向容器”当作已证实**。
+- M1 必须在新的一次性 clone 中 dump 运行树并完成无侵入插入 PoC。通过条件：可稳定找到原生纵向容器或包含原生音量行的直接可修改 Panel；插入一个空测试水平行后能删除且不改变原生控件 `ItemsSource`/Transform/row-span。
+- 若原生类型不可直接改 `Children`，按以下顺序处理：① 找包含原生音量行的直接 `Panel`；② 仍不可行则停止 M4/M5 并保留 v1 冻结版，不退回“自造 L1Grid Host”掩盖问题。顶部 M5B 同样先过原生样本门；没有可靠原生样式样本不得宣称该 kind 为原生复刻。
+- M1 输出 `docs/renderer-runtime-tree.md` 与机器可读几何探针（只在日志，不进入 Provider API），包含 parent 类型/身份、子索引、原生行与新增行 ActualHeight/top/pitch/横向基准、原生未移位校验。
 
-源文件建议位置：`renderer/catalog/catalog.json`（安装时复制到插件安装目录 `renderer/catalog.json`，Hook 与 Hub 读同一文件）。
+### 0.2 底部：插件原语 + 受控目录，不是 XAML 引擎
+- **编译期 kernel 能力表**是唯一能力和安全上界：每个 kernel 固定控件树、样式来源、允许字段/类型/范围、manifest-only vs patchable、固有事件与载荷、长度能力、可用宽不足时的行为。Python/C++ 各有一份由同一规范生成的只读能力表，不来自可编辑 JSON。
+- **可读 JSON catalog 只能收窄** kernel 能力：声明可用原语预设（选择 kernel、设置合法默认/长度范围）、固定模板组合、flex-left 白名单和数量上限。不能新增 kernel/字段/事件/样式，不能写 `layout.axis/wrap/align`、`styleProfile` 任意映射、脚本或 XAML。
+- 所有行固定为单层水平布局；禁止纵向嵌套、wrap、跨行/跨列或把 primitive 嵌进 primitive。
+- **Provider** 只能选模板和已声明 primitive，填白名单业务数据；不能改 catalog/kernel、样式、坐标、任意嵌套。Provider 不可改 catalog 是 API 层能力隔离；若威胁包含同用户恶意进程，受支持安装需目录 ACL 只读或用管理员安装位置，便携/开发模式明确不提供该保证。
 
+### 0.3 顶部：固定原生种类，样式锁死，不进入模板目录
+- 顶部仍是原生多列 `RootGridView` 网格；原生 `ItemsSource` 永远只含原生 `QuickActionViewModel`。Provider 磁贴走独立同步 overlay，不改原生 items、Transform、分页或尺寸。
+- 首版从运行实测原生种类归纳 kernel；至少覆盖实际存在的动作、Toggle/状态、Toggle+分裂箭头类型。计划用名：`action`、`toggle`、`toggle-split`；最终对外 ID 以 M1 清单为准，缺少可靠原生样本的类型不宣告可用。
+- 每种 kind 唯一固定模板和原生样式；Provider 只填该 kind schema 的参数：
+  - `action`: `glyph`, `title`；事件 `click`。
+  - `toggle`: `glyph`, `title`, `active`；主区 `click` 只发送意图，UI active 只随 Hub 权威快照改变，不乐观翻转；Provider 用 patch 回推 active。
+  - `toggle-split`: 同上 + 右侧固定箭头区只发 `more`；主区只发 `click`，两命中区互斥。
+- 不得暴露 `enabled/active` 以外样式状态参数、颜色、圆角、字号、宽度、区域比例、任意子控件；`action` 不用 active。无 `enabled` 首版（点击可幂等，Provider 按 active/状态处理）。不调用本地 `ExecuteCustomAction`；本地运维 `customActions/tileOrder` 继续独立、只归操作者配置。
+- Provider 磁贴排序确定：原生/操作者原项不变，Provider 磁贴追加在其后，按 `(provider.order, providerId, tileId)`；离线/retire/epoch 切换立即移除该 provider 的全部 overlay 磁贴；重开稳定不叠加。
+
+### 0.4 协议版本：干净 v2，不伪装兼容
+- **v1 冻结在 Git `47c4c0a`/后续文档提交**，现有 `deckhub`、`wcb`、v1 Hook 源码保持不动，v1 测试仍针对 v1 模块通过。
+- 新增 v2 独立实现：Hub 包 `src/deckhub2`、HTTP `/v2/*`、discovery `api:2`；SDK `wcb.v2`；桥 `proto:2`；Hook 生产构建切 v2，旧 DLL 留在 release artifacts 并在 README 明确不可与 v2 Hub混跑。
+- v2 Hub 不服务 v1 Hook，v2 Hook 不连接 v1 Hub；旧 `Slider` SDK 不映射到 v2。v1/v2 可执行文件/状态目录分离；不存在半兼容投影或截断 flex 行。能力/协议错误码结构化，SDK 不自动降级。
+- Bridge v2 握手：Hook 先发 `{proto:2,op:"hello",hubInstanceId,token,schemaVersion,catalogVersion,catalogHash,contract:2}`。Hub 与自身启动快照比对（token/hub/proto/schema/version/hash/contract 全匹配）后才替换 active；失配发送 `{proto:2,op:"reject",code:"catalog_mismatch"|"unsupported_proto"|"catalog_unavailable",hubCatalogHash?}` 后只关新连接，不踢旧合法连接。接受后的首帧快照也携带同一身份三元组；Hook 再校验，缺失/不同/旧 proto 时清空动态行拒绝渲染。失配限频日志、不每 200ms 重连刷屏，保持原生 UI；重试间隔退避或等新实例。
+
+### 0.5 Catalog 身份、路径与 fail-closed
+- 选择 **单个 JSON 文件**，严格 UTF-8 无 BOM，最大 128 KiB；身份 `catalogHash = SHA-256(原始文件字节)` 小写 hex（包含空格/version 文本，精确字节，不搞跨语言 canonical JSON）；`catalogVersion` 仅显示标签，正则 `^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$`。
+- 默认安装路径：`%ProgramFiles%\WinControlBar\renderer\catalog.json`（Hook 由 DLL 模块目录解析，Hub 由 `ProgramFiles` 解析）；Hub 测试/开发可用显式 `--catalog-file`，Hook 不接受 Provider/环境指定路径，只有编译测试 harness 可显式传文件。无 Provider API 可改变路径或重载。
+- **每进程只在启动读取一次**并生成不可变 `CatalogSnapshot(schemaVersion=2,catalogVersion,hash,primitives,templates)`；普通行重建/断线重连只复用内存快照，不重读磁盘。修改文件后必须同时重启 Hub 与 Hook/App；两端任一先切换由握手拒绝并保持原生 UI，不用半套。
+- Catalog 缺失/不可读/坏 JSON/schema 不符/引用非法/超限：整个 catalog 拒绝，**零动态行、零 Provider tiles**，原生控制中心正常；Hub 可启动但 `/v2/health` 报 `catalogAvailable:false`，所有依赖目录的 publish/state 返回 `503 catalog_unavailable`，桥拒绝。日志含结构码/行号（可用时）不含 token；不存在内置 fallback 偷偷渲染。
+- Catalog 规范（全部需测试向量）：closed objects；重复 key 拒绝；未知字段拒绝；ID/正则/长度/数组上限；原语模板引用存在；无嵌套/循环；固定模板槽位唯一；只允许指定枚举/数值整数 DIP；非法字节/代理/控制字符拒绝。Python/C++ 对同一 fixtures 给出相同 accept/reject 类别与 hash/规范化结果。
+
+### 0.6 事件通道与状态归属（冻结 v2 规则）
+- 域键 `(provider,rowId,slot)`；快照/事件显式含 `provider,row,item,type,value?`，不用含糊别名。Hub 先验 hubInstance/provider/active epoch/layoutRev/row/slot/kernel 是否允许该 type，再更新 pending。未知/过期拒绝计数并限频记录，不污染状态。
+- 滑条：每个 slider slot 独立 latest-wins 槽，`commit` 可覆盖未取走的 `change`；不同 slot 互不覆盖。状态机 per slider slot，保持 v1 的等待/回滚/离线取消；change 非保证送达，commit 权威由后续快照与 Provider 回推确认。
+- 离散操作：`click`/`more` 按每 `(provider,row,slot)` 独立有界 FIFO（深度 16），总量上限 256；不跨 slot 淘汰，不把两次快速点击合并为一次。全局总计由 Hub 分配严格递增 `seq`，轮询按 seq 返回；同 slot FIFO 保序，不同 slot 不承诺 UI 点击与实际到达为严格因果序。溢出丢该 slot 最旧事件并累计 `dropped` 诊断；at-most-once 仍声明。Hook outbox v2 同规则：滑块 latest-wins 槽与离散 slot FIFO 分离，I/O 线程轮转发送；断线/epoch 清所有旧队列，不补发。
+- Toggle 类型 `active` 只由权威快照驱动；点击只是意图。`more` 无值不伪造数值；所有事件带 type 固有形状。
+
+### 0.7 资源配额与长度（v2）
+- `MAX_ROWS_PER_PROVIDER=16`、`MAX_ROWS_TOTAL=64`、`MAX_ITEMS_PER_ROW=4`、`MAX_PRIMITIVES_TOTAL=128`、`MAX_TILES_PER_PROVIDER=4`、`MAX_TILES_TOTAL=16`、`MAX_DISCRETE_SLOTS_TOTAL=128`、每离散 slot FIFO 16、全局 pending 离散 256、滑块槽总 128。文本/数值沿用 v1 已定义字节/码点/milli 限制；catalog rows/caps 可收窄。
+- 长度字段只对 kernel 声明支持的 primitive 开放：`fill` 或整数 DIP（范围例如 96..480，实际常量 M1 后冻结）并受模板预算约束；icon/button/text 的宽度由 kernel 固定/auto，不接受 Provider 长度。行内水平 gap/左右 padding/固定宽度归 kernel/模板；运行期 `available = parentAvailable - padding - gaps`，先扣固定宽度，`fill` slider 取剩余且不得低于该 kernel min；`auto` 文本按内容测量并有百分比上限、超长省略。若仍放不下，该整行不挂载并记 `row_no_room`，绝不裁命中区或负宽。`wrap` 永远禁止。
+- 状态 patch 边界：manifest-only = row/template/primitive/slot/顺序/长度/glyph/静态 title/范围 step 等；slider 可 patch `value`、`enabled`；detail text 可 patch `text`；button 可 patch `enabled`；toggle 可 patch `active`。`visible` 在 v2 为 manifest-only，不提供热隐藏 patch。任何非法字段整请求拒绝且不改已应用状态。
+
+### 0.8 生命周期/事务
+- Hook 在脱离树对象中构建完整新行列表，先校验预算再挂载；挂载 k 失败逆序撤掉本次已加项，不碰原生兄弟。移除前核验 `parent==savedParent` 和对象身份；父容器替换时旧对象随树走并清理状态/引用。
+- 超级目录、失配或 provider 离线时动态行清理/取消交互且不补发事件；原生区域可用。保留 v1 已验证 timer ticket、全局 epoch IO 自停、离线 TTL、reopen 单份。顶部 overlay 同样按 parent/identity 清理。
+
+## 1. Catalog DRAFT（数据形状，不含任何行为/样式字段）
 ```json
 {
   "schemaVersion": 2,
-  "catalogVersion": "2026.12.26.1",
+  "catalogVersion": "2026.12.26.2",
   "primitives": {
-    "core.icon": {
-      "kernel": "icon",
-      "props": { "glyph": { "type": "glyph", "required": true } },
-      "width": { "kind": "fixed", "value": 24 }
-    },
-    "core.slider": {
-      "kernel": "slider",
-      "styleProfile": "native.volume.slider",
-      "props": { "value": {}, "min": {}, "max": {}, "step": {}, "unit": {}, "detail": {}, "enabled": {} },
-      "length": { "default": "fill", "min": 96, "allowFixed": true },
-      "events": ["change", "commit"]
-    },
-    "core.button.icon": {
-      "kernel": "button",
-      "styleProfile": "native.qs.trailing-icon-button",
-      "props": { "glyph": {}, "label": {}, "enabled": {} },
-      "width": { "kind": "fixed", "value": 40 },
-      "events": ["click"]
-    },
-    "core.text.detail": {
-      "kernel": "text",
-      "styleProfile": "native.qs.detail",
-      "props": { "text": {} },
-      "width": { "kind": "auto", "maxPercent": 40 }
-    }
+    "icon.lead": { "kernel": "icon" },
+    "slider.main": { "kernel": "slider", "length": { "default": "fill", "min": 96, "max": 480, "allowFixed": true } },
+    "text.detail": { "kernel": "text.detail" },
+    "button.icon": { "kernel": "button.icon" }
   },
   "templates": {
     "inline-slider": {
       "kind": "fixed",
-      "layout": { "axis": "horizontal", "align": "left", "wrap": false },
       "row": [
-        { "slot": "lead", "primitive": "core.icon", "required": false },
-        { "slot": "main", "primitive": "core.slider", "required": true, "length": "fill" },
-        { "slot": "detail", "primitive": "core.text.detail", "required": false }
+        { "slot": "lead", "primitive": "icon.lead", "required": false },
+        { "slot": "main", "primitive": "slider.main", "required": true, "length": "fill" },
+        { "slot": "detail", "primitive": "text.detail", "required": false }
       ]
     },
     "flex-left": {
       "kind": "flex",
-      "layout": { "axis": "horizontal", "align": "left", "wrap": false, "verticalAlign": "center" },
-      "allowed": ["core.icon", "core.slider", "core.button.icon", "core.text.detail"],
+      "allowed": ["icon.lead", "slider.main", "button.icon", "text.detail"],
       "limits": { "minItems": 1, "maxItems": 4, "maxSlider": 1, "maxButtons": 2 }
     }
   }
 }
 ```
+- Kernel `icon` 固定 FontIcon（glyph manifest）；`slider` 克隆原生已验证的 `Slider.Style`（静态轨道视觉；label 为静态可访问名/提示，detail 由独立 text 原语拥有）；`text.detail` 固定正文右值样式（`text` 可 patch）；`button.icon` 固定仿原生右按钮，glyph/accessibility label manifest、`enabled` patch、`click`。未来 toggle/select 是 kernel 升级。
+- 顶部磁贴 schema 不在 catalog：manifest `tiles:[{id,kind:"action"|"toggle"|"toggle-split",glyph,title,active?}]`（action 不带 active；后两者必带）；运行时仅 active patch。SDK v2 类型 `Tile`。
 
-约束：
+## 2. 分阶段任务清单（每阶段一/多个 Git 提交）
 
-- ID 使用 ASCII、版本化；未知字段拒绝；引用必须存在；模板展开后不能有循环或无限容量。
-- 样式只能引用插件内置 `styleProfile`，JSON 不允许颜色/字体/任意 XAML/CSS/脚本/表达式/绑定代码。
-- 长度使用有效像素或 `fill`，有最小/最大和整行预算；按钮/图标宽度一般固定，滑条可 `fill` 或受限固定长度。
-- 文件解析失败、schema 不匹配、引用非法时 **fail closed**：动态行不渲染，原生控制中心不受影响，Hub/日志给出明确诊断；不部分加载。
-- 以上 JSON 目录仅服务底部原生滑条区域。顶部磁贴不在此目录内，不提供可组合模板/样式；它从插件提供的原生磁贴种类中选择，只填该种类的业务参数，外观与行为样式固定。
+### M0 — 计划与 Git（已完成）
+- [x] v1 baseline Git `47c4c0a`，目录/架构计划前序提交。
+- [x] 三路独立评审（`v2-arch.md`、`v2-renderer.md`、`v2-qa.md`）。
+- [x] DRAFT-2 修订关闭计划级 BLOCKER，记录本文件并提交。
+- [ ] 后续每阶段独立 commit；不 push；禁止提交凭据/`.runtime`/clone 原始转储。
 
-## 2. 协议、状态与事件（v2 目标）
+### M1 — 环境重建与运行树 G0（硬门；无环境即不宣称 E2E）
+- [ ] 在本机或可用隔离 clone 恢复 MSVC/Windows SDK/Python/vmtools 与一次性测试 VM；从 ROOT 快照 `1` linked clone，不清写 ROOT。若缺凭据/工具链，记录为未通过硬门，不跳写证据。
+- [ ] 安装官方 WinControlBar + v1 基线，dump `SlidersGroup` 类型/直接子项/原生 volume row 的父子/行高/pitch/gap/水平基准/可用宽/主题/DPI；插入空水平测试行验证可逆。
+- [ ] dump `RootGridView/GridViewItem` 原生磁贴样式/尺寸/列距及原生 kind 清单；若原生样本不可得，M5B 相应 kind 不宣告。
+- [ ] 写 `docs/renderer-runtime-tree.md`、日志、G0 pass/fail；清理 clone/秘密，核对 ROOT hash。
 
-- `Row`：`{ id, template, items:[{ slot, primitive, ...props }] }`；固定模板可由 SDK 生成同样结构或使用固定模板便捷形态。
-- 每个交互原语在行内用稳定 `slot` 寻址，例如 `duty`、`boost`、`more`；row 内唯一。
-- 状态更新按 `(rowId, slot)`；快照广播包含模板/原语类型、布局参数（长度）及可交互值。
-- 事件：滑条 `change/commit`，按钮 `click`；事件携带 `row`、`item/slot`、`type`、`value?`、`layoutRev`、`leaseEpoch`。
-- 保留 v1 租约 fencing、layout/state revision、latest-wins 事件槽与 at-most-once 边界；按钮若沿用单槽要明确快速连点可能合并，必要时为 click 提供单调序号或独立小队列（需评审后定）。
-- 兼容策略：SDK 的旧 `Slider(...)` 映射为 `inline-slider`；新接口为 `Row/FlexRow` + `Icon/Slider/Button/Text` 原语。是否升 `/v2` 或保留 `/v1` 路由在阶段 M3 明确写进 ADR/API 文档。
-- 桥 hello 增加 `catalogVersion/hash`；Hub 与 Hook 目录版本不一致时拒绝依赖目录的新发布并给出 `renderer_catalog_mismatch`，不静默错配。
+### M2 — 冻结协议/能力表/Catalog 夹具（可并行于 M1）
+- [ ] 新增 `contracts/v2/`：kernel 能力表（fields/events/ranges/style binding/quota）与 catalog fixtures（合法、坏 JSON、重复 key、未知字段、错误 kernel/引用、越界长度、模板/原语上限、UTF-8/BOM/空格/hash 向量）；Python/C++ 共用。
+- [ ] 写 `renderer/catalog/catalog.json` 默认目录；SHA-256 原字节身份。
+- [ ] Python catalog loader/validator/hash + C++ 严格 parser/validator；双端用同一 fixtures 结果对照测试（生产代码，不是只写镜像模型）。
+- [ ] 新增 `docs/adr/0002-v2-protocol.md` 冻结 proto2/API `/v2`/桥握手拒绝帧/错误码/事件载荷。
 
-## 3. 任务清单
+### M3 — `deckhub2` + `wcb.v2`（Host 侧，独立于 Renderer clone）
+- [ ] 新 `src/deckhub2`：catalog 加载、v2 模型（rows/tiles）、lease/epoch/layoutRev/stateRev、manifest/patch 字段边界、配额、per-slot 事件槽/离散 FIFO、拒绝/诊断、只读 `/v2/catalog` 与 health；无目录写路由（GET 之外 405/404 明确定义）。
+- [ ] v2 HTTP `/v2/*`、discovery `api:2`；`run_hub.py --v2` 或独立 `run_hub2.py` 明确入口，不与旧状态目录混用。
+- [ ] v2 BridgeServer（proto2）：hello 身份校验后才替换 active、拒绝帧不踢旧连接、首帧快照身份；同源 catalog hash；v1 bridge/tests 保持不动。
+- [ ] `wcb.v2`：Row/Icon/Slider/Button/Text/Tile、固定与 flex-left 构造、按 row/slot patch、事件 row/slot、只读 catalog；无上传/修改/reload API；旧 `wcb` 不变。
+- [ ] `tests/test_v2_*.py`：catalog/validation/negotiation/rejection/leases/events/queues/SDK/discrete 多槽/配额/无写入口；v1 原测试保持绿。
 
-### M0 — 基线与工作流（本阶段已完成一部分）
+### M4 — Renderer v2 核心（Host 能力表 + catalog + 扁平行）
+- [ ] 从 v1 Hook 派生 v2 模块（可在同 fork 内替换生产路径，保留 v1 Git history/DLL）；新增严格 catalog parser/validator、immutable snapshot、hello proto2/身份/拒绝处理、清理旧行；不读取 Provider 环境路径。
+- [ ] 移除 `DeckHost/L1Grid` row-shift 路径；实现直接原生纵向容器子行管理（仅 G0 通过的插入点）、事务添加/回滚/身份移除；保留 timer ticket/epoch IO 自停/两阶段清理。
+- [ ] 最小通用 primitive engine：先启用同一引擎的 `core.slider` + `core.text.detail` + `core.icon` 构造 `inline-slider`；滑条按 slot 独立状态机，不破坏原生滑块采样（排除自身创建的元素）。
+- [ ] 运行期几何计算/溢出 `row_no_room`、无 wrap/无嵌套；日志字段 parent/row/pitch/gap；数据 patch 不重建，manifest/模板改变重建。
+- [ ] `tests/native/v2_*` 链接生产 loader/protocol/bridge/outbox/状态逻辑；坏目录零行、身份拒绝、事务故障注入、outbox 多槽、epoch/断线清队列。
 
-- [x] 建立 v1 可运行基线、测试、文档。
-- [x] 初始化 Git 仓库并提交 v1 baseline（`47c4c0a`）。
-- [x] 写入本计划。
-- [ ] 每个后续阶段独立提交；提交信息使用 `feat(renderer): ...` / `feat(hub): ...` / `test: ...` 等。
-- [ ] 在 `main` 上按阶段打轻量标签（可选：`v2-m1-catalog` 等）；不 push。
+### M5 — `flex-left`、按钮原语与顶部原生种类
+- [ ] 启用 `core.button.icon`（固定原生按钮样式、enabled、`click`）和 `flex-left` 组合/长度预算；固定 `inline-slider` 与 flex 共用 primitive 渲染器，不写第二套。
+- [ ] Outbox v2 分离 slider latest-wins 与离散 FIFO、公平轮转，UI 快速点击/滑条拖动互不吞事件；Hub pending 同模型。
+- [ ] 实现顶部 fixed native tile kernel(s)：仅 M1 实测可用 kinds；action/toggle/toggle-split 各自固定外观；Provider schema 仅允许 glyph/title/active（按 kind），样式锁死；overlay 追加排序、原生未触碰、离线移除、权威 active、`click/more` FIFO。
+- [ ] 更新 `examples/fan_sim` 提供 v2 flex 行（slider + buttons/可选 tile）；退出恢复安全状态；不控制系统 WLAN/蓝牙。
 
-### M1 — 重建隔离验证环境并读真实运行树（必须先行）
+### M6 — SDK 文档、Skill、发布物
+- [ ] 同步 `wcb.v2` 到 `skill/wincontrolbar-widgets`，更新 SKILL/README/API/ARCHITECTURE 明确 v1 冻结与 v2 入口、模板只能选不能写、长度/参数边界。
+- [ ] `install`/打包说明：Hook DLL、`renderer/catalog.json`、Hub/SDK 同版本；目录只读 ACL 说明；v1/v2 不混跑与回滚到旧 DLL/旧 commit。
+- [ ] 文档同步检查（示例/API/schema 版本一致）。
 
-- [ ] 从 ROOT 快照重新创建一次性 linked clone（v1 测试克隆已按清理约定删除）；安装 vmtools、构建工具、Python、官方 WinControlBar；核对 ROOT 未变。
-- [ ] 在 clone 安装当前 v1 基线与诊断 DLL/Hook，打开控制中心后记录真实运行树：
-  - `SlidersGroup` 的实际类型（Panel/Grid/ItemsControl/其他）；
-  - 原生音量行的直接父子关系、子项、ActualHeight、Margin/Padding、VerticalAlignment；
-  - 原生音量滑条和右侧按钮的实际宽度/间距；
-  - `L1Grid` 行关系与滚动/裁剪约束。
-- [ ] 将观测记录写入 `docs/renderer-runtime-tree.md`，其中包含成功插入直接子项的 PoC 证据。
-- [ ] 判定直接插入点：优先 `SlidersGroup` 的直接子项容器；若它不是可修改的 Panel，则取包含原生音量行的最近纵向容器。**不得退回 v1 的 L1Grid 纵向 Host 方案。**
-- [ ] 清理时仅删除自己创建的 clone 和私有运行配置，归档必要证据。
+### M7 — 验证与收尾
+- [ ] 主机：v1 7 测试原样绿；v2 Python/catalog/SDK/API/bridge 测试绿；Provider 无写目录路径。
+- [ ] Native：v2 parser/catalog/bridge/outbox/状态/故障注入测试绿并归档编译日志；无环境时明确未执行，不得以 Python 测试替代。
+- [ ] VM E2E：G0 几何断言（直接子项同父、非 L1Grid/Host、高度/pitch/gap 与原生容差冻结、横向基准、原生未移位、remove 恢复）；物理拖动 change/commit；按钮/多槽/FIFO；离线/epoch/恢复/重开；坏/缺 catalog 零动态行且原生正常；两端 hash 失配拒绝/清行/不踢旧连接；只改 JSON 重启生效且 DLL hash 不变、A/B 回退生效；顶部样本/样式/状态/命中/不遮挡原生。
+- [ ] 截图/日志/最终 DLL hash/v1、v2 catalog hash，更新 TEST-REPORT；清理 clone/.runtime；ROOT 对照；最终 Git commits，不 push。
 
-### M2 — 目录格式、验证器与共享规则
-
-- [ ] 定义 `schemaVersion/catalogVersion/catalogHash`、ID/字段/长度/数量/文本限制。
-- [ ] 新增 `renderer/catalog/catalog.json` 可读默认目录（先包含 icon/slider/text/button 与 `inline-slider`、`flex-left`）。
-- [ ] 在宿主侧实现纯 Python 的 catalog 读取/规范化/校验/哈希函数及单元测试。
-- [ ] 在 C++ 侧实现严格 catalog 解析/校验（复用/扩展现有 `deck_protocol` 的 JSON 能力，不引入不安全解析），包括坏 JSON、重复 key、未知字段、坏引用、超限、版本不符测试。
-- [ ] 确保 Provider/SDK 没有任何修改目录的接口；Hub 不暴露写路由/MCP 写工具。
-- [ ] 如存在环境变量/显式测试参数，只能由操作者测试进程设置，不写入 Provider 可见的 Hub API。
-
-### M3 — Hub/协议升级：Row + Items + Catalog
-
-- [ ] 新数据模型：row/template/items；按模板验证原语、字段、数量、长度、重复 slot。
-- [ ] 实现 v2 API/快照/state patch/event 路由；决定并记录协议版本兼容策略。
-- [ ] Hub 启动读取 catalog 并发布只读能力信息（版本、模板/原语清单）；不提供写接口。
-- [ ] 更新租约/layoutRev/stateRev/fencing 到新模型，保持现有并发安全性质。
-- [ ] Hub/SDK 测试：合法组合、固定模板、flex-left 逆序/长度、非法原语/嵌套/超大长度/未知模板拒绝、旧 Slider 兼容。
-
-### M4 — Renderer 目录加载与扁平行框架
-
-- [ ] 删除 `m_deckHost`/`m_deckHostL1`/L1Grid RowDefinition 移位逻辑，改为管理“直接插入到原生纵向容器的水平行列表”。
-- [ ] 每行由模板布局 kernel 生成单一水平容器；禁止行内出现纵向 StackPanel/嵌套布局。
-- [ ] 行高、垂直间距、左右基准以 M1 实测的原生音量行为准；无自造 54px 下限或多余上下 margin。
-- [ ] 插入/重建/移除可逆：保存直接父容器与子项身份；原生项不再需要 row/span 移位修复；parent 更换时清理旧引用/状态。
-- [ ] 初次只实现固定 `inline-slider` 的纯水平行（`icon → slider → detail`），验证视觉间距与交互。
-- [ ] 数据更新（value/detail/enabled/online）只修改行内属性，不重建布局；模板/items/length/顺序变化才重建。
-- [ ] 窗口重开、App/ShellHost 重启、epoch 自停、离线/恢复保持 v1 已验证行为。
-
-### M5 — 灵活模板 `flex-left` 与原语实现
-
-- [ ] `core.icon`：固定 FontIcon；glyph 校验与无障碍名称。
-- [ ] `core.slider`：克隆原生音量滑条样式；支持受限 `length: fill | N`；交互状态机改为按行内 slot 独立运行。
-- [ ] `core.text.detail`：固定排版只读文本；宽度由模板/内容上限约束。
-- [ ] `core.button.icon`：仿原生音量右侧按钮；发出 `click`，支持 enabled，不开放颜色/尺寸样式。
-- [ ] `flex-left`：按 Provider 给定顺序从左到右生成列/水平项；限制最多 1 个 slider、2 个 button、总项数上限；溢出时按模板规则处理并测试。
-- [ ] 固定 `inline-slider` 由同批原语构建，视觉与 flex-left 共享实现。
-- [ ] 更新 `examples/fan_sim` 使用新结构（可展示 slider + 两个按钮的真实事件），退出恢复行为保持。
-
-### M5B — 顶部 Quick Actions：原生磁贴种类 + 锁死样式
-
-- [ ] 读取并记录原生 `RootGridView`/`GridViewItem` 的列宽、行高、间距、圆角矩形 ToggleButton/Button 样式；确认 overlay 与原生磁贴位置同步方式沿用原始基线安全路径。
-- [ ] 清点原生磁贴实际种类及对应控件/状态：普通动作按钮、Toggle/开关状态、分裂（如 WLAN/蓝牙）等；记录每种的实际视觉和事件语义，确定首版可提供种类清单（不能凭空发明非原生外观）。
-- [ ] 定义顶部固定种类 schema：`{id, kind, glyph, title, ...该 kind 的参数}`；例如 toggle 类可有 `active`，split 类可声明主区/右侧箭头；未知 kind/字段/样式/长度/任意子控件全部拒绝。顶部与底部模板原语域互不通用。
-- [ ] 每种 kind 绑定唯一原生复刻固定模板；参数可自定但不能改样式。背景、圆角、边框、图标/标题排版、字号、内边距、尺寸、hover/press/focus/checked 状态、分裂宽度比例均由该固定模板实现，不接收 Provider 样式字段。
-- [ ] 至少实现首版清点出的多种原生类型（不是只支持 button）：普通动作磁贴 `click`；toggle 磁贴携带 active 并在主区交互产生事件，由 Provider 回推真实状态；split 磁贴主区产生主事件、右侧固定箭头区产生 `more`。两块命中区域互不重叠且有无障碍名称。
-- [ ] split/toggle 行为只服务 Provider 自有业务，不控制系统 WLAN/蓝牙，不打开系统飞出菜单；原生 WLAN/蓝牙/飞行模式磁贴保持不动。
-- [ ] 磁贴插入/删除/重排只影响插件 overlay 槽位，不改原生 `ItemsSource`；关闭重开和布局重建不叠加。
-- [ ] VM 测试：在原生网格中显示不同种类的插件原生风格磁贴，比较尺寸/圆角/间距/各交互状态与原生一致；验证业务参数变化生效、样式字段被拒绝、split 主区/右箭头事件分别命中。顶部不使用可编辑 JSON 模板修改外观。
-
-### M6 — SDK、只读发现与 Skill/文档
-
-- [ ] SDK 新类型：`Row`/灵活模板与 `Icon/Slider/Button/Text` 构造器；旧 `Slider` 便捷 API 兼容。
-- [ ] SDK 事件对象增加 `row/item` 寻址；patch API 支持指定 slot；回调内 close 规则、心跳/事件线程不变。
-- [ ] SDK 可只读获取 Hub 报告的活动 catalog/version，供 Agent 选择已有模板；**无目录编辑/上传/重载方法**。
-- [ ] 更新 `SKILL.md`、`docs/API.md`、`docs/ARCHITECTURE.md`、README，明确 Provider 只能使用内置模板/原语和受限长度。
-- [ ] 将新 SDK 副本同步到 `skill/wincontrolbar-widgets/sdk/`。
-
-### M7 — 测试、实机验收与发布
-
-- [ ] 主机测试：catalog 校验、Hub API、SDK 多原语/多事件、固定/灵活模板、目录不可写、版本错配。
-- [ ] Native：catalog parser/validator、模板展开、水平行渲染/删除生命周期、按 slot 状态机、按钮事件、坏目录 fail-closed、不重编译改 JSON 的加载测试。
-- [ ] VM E2E（真实 ShellHost + 物理拖动/点击）：
-  - [ ] `WinControlBar_DeckHost` 不再存在；插件行是原生纵向容器的直接子项，和原生音量行同父。
-  - [ ] 树中没有插件创建的纵向 StackPanel；行是单一水平容器。
-  - [ ] 实测新增行高度/上下间距与原生音量行一致或在约定容差内；截图无明显大空隙。
-  - [ ] `inline-slider` 拖动 change/commit、detail 更新、离线/恢复/重开稳定。
-  - [ ] `flex-left` 按 `[icon, slider, button1, button2]` 顺序显示；按钮点击事件命中正确 slot；禁用/重建正常。
-  - [ ] 仅改 catalog JSON（例如调整模板组合/按钮实例/默认长度），**DLL 哈希不变**，重启后新布局生效；坏 JSON 时原生 UI 正常且动态行不加载。
-  - [ ] 尝试从 Provider/SDK 修改目录不存在任何入口；Hub 写路由拒绝。
-- [ ] 归档测试日志/截图/最终 DLL 哈希，更新 `docs/TEST-REPORT.md`。
-- [ ] 清理 clone 与 `.runtime` 秘密，核对 ROOT 哈希，提交最终 Git 变更。
-
-### Backlog（不属于本次主线）
-
-- [ ] 运行期无重启热重载 catalog（原子切换+活动交互保护+Hub/Hook 同步）。
-- [ ] `toggle`、`select`、spinner、多滑条行等新 kernel（需单独评审交互和协议）。
-- [ ] 按用户/主题覆盖 catalog 的只读主题包机制。
-- [ ] 真正外部硬件 Provider 的安全回执/重试/权限模型（与 UI 模板分离）。
-
-## 4. 完成定义
-
-v2 完成必须同时满足：
-
-1. 视觉结构是原生纵向容器内的平级水平行，不再有纵向 Host/内容栈和额外 L1 行间距。
-2. `inline-slider` 与 `flex-left` 共用插件原语；Provider 只能提交受限数据，不能提供布局代码或修改目录。
-2a. 顶部磁贴提供多种与原生一致的内置种类（不只 button），Provider 选择 kind 并填该 kind 的白名单业务参数；所有外观/布局/状态样式锁死为原生复刻且不可编辑，不支持组合模板；非 split/toggle 等未声明参数拒绝，split 分区与 toggle 状态事件正确。
-3. 改模板/原语预设只需改并校验 JSON，不重编译 Hook DLL；新行为 kernel 仍走版本化插件升级。
-4. Hub、SDK、Hook 对 catalog 的版本/限制一致，错误目录 fail-closed。
-5. 自动化测试、真实 ShellHost E2E、文档、Git 小步提交完整。
+## 3. 完成定义
+1. 底部为原生纵向容器内直接水平行，树/几何探针可证，无 DeckHost/嵌套纵向栈和多余额外间距；失败有明确 no-go，不伪造通过。
+2. JSON catalog 仅收窄 kernel 能力；改预设/模板/预算无需重编 DLL，原生样式锁死；坏目录/失配 fail-closed；Provider 无写入口。
+3. `inline-slider`、`flex-left` 共用 kernel/primitive；滑块 latest-wins、离散 per-slot FIFO、多事件不互吞；lease/revision/timer 安全性质保持。
+4. 顶部只用实测原生 kind、固定样式和受限参数；toggle active 权威；split click/more 正确隔离，不碰原生 ItemsSource/操作者本地动作。
+5. v1 冻结测试绿；v2 主机/native/VM 证据或明确的环境阻塞清单；文档、发布、回滚、清理与 Git 历史完整。
