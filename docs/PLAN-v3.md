@@ -34,7 +34,7 @@
 | Operator / App UI | 本机登录用户 | 开关接管、查看状态、批准/停用自定义控件、配置 MCP 权限与端口、隐藏本地 Provider 区域 | 不能绕过原生恢复、不能把批准权委托给未认证网络请求 |
 | Provider / SDK | 普通外部进程 | 在 catalog 已声明模板/原语中选择并填业务参数，发布/回收 lease | 不写 catalog/样式/CSS/XAML，不安装代码，不直接控制 Hook |
 | MCP Agent | 本机经认证的 MCP 客户端 | 只读状态；在 staging 目录创建/修改自定义控件草稿；提交审批请求 | 不能写安装目录/catalog、不能直接批准、不能启动未批准代码、不能访问 staging 以外文件 |
-| Approved Custom Control | 操作者明确批准的本机 Provider 包 | 使用公开 `wcb.v2` SDK 作为独立子进程发布自己的行/tiles | 仍是普通 Provider，无 Hook 特权，不改 App/目录/其它 Provider |
+| Approved Custom Control | 操作者明确批准的本机 Provider 包 | 使用公开 `wcb.v2` SDK 作为独立子进程发布自己的行/tiles | 规范上仍只是普通 Provider、无 Hook 特权；OS 不隔离同用户 Python，详见 §8.4 |
 | Hook kernel | 编译进 DLL 的可信代码 | proto2、catalog 校验、快照、L1Grid 行/tiles overlay、事件 | 不执行 Agent 文本/XAML，不把网络输入当样式或代码 |
 
 **核心边界**：MCP 的“自定义控件”首先是使用既有 v2 原语/模板的 Provider 草稿与受管进程；它不是把生成代码送进 ShellHost。真正新增原生控件种类属于 kernel 开发，不在 MCP 热安装范围。
@@ -159,14 +159,14 @@ App 的滑条区域页面是**运维/预览界面**，不是第二个 Provider �
 
 ### M2 — Staging 草稿、审批与受管 Provider
 
-1. 冻结 `custom-control.json` manifest v1：`schemaVersion,id,name,description,icon?`、runtime（首版 `python` 路径由 Operator 设置）、entrypoint 相对路径、SDK 约束版本、draftRevision/hash、所需模板/原语说明（只作文档，发布仍由 Hub/catalog 判定）。入口源码只可 import 标准库与打包的 `wcb.v2`，不接任意依赖安装。
+1. 冻结 `custom-control.json` manifest v1：`schemaVersion,id,name,description,icon?`、runtime（首版 `python` 路径由 Operator 本次会话选择）、entrypoint 相对路径、SDK API、所需模板/原语说明（只作文档，发布仍由 Hub/catalog 判定）。首版运行环境不提供第三方包安装；这不是代码安全边界（批准代码仍任意）。
 2. 实现 staging 文件工具（create/update/read/list/validate/request_review）；路径逃逸/配额/二进制/可执行扩展名/链接拒绝；draft 状态机 `draft → validating → changes_requested|ready_for_review → approved|rejected|installed`；任何 MCP 写入不改变 approved/installed 版本。
 3. `validate` 与 Hub/catalog 同源或严格镜像的 schema 检查：至少 manifest/文件/ID/路径；可用隔离 Python 子进程编译/无执行检查？禁止自动运行生成的 Provider；语法检查可以 `ast.parse` 模式（若解释器可用）但不得执行顶层代码，失败信息进审批页。
 4. App “MCP / 自定义控件”UI：
    - 开发草稿列表、文件内容/差异查看、请求审批 badge；
    - 批准页展示 runtime、入口绝对路径、文件 SHA、网络/Hub 权限说明；明确 “批准安装”和“启动”分开；
    - 运行面板 PID、状态、最近日志、Stop、卸载；异常退出不自动重启。
-5. 受管子进程：普通用户、不 elevated、固定 executable+参数列表、工作目录控件目录、继承最小环境并设置 v2 hub discovery path、日志截断轮转；仅批准且安装后可启动。只允许 Python 标准库/wcb SDK 文件，不提供 shell。
+5. 受管子进程：普通用户、非提权、唯一 `BuildLaunchPlan` 固定 executable+参数列表、工作目录内容寻址安装目录、最小环境并设置 v2 hub discovery path、日志截断轮转但标为不可信输出；仅批准且安装后可启动。首版依赖仅 Python 内置库与打包 wcb.v2，不提供 shell。
 6. 端到端：MCP 创建草稿 → Agent 用 wcb.v2 写一个控件（例如 icon+slider+button 或 action/toggle tiles）→ App 审阅/批准/启动 → 真实 Hub+Control Center 出现该 Provider 行/磁贴并可拖动/click，Provider 收到 events → Stop 后离线灰显→卸载无残留。
 - **Gate M2**：Agent 没有任何直接批准/运行/写 catalog/写安装目录工具；Operator UI 可追溯每版 hash/命令/日志；恶意路径/超限/篡改被拒；批准并启动流程在 clone 完整通过。
 
@@ -194,7 +194,7 @@ App 的滑条区域页面是**运维/预览界面**，不是第二个 Provider �
 - **原生资源私有**：可能无法复用；回退为实测复刻，视觉门未达标不交付。
 - **L1Grid 跨版本模板变化**：入口自检失败则零插件行；不改原生 ItemsSource；明确只支持已测 Win11 版本。
 - **App/MCP 扩大攻击面**：默认关闭、仅回环、Bearer token 本用户保护、staging 隔离、Operator 二次批准、无任意 Hook 注入。
-- **生成 Provider 代码风险**：只以普通用户独立进程运行，不是可信内核；审批页展示入口/参数，可 Stop/Remove，日志脱敏。
+- **生成 Provider 代码风险**：批准即同用户任意代码，不是可信内核也不是沙箱；审批页展示入口/完整 argv/哈希及风险，可 Stop/Remove；日志为第三方不可信输出，仅对 App 主动持有的 token 尽力清洗，不承诺同用户代码无法读出/打印秘密。
 - **回退**：各阶段独立开关/产物；关闭 MCP 不影响 v2 Hook；移除自定义控件不影响原生/其它 Provider；保留 v1/dist 独立不混跑。
 
 ## 7. 评审关注点
@@ -263,18 +263,18 @@ App 的滑条区域页面是**运维/预览界面**，不是第二个 Provider �
 
 独立规范 `docs/spec/mcp-v3.md` 必须在 M1 编码前冻结，至少包含：
 
-- 协议：首版实现 MCP Streamable HTTP 的 JSON 响应子集，明确协议版本/revision/初始化协商；通知 202；`Mcp-Session-Id` 绑 token generation；POST JSON-only，GET/DELETE 405；无 SSE；无 batch；错误 JSON-RPC 码与 HTTP 状态矩阵；请求/头/帧/嵌套/并发上限。
+- 协议：首版实现 MCP Streamable HTTP 的 JSON 响应子集；支持修订仅 `2025-06-18`，initialize 后签发内存随机 `Mcp-Session-Id`，绑 token generation/协商协议；initialize result 返回服务端支持版本，客户端不接受自行断开，不直接抛 initialize error；未收到 `notifications/initialized` 前禁止工具调用；通知 202；POST JSON-only，GET/DELETE 405；无 SSE；无 batch；错误 JSON-RPC 码与 HTTP 状态矩阵；请求/头/帧/嵌套/并发/失败鉴权限速上限。设置文件不能恢复启用/档位/runtime 授权；每次启动默认关闭只读，每次升档/选解释器必须本次 Operator 手势。
 - 服务用 Kestrel/TcpListener 显式绑 `127.0.0.1`（不用需 URL ACL 的 HttpListener），只本机；Host/Origin 严格检查；拒绝提权 App 启用（记录完整性级别；服务与敏感解析不留在 high integrity）。
 - Secret 使用 `ProtectedData.Protect(CurrentUser)`，密文文件仅 `{v,alg,blob}`，独立 ACL、原子替换；损坏/跨机不可解则 MCP 保持关闭并可轮换，不回落明文。token 轮换/权限降档/关闭立即撤销 session/旧 token，在途请求取消或拒收。审计只存内存环（时间/tool/结果码/耗时），禁止 token/完整路径/秘密载荷。
 - App 工具面仍只读 + staging 草稿，批准/启动/卸载只能来自 App UI；不得暴露任意 HTTP/命令工具。所有返回显式 DTO 白名单，不返回原始 hub/config/异常栈。
 
 ### 8.8 Staging、Manifest、批准快照与受管运行（回应安全 B4/B5/B6/B7、App B3/B4）
 
-- 先冻结 `docs/spec/custom-control-v3.md`：manifest v1 闭集仅 `schemaVersion,id,name,description,icon?,entrypoint,sdkApi,required*`；runtime 属 Operator 设置，revision/hash/批准状态属 App 私有记录，Agent 不能写。文件槽固定 `custom-control.json`、`provider.py`、可选 `icon.png`（解码上限、拒 SVG）、`README.md`；MCP 工具不接受路径参数，只按槽名。路径使用句柄式逐段打开、拒重解析点/junction/硬链接/ADS 冒号/尾点尾空格/保留设备名/大小写碰撞；`CREATE_NEW`/原子替换；配额含草稿数/速率/实际磁盘占用。草稿文本净化控制符/bidi 仅显示；`ast.parse` 只作语法检查，在限时限内存的一次性 `-I -B` 子进程，不 import/执行/写 pyc；模板合法性仍由 Hub 发布时判定。
-- 状态机 `draft→validating→changes_requested|ready_for_review→approved→installed→running→stopped/failed`；任何 MCP 写入使旧审作废回 draft；待审后变更需重新看审批。批准时从已打开句柄算 `approvalRecord{id,revision,manifestSha,files[slot,name,size,sha256],runtimeAbsPath/version/sha,argv,approvedAt}`，另存 App 私有审批库；从这次读取的快照校验复制到内容寻址安装副本。启动前重算所有已安装文件+解释器 SHA，任一变化拒启标“已篡改”；处理竞态与漂移，不宣称防同用户恶意篡改。运行中拒卸载/升级/换 runtime。
+- 先冻结 `docs/spec/custom-control-v3.md`：manifest v1 闭集仅 `schemaVersion,id,name,description,icon?,entrypoint,sdkApi,required*`；首版 icon 仅 glyph、无二进制写入槽；runtime 属 Operator **本次会话** 设置，revision/hash/批准状态属 App 私有记录，Agent 不能写。文件槽固定 `custom-control.json`、`provider.py`、可选 `README.md`；MCP 工具不接受路径参数，只按槽名。路径使用句柄式逐段打开、拒重解析点/junction/硬链接/ADS 冒号/尾点尾空格/保留设备名/大小写碰撞；`CREATE_NEW`/原子替换；活动草稿 `authoring/<id>/<draft-revision>/`；配额/速率/回收区按 spec。草稿文本净化控制符/bidi 仅显示；`ast.parse` 只作语法检查，在限时限内存且 Job 约束的一次性 `-I -B` 子进程，不 import/执行/写 pyc；模板合法性仍由 Hub 发布时判定。
+- 状态机 `draft→validating→changes_requested|ready_for_review→approved→installed→running→stopped/failed`；新 revision 由 create 在已安装且无活动草稿时创建，旧安装保留；写只作用于当前活动草稿，任何变更使旧审作废。批准时从已打开句柄算 `approvalRecord`，由唯一 `BuildLaunchPlan` 包含完整 `argv`（含 runtime/launcher/sdk payload/revision-dir/discovery）、`cwd`、launcher/SDK/runtime/安装文件的 SHA；运行只执行该记录，启动前重算并做逐项相等断言。另存 App 私有审批库；从这次读取的快照校验复制到内容寻址安装副本。任一变化拒启标“已篡改”；处理竞态与漂移，不宣称防同用户恶意篡改。运行中拒卸载/升级/换 runtime。
 - Runtime 前置：Operator 文件选择真实 `python.exe` 绝对路径，不使用 Store 占位/shim/`py.exe`；不执行草稿方式探测版本与 SHA 并绑定审批；缺失/不符禁用启动。App 随包只读 `wcb.v2` SDK 副本（版本/协议信息）；不依赖宿主 PYTHONPATH。
-- 启动使用 `UseShellExecute=false`、`ArgumentList` 与空白名单环境（SystemRoot/WINDIR/TEMP/TMP 私有、PATH 仅 System32、`WCB_V2_HUB_FILE`），`-I -B -X utf8 -u`；不传 MCP/Hub token；通过 App 私有 launcher 将只读 SDK 注入 sys.path 后 runpy 入口。CREATE_SUSPENDED→Job Object(`KILL_ON_JOB_CLOSE`)→Resume；Stop 限时杀整树 ≤5s，App 崩溃 Job 回收子/孙进程。子进程以普通用户、非提权；不声称只可 import 标准库是安全边界。
-- 受管 Provider 停后 Hub 要等 lease TTL（约6s）才 offline；UI 区分“进程已停止”；同 id/duplicate provider 单实例限制；stdout/stderr 双读防死锁，日志轮转/清洗；运行记录持久化，重开只显示上次退出码/异常结束，不自动重启。
+- 启动使用 `UseShellExecute=false`、`ArgumentList` 与空白名单环境（SystemRoot/WINDIR/TEMP/TMP 私有、PATH 仅 System32、`WCB_V2_HUB_FILE`），`-I -B -X utf8 -u`；不主动注入 MCP/Hub token；通过 App 私有 launcher 将只读 SDK 注入 sys.path 后 runpy 入口。CREATE_SUSPENDED→Job Object(`KILL_ON_JOB_CLOSE`+内存上限)→Resume；Stop 限时杀整树 ≤5s，App 崩溃 Job 回收子/孙进程。子进程以普通用户、非提权，提权 App 拒绝批准/安装/启动；批准代码可读取同用户密钥，不声称只可 import 标准库是安全边界。
+- 受管 Provider 停后 Hub 要等 lease TTL（约6s）才 offline；UI 区分“进程已停止”；同 id/duplicate provider 单实例限制；stdout/stderr 双读防死锁，日志轮转，但日志是第三方不可信输出：App 只对自持 token 尽力清洗/不主动记录，不保证任意代码打印的秘密不落盘；报告用哨兵 token 核查 App 注入面与日志上传，不采集真实秘密。运行记录持久化，重开只显示上次退出码/异常结束，不自动重启。
 - 自定义控件只是普通 Provider：仍无任何 catalog/Hook 权限；App 不启动 Hub（首版），运行前 Hub 不可用则禁用启动并解释。
 
 ### 8.9 修订后的门槛
@@ -283,4 +283,4 @@ App 的滑条区域页面是**运维/预览界面**，不是第二个 Provider �
 - **S1/S2** 采用 §8.1–8.3 的逐项清单与故障注入证据；最终报告不得以 App 草图或旧截图代替。
 - **A1** 采用 §8.5–8.6；先交无行为变化构建/旧功能回归，再交只读状态服务与页面；配置耐久测试必须先通过。
 - **M1** 采用 §8.7 与 spec 的 HTTP 反例、独立 MCP 客户端实测、完整性/自启/托盘/轮换/关闭、DPAPI 损坏和哨兵 token 全出口检查。
-- **M2** 采用 §8.8；批准/运行非默认焦点、状态清楚、哈希链/Job/环境转储/恶意草稿/强杀 App 回收/20 次启停/卸载残留全部实测；报告如实写“批准即同用户任意代码”。
+- **M2** 采用 §8.8 与冻结 spec；仅 glyph 图标、无二进制写入槽；`custom_control_create` 为已安装 id 开新 revision，旧安装保留；approvalRecord 保存唯一 BuildLaunchPlan 的完整 argv/cwd/launcher/SDK/runtime/文件哈希，启动前做相等断言；批准/运行非默认焦点、状态清楚、哈希链/Job/环境转储/恶意草稿/强杀 App 回收/20 次启停/卸载残留全部实测；日志按不可信第三方输出定义，报告如实写“批准即同用户任意代码”。
