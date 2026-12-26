@@ -397,7 +397,74 @@ static int ErrorCode(string? body) => JsonDocument.Parse(body!).RootElement.GetP
     finally { Directory.Delete(dir, true); }
 }
 
-Console.WriteLine($"v3 MCP + staging controls: {checks - fails.Count}/{checks} checks passed");
+// ------------------------------ approval snapshot + installed copy ------------------------------
+{
+    string dir = Path.Combine(Path.GetTempPath(), "wcb-v3-install-" + Guid.NewGuid().ToString("N")[..8]);
+    string authoring = Path.Combine(dir, "authoring");
+    string stateDir = Path.Combine(dir, "state");
+    string installed = Path.Combine(dir, "installed");
+    string runtimeDir = Path.Combine(dir, "runtime");
+    string sdkDir = Path.Combine(dir, "sdk");
+    Directory.CreateDirectory(stateDir); Directory.CreateDirectory(runtimeDir);
+    Directory.CreateDirectory(Path.Combine(sdkDir, "wcb"));
+    try
+    {
+        var store = new CustomControlStore(authoring, stateDir);
+        var d = store.Create("local.install", "Install Demo", null, "\ue777");
+        d = store.Validate("local.install", d.BaseSha256);
+        d = store.RequestReview("local.install", d.BaseSha256);
+        Check(d.State == "ready_for_review", "install: candidate validated and ready");
+        string runtimePath = Path.Combine(runtimeDir, "python.exe");
+        File.WriteAllText(runtimePath, "fake-runtime-binary");
+        string launcherPath = Path.Combine(sdkDir, "launcher.py");
+        File.WriteAllText(launcherPath, "# launcher fixture\n");
+        File.WriteAllText(Path.Combine(sdkDir, "wcb", "__init__.py"), "# sdk fixture\n");
+        string payloadSha = ControlInstaller.ComputeDirectorySha(sdkDir);
+        string runtimeSha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(runtimePath))).ToLowerInvariant();
+        string launcherSha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(launcherPath))).ToLowerInvariant();
+        var runtime = new ControlRuntimeInfo(runtimePath, "3.13.test", runtimeSha);
+        var sdk = new ControlSdkInfo(2, "3.0-test", sdkDir, payloadSha, launcherPath, launcherSha);
+        string hubFile = Path.Combine(dir, "hub.json");
+        var elevated = new ControlInstaller(store, installed, stateDir, hubFile, () => true);
+        bool elev = false; try { _ = elevated.ApproveAndInstall("local.install", d.BaseSha256, runtime, sdk); }
+        catch (ControlStoreException ex) { elev = ex.Code == "elevated_refused"; }
+        Check(elev, "install: elevated App refused before approval/install");
+
+        var ins = new ControlInstaller(store, installed, stateDir, hubFile, () => false);
+        var rec = ins.ApproveAndInstall("local.install", d.BaseSha256, runtime, sdk, DateTimeOffset.Parse("2026-12-27T00:00:00Z"));
+        Check(rec.Id == "local.install" && rec.Revision == 1 && rec.ApprovedAt.StartsWith("2026-12-27") && rec.Files.Count == 2, "install: approval record captured validated snapshot");
+        Check(rec.Argv.Count > 10 && rec.Argv[0] == runtimePath && rec.Argv.Contains("--sdk") && rec.Argv.Contains("--hub-file") &&
+              rec.Cwd == rec.InstalledDir && rec.InstalledDir.Contains(d.BaseSha256!), "install: deterministic launch plan and content-addressed dir");
+        Check(rec.LauncherSha256 == launcherSha && rec.SdkPayloadSha256 == payloadSha && rec.ManifestSha256 == rec.Files.First(f => f.Slot == "manifest").Sha256, "install: record binds file/sdk/launcher hashes");
+        Check(File.Exists(Path.Combine(rec.InstalledDir, "custom-control.json")) && File.Exists(Path.Combine(rec.InstalledDir, "provider.py")), "install: fixed files copied into installed dir");
+        Check(store.ListDrafts().Count == 0, "install: draft no longer active after installed state");
+        var rec2 = store.Create("local.install", "Install Demo v2", null, "\ue777");
+        Check(rec2.Revision == 2 && rec2.State == "draft", "install: same id can create next revision while old installed retained");
+        Check(Directory.Exists(rec.InstalledDir), "install: old version retained after new draft");
+        Check(ins.TryGetRecord("local.install", out var loaded) && loaded != null && loaded.InstalledDir == rec.InstalledDir, "install: record persisted");
+        Check(ins.VerifyInstalled(rec, out var vcode) && vcode == "ok", "install: intact installed snapshot verifies");
+        string installedProvider = Path.Combine(rec.InstalledDir, "provider.py");
+        string originalProvider = File.ReadAllText(installedProvider);
+        File.WriteAllText(installedProvider, "tampered");
+        Check(!ins.VerifyInstalled(rec, out vcode) && vcode == "installed_tampered", "install: installed file tamper rejected");
+        File.WriteAllText(installedProvider, originalProvider);
+        // Writing the old staging source after approval must not affect installed bytes.
+        File.WriteAllText(Path.Combine(authoring, "local.install", "1", "provider.py"), "staging mutated after approval");
+        Check(ins.VerifyInstalled(rec, out vcode) && vcode == "ok", "install: later staging mutation does not alter installed copy");
+        File.WriteAllText(runtimePath, "runtime tampered");
+        Check(!ins.VerifyInstalled(rec, out vcode) && vcode == "runtime_sha_mismatch", "install: runtime hash recheck before launch verify");
+        File.WriteAllText(runtimePath, "fake-runtime-binary");
+        var badSdk = sdk with { PayloadSha256 = new string('0', 64) };
+        bool sdkRejected = false; try { _ = ins.ApproveAndInstall("local.install", d.BaseSha256, runtime, badSdk); }
+        catch (ControlStoreException ex) { sdkRejected = ex.Code == "sdk_payload_sha_mismatch"; }
+        Check(sdkRejected, "install: SDK payload hash mismatch rejected");
+        var badArgv = new List<string>(rec.Argv); badArgv.Add("--extra"); rec.Argv = badArgv;
+        Check(!ins.VerifyInstalled(rec, out vcode) && vcode == "record_argv_mismatch", "install: tampered approval argv rejected");
+    }
+    finally { Directory.Delete(dir, true); }
+}
+
+Console.WriteLine($"v3 MCP + staging + approval: {checks - fails.Count}/{checks} checks passed");
 if (fails.Count > 0)
 {
     foreach (var f in fails) Console.WriteLine("FAIL: " + f);

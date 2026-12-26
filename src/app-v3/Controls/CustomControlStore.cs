@@ -16,6 +16,8 @@ public sealed class ControlStoreException : Exception
 public sealed record ControlFileInfo(string Slot, string Name, long Size, string Sha256);
 public sealed record ControlDraftInfo(string Id, int Revision, string State, string BaseSha256, IReadOnlyList<ControlFileInfo> Files,
     string? ValidationCode, bool? ValidationOk, string? SyntaxCheck);
+public sealed record ControlFileSnapshot(string Slot, string Name, byte[] Bytes, string Sha256);
+public sealed record ControlApprovalCandidate(string Id, int Revision, string BaseSha256, IReadOnlyList<ControlFileSnapshot> Files);
 
 /// <summary>
 /// Staging-only custom control store. It never executes generated code and
@@ -51,6 +53,8 @@ public sealed class CustomControlStore
     {
         public int NextRevision { get; set; } = 1;
         public int? DraftRevision { get; set; }
+        public int? InstalledRevision { get; set; }
+        public string? InstalledBaseSha { get; set; }
         public string State { get; set; } = "";
         public string BaseSha { get; set; } = "";
         public string? ValidationCode { get; set; }
@@ -424,6 +428,46 @@ public sealed class CustomControlStore
             SaveState(state);
             int rev = rec.DraftRevision!.Value;
             return DraftInfo(id, rev, rec, Snapshot(id, rev));
+        }
+    }
+
+    /// <summary>
+    /// Reads one verified ready-for-review snapshot into memory. The installer
+    /// copies only these bytes, never reopening Agent-writable staging as the
+    /// installation source.
+    /// </summary>
+    public ControlApprovalCandidate CreateApprovalCandidate(string id, string baseSha)
+    {
+        lock (_gate)
+        {
+            var state = LoadState(_stateFile);
+            var rec = GetActive(id, baseSha, state);
+            if (rec.State != "ready_for_review" || rec.ValidationOk != true) throw new ControlStoreException("review_not_ready");
+            int rev = rec.DraftRevision!.Value;
+            var slots = Snapshot(id, rev);
+            string actual = ComputeBaseSha(slots);
+            if (!string.Equals(actual, baseSha, StringComparison.Ordinal)) throw new ControlStoreException("base_sha_mismatch");
+            var files = slots.Select(s => new ControlFileSnapshot(s.Slot, SlotFromName(s.Slot), s.Bytes.ToArray(),
+                Convert.ToHexString(SHA256.HashData(s.Bytes)).ToLowerInvariant())).ToArray();
+            return new ControlApprovalCandidate(id, rev, actual, files);
+        }
+    }
+
+    public void MarkInstalled(string id, int revision, string baseSha)
+    {
+        lock (_gate)
+        {
+            var state = LoadState(_stateFile);
+            if (!state.TryGetValue(id, out var rec) || rec.DraftRevision != revision ||
+                rec.State != "ready_for_review" || rec.ValidationOk != true ||
+                !string.Equals(rec.BaseSha, baseSha, StringComparison.Ordinal))
+                throw new ControlStoreException("install_state_conflict");
+            rec.State = "installed";
+            rec.DraftRevision = null;
+            rec.InstalledRevision = revision;
+            rec.InstalledBaseSha = baseSha;
+            rec.UpdatedAt = DateTimeOffset.UtcNow.ToString("O");
+            SaveState(state);
         }
     }
 }

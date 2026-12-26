@@ -14,6 +14,7 @@
     <Compile Include="..\..\src\app-v3\Mcp\V2McpBackend.cs" Link="Mcp\V2McpBackend.cs" />
     <Compile Include="..\..\src\app-v3\Mcp\McpRuntimeService.cs" Link="Mcp\McpRuntimeService.cs" />
     <Compile Include="..\..\src\app-v3\Controls\CustomControlStore.cs" Link="Controls\CustomControlStore.cs" />
+    <Compile Include="..\..\src\app-v3\Controls\ControlInstaller.cs" Link="Controls\ControlInstaller.cs" />
     <Compile Include="..\..\src\app-v3\Services\V2HubClient.cs" Link="Services\V2HubClient.cs" />
   </ItemGroup>
 </Project>

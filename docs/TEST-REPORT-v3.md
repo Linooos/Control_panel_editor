@@ -264,3 +264,19 @@ v2_tiles_built count=2 ... canvas=324x288 style=neutral_placeholder
 - 实机截图 [v3-s1-native-visual.png](../artifacts/e2e/v3-s1-native-visual.png)：Provider Auto/Boost 不再是明显灰底占位块，呈原生相近白底细边、圆角、图标+标题布局；两枚可见 tile 与原生其余控件协调明显改善，Fan duty 仍在 tile 上方。
 - 候选归档 [WinControlBar.Hook-v3-s1-visual.dll](../artifacts/build/WinControlBar.Hook-v3-s1-visual.dll)：828,416 bytes，SHA-256 `266295A21C8CC823D737C81C85FF802FF0A36C1FEBD6EA6E54A503CD6FA54A74`。
 - **S1 未完成**：active/pressed/hover/focus、disabled、半选 Split、dark/HC、DPI/字体缩放、精确圆角/边框与源生模板仍未经全量测量/截图；视觉采样的 activeBg/边框为推断而非实测，不能标 S1 Gate 通过。M2 审批运行、M1 托盘/正式 SDK、S2 恢复故障矩阵仍待。
+
+## M2（审批记录/安装副本核心，未接 UI、不执行）· 第 13 轮
+
+- `CustomControlStore` 新增：从 `ready_for_review + validationOk` 读取固定槽到内存快照 `ControlApprovalCandidate`，重算 baseSha；`MarkInstalled` 清活动 draft、记录 installedRevision/base，旧 revision 保留，同 id 可再 `create` 下一 revision。
+- `ControlInstaller`：
+  - 提权回调拒绝 `elevated_refused`；验证 runtime/launcher 文件绝对路径、非 reparse、SHA256 一致，SDK payload 目录确定性 SHA256（`WCB.v3.sdk.payload.v1`）一致、Api=2。
+  - 复制的是已校验的 staging 内存字节快照，不是再次打开 Agent 可写 staging；逐文件 WriteThrough + 重新 SHA 校验；先写 `.tmp-*` 后 rename 为内容寻址目录 `installed/<id>/<revision>-<baseSha>/`。
+  - 生成唯一构造的 `BuildLaunchPlan`：runtime、`-I -B -X utf8 -u`、launcher、`--sdk/--control/--revision-dir/--entry/--hub-file`；保存 argv、cwd、文件/SHA、manifest SHA、launcher/payload/runtime SHA 的 App 私有 `approval-store.json`（原子写）。
+  - `VerifyInstalled` 重算 runtime/SDK/launcher/安装文件哈希与文件集合，重建 argv 比较；漂移/篡改拒绝。
+- **未做**：真实 Python runtime 探测/版本约束、真正 SDK payload/launcher 文件、进程启动/Job Object/内存 CPU 限额/环境白名单/Stop/日志、UI 审批与运行按钮。`ControlInstaller` 已编译进 App 程序集但未接线，无人能经 UI/MCP 批准或启动；Draft 工具仍无 approve/install。
+- **安全边界**：reparse 检查只针对目标目录自身及其安装/SDK 子项，不逐级拒绝系统祖先（测试机 `C:\Users` 本身为 reparse）；同用户恶意代码可改审批记录/安装文件仍属 spec 已知风险。审批/安装状态不自动运行。
+
+### 测试
+
+- App v3 构建 0 warnings / 0 errors：[v3-app-approval-install.log](../artifacts/build/v3-app-approval-install.log)。
+- `tests/app-v3-mcp` **144/144 checks passed**：[test-v3-approval-install.log](../artifacts/test-v3-approval-install.log)。新增 16 项用 scratch fake runtime/launcher/SDK 文件验证：提权拒绝、批准生成内容寻址记录/argv/hashes、固定文件复制、draft 安装后失效、同 id 新 revision 保留旧安装、记录持久化、完好验证、安装文件篡改拒绝、批准后改 staging 不影响安装副本、runtime 漂移拒绝、SDK SHA 错拒绝、argv 篡改拒绝；原有 128 项保持通过。fixture 不代表真实 Python 探测或真实运行 E2E。
