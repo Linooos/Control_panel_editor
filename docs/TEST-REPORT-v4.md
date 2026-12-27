@@ -78,3 +78,18 @@
 
 - `McpPage` 记录本页最后一次“复制含密钥配置”写入的完整字符串；离开页面、关闭/隐藏到托盘导致 MCP 停止、或重新生成密钥前，比较当前剪贴板文本，仅当仍等于本 App 写入值才 `Clipboard.Clear()`；若用户已复制其他内容则不覆盖。复制提示同步说明会尝试清除且剪贴板历史仍可能保留。此行为为尽力清理，仍需后续实机剪贴板历史/锁占用矩阵验证。
 - 剪贴板清理补丁通过构建与 MCP 53/53 测试。
+
+## P2（首个契约里程碑）— v4 control-model 规范与 Python 参考校验器
+
+- 新增 [control-model-v4.md](spec/control-model-v4.md)：定义 v4 catalog/group/item/props 闭集、七个 primitiveId、五个模板槽位、字符串/数值/图标上限、标准事件形状与权威 ack 语义，未改动 legacy v2。
+- 新增 `src/deckhub2/control_v4.py`（纯标准库、无 I/O/执行）：
+  - 严格 UTF-8 JSON，拒重复 key、NaN/Infinity、depth>16、model>256KiB/catalog>128KiB；
+  - catalog 只允许编译注册表内 primitive/template/slot 且不能放宽 required/kind；
+  - group title/id/item/slot 闭集、唯一性、模板必填/额外槽位；props 按 kind 闭集；
+  - 普通文本单行拒绝 C0/C1/bidi，仅 `v4.text.text` 允许 LF（仍拒 CR/TAB）；图标 PUA 白名单；严格 bool 不接受 0/1；
+  - Slider 有限数/范围/step>0/量化检查；trailing mode=toggle/click 条件字段；
+  - 事件闭集：click/more/toggle/commit 带 opId，change 只带 gestureId 不带 opId，toggle bool 目标值，数值有限；
+  - 明确错误码（`duplicate_key/non_finite_number/too_deep/frame_too_large/unknown_field/...`）。
+- 新增 `tests/test_v4_control_model.py`，覆盖 5 个模板与 7 个 primitive 的合法样例、嵌套负例、超限、NaN/Inf/重复 key、文本控制符/bidi、glyph/枚举、Slider 范围/量化、模板槽位/数量/重复、trailing 条件、事件条件形状、catalog 编译表收窄。运行：
+  - `python -m unittest tests.test_v4_control_model` → **10 test methods OK**（各 test 内含多组 subTest 向量），[test-v4-control-model.log](../artifacts/test-v4-control-model.log)。
+- 未完成：v4 API/catalog 读取/加载未接 Hub；legacy→v4适配未实现；C#（App）与 C++（Hook）尚未复现同一向量；pending/ack Slider outbox 状态机未实现；共享 fixture JSON 尚未抽出供三语言读取。因此 Gate P2 未通过，仅规范/Python 校验器里程碑。
