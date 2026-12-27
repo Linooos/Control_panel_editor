@@ -1,6 +1,8 @@
 # Spec：WinControlBar v3 本机 MCP 与只读投影
 
-状态：**DRAFT-1（M1 编码前须复审冻结）**
+> **v4 状态更新（2026-12-27）**：本文件仅保留传输、鉴权、会话、限额与只读原则作为历史安全基线；§4 中 `custom_control_*` Python 草稿工具已**全部退役**，不属当前工具表，也不再作为 v4 Draft 工具规范。当前方向见 `docs/PLAN-v4.md` §13；声明式草稿须另立 v4 spec（`control_group_draft_*`，不得复用旧名）。本文件未重写的安全基线若与 PLAN-v4 §13 冲突，以 PLAN-v4 为准。
+
+状态：**历史基线（部分被 `PLAN-v4.md` 取代）**
 
 ## 1. 协议与传输
 
@@ -15,8 +17,8 @@
 
 ## 2. 认证与秘密
 
-- token 256-bit CSPRNG，Base64Url 编码；响应/日志/审计只显示指纹前 8 hex 或掩码。
-- 秘密存 `%LOCALAPPDATA%\WinControlBar\v3\mcp-secret.json`，DPAPI `ProtectedData.Protect(CurrentUser)`；文件闭集 `{v:"1",alg:"dpapi-currentuser",blob:"<base64>"}`；同目录临时文件+原子替换；ACL 当前用户+SYSTEM。解密失败/损坏/跨机 → 服务保持关闭并提示轮换，不回退明文。
+- token 256-bit CSPRNG；**实现与 PLAN-v4 规范为 64 位小写 hex**（早期 DRAFT 曾写 Base64Url，已统一为 hex）。响应/日志/审计不得含原 token；审计只能存不可逆指纹或掩码。
+- 秘密存 `%LOCALAPPDATA%\WinControlBar\v3\mcp-secret.json`，DPAPI `ProtectedData.Protect(CurrentUser)`；文件闭集 `{v:"1",alg:"dpapi-currentuser",blob:"<base64>"}`；同目录临时文件+原子替换；ACL 当前用户继承 ACL 或显式当前用户 ACL（P1 实测第二普通用户不可读）。解密失败/损坏/跨机 → 服务保持关闭并提示轮换，不回退明文。
 - 设置文件中只可存非授权展示配置（服务端口等）与秘密密文；**启用状态、权限档位、被批准 runtime 路径不得从 `mcp-settings.json` 或普通 config 恢复**。每进程启动默认关闭+只读档；每会话开启后档位默认只读，升到草稿档、选择/更换 runtime 路径必须由本次 Operator UI 显式操作，仅存内存授权态。任何文件即使被普通编辑器写入 `enabled/level/runtime` 也不生效。权限档位改动/轮换/关闭撤销现有 session，下一请求失败；在途调用检查 generation。
 - 审计：内存环形 200 条：时间(UTC ISO)、tool、结果码、耗时、token 指纹=`SHA-256(token)` UTF-8 hex 前 8 字符（不可逆、不等同 token 前缀）。不得记 token、Authorization、全文错误栈、草稿全文。失败鉴权按来源/IP 本机全局令牌桶限速（如 20 次/10s，超出 429）避免本地暴力尝试。
 - JSON-RPC request `{jsonrpc:"2.0",id:string|number,method,params?}`；成功 `{jsonrpc:"2.0",id,result}`；错误 `{jsonrpc:"2.0",id,error:{code,message,data?:{code}}}`；notification 无 id 回 202。id 原样回显；batch 拒绝 HTTP 400/-32600。initialize result 固定 `{protocolVersion,capabilities:{tools:{listChanged:false}},serverInfo:{name:"wincontrolbar-v3",version}}`。tools/list 返回已启用档位允许的工具与全 inputSchema；call result 按 MCP `content/structuredContent/isError`。
@@ -38,21 +40,16 @@
 | `wcb_status` | `{}` | `schemaVersion:1, appVersion, mcp:{enabled,level,sessions?}, hub:{state,apiVersion,protocol,connected?,hookConnected,catalogAvailable,catalogVersion?,catalogHash?,leaseTtl?}`；不含 token/path/原始错误 |
 | `wcb_catalog_describe` | `{}` | catalogVersion/hash、原语 ID/kernel/长度范围、模板 ID/kind/槽位或 limits；超过上限截断带 `truncated:true` |
 | `wcb_snapshot_read` | `{}` | App 专用投影 `app/snapshot` 白名单 DTO；不含 providers[].instance/internal timing；≤64KiB；truncated 标志 |
-| `custom_control_list` | `{}` | 草稿摘要 id/name/status/revision/hash/更新时间、安装批准摘要（无 token） |
-| `custom_control_read` | `{id}` | 固定槽文件列表大小/SHA、manifest 安全摘要；单文件文本 ≤32KiB 可返回，超出提示 Operator 打开目录/截断 |
 
 App 用独立只读 Hub token 向 `http://127.0.0.1:<port>` 请求；禁代理/重定向；不接收 Agent 提供 URL/path/header。
 
-### 4.2 草稿档（Operator 显式升档）
+### 4.2 草稿档 — v4 退役
 
-| 工具 | 输入 | 行为 |
-|---|---|---|
-| `custom_control_create` | `{id,name,description?,iconGlyph?}` | 为全新 id 或无活动草稿的已安装 id 创建下一 revision 草稿 `authoring/<id>/<revision>/` 与 manifest/provider.py 模板；旧安装版本保留；该 id 已有 draft/ready 时拒绝 |
-| `custom_control_update_file` | `{id,slot:"provider"|"manifest"|"readme",content,baseSha256}` | 只允许固定槽；CAS 冲突拒绝；写成功当前 revision 回 draft；已批准/安装旧 revision 不改；不写 runtime/revision/approval |
-| `custom_control_validate` | `{id,baseSha256}` | 清单/文件/路径/大小/AST 语法检查；结果只读保存为 validation，不回写源码；不执行代码/import/写 pyc |
-| `custom_control_request_review` | `{id,baseSha256}` | 置 ready_for_review，通知 App inbox；不批准 |
+旧 Python `custom_control_*` 六个工具（list/read/create/update_file/validate/request_review）已全部退役，不在任何当前或默认工具表中，也不能被调用。旧实现与历史记录见 git 与 `docs/TEST-REPORT-v3.md`，仅作实验追溯。v4 P1 只有 3 个只读 `wcb_*` 工具；P4 的 `control_group_draft_*` 是全新闭集声明式工具，另立 v4 spec。
 
-固定文件名规则、配额、路径转义见 `custom-control-v3.md`。MCP 绝不提供 approve/install/launch/stop/delete_installed 或任意 HTTP/shell。
+MCP 绝不提供 approve/install/launch/stop/delete_installed 或任意 HTTP/shell。
+
+#### 以下仅历史记录（旧 Python 草稿工具已退役，不构成当前规范）
 
 `baseSha256` **冻结算法**：`SHA256("WCB.v3.draft.base.v1\0" || for slot in ("manifest","provider","readme") if present: uint16_le(len(slotAscii)) || slotAscii || uint64_le(len(bytes)) || bytes)`，小写 hex；`manifest`=`custom-control.json`、`provider`=`provider.py`、`readme`=`README.md`，内容为磁盘当前原始字节；空/缺槽不入选，出现未知槽/链接工件拒绝。测试向量：仅 manifest=`{}` 与 provider=`print(1)\n`（无 readme）→ `2dee61325537d99bc5b4c15de03af659a72c4fe0e9fbe727e9f398fc270e60ef`。审批库/运行记录原子临时文件替换+备份；不占草稿文件配额。
 

@@ -1,8 +1,10 @@
 # Renderer v2 / Control Panel v4 计划：有限原生原语、模板与用户化 UI
 
-> 状态：**方向基线 DRAFT-1（2026-12-27）**。产品方向来自最新一轮讨论；本文取代 `PLAN-v3.md` 中关于“大量状态化控件 / 内置 Python 自定义控件运行时 / 已批准控件主界面”的后续路线。v3 已完成且仍有效的部分保留（L1Grid 宿主 ADR、原生测量、MCP 回环传输与默认关闭原则）。
+> 状态：**DRAFT-2（2026-12-27，已吸收架构/UX/安全 QA 三路评审）**。产品方向来自讨论；本文取代 `PLAN-v3.md` 中关于“大量状态化控件 / 内置 Python 自定义控件运行时 / 已批准控件主界面”的后续路线。v3 已完成且仍有效的部分保留（L1Grid 宿主 ADR、原生测量、MCP 回环传输与默认关闭原则）。
 >
 > 本文是后续任务的总指引。未标“已完成”的内容都是计划，不代表已实现或已通过验收。
+>
+> 评审记录：`docs/reviews/v4-architecture.md`、`v4-product-ux.md`、`v4-security-qa.md`；冲突项以文末 **§13 评审修订（规范优先）** 为准。
 
 ## 1. 目标与范围
 
@@ -332,3 +334,90 @@ Provider 发布 `checked:false, enabled:true, busy:false`。用户点击后原�
 ---
 
 **一句话路线：Renderer 只做有限原生原语与标准 I/O；原语内部状态用编译代码；Provider/后端拥有业务状态；模板负责灵活组合；App 界面回到用户语言；MCP 只提供简洁接入与声明式草稿；Python 运行时、已批准控件页、后端和系统服务暂缓。**
+
+---
+
+## 13. 评审修订（DRAFT-2，规范优先）
+
+本节逐项关闭第二轮评审阻断。与 §1–§12 旧表述冲突时，以本节为准。**P1 先做且只做窄范围用户界面/冻结；P2–P4 必须在对应合同通过后开工。**
+
+### 13.1 C1 — 版本与兼容（冻结旧版，新模型另版）
+
+- **冻结 legacy v2**：`proto2 / contract2 / snapshot schemaVersion2 / catalog schemaVersion2 / wcb.v2` 的现有闭集、hash gate、事件和字段不再原地新增。新增 `checked/busy/toggle` 等不得伪装成 v2 可选字段。
+- **新模型另版**：v4 控件模型使用独立版本号/命名空间（工作名 `controlSchemaVersion=4`、`catalogSchemaVersion=4`，独立 v4 catalog 文件/字节 hash 与 v4 API 命名空间；P2 的 ADR 冻结最终数字/路径）。新 Hook 的 hell0 对 v4 使用新 contract 版本并声明能力；没有“旧 hello 假装兼容”。
+- **一个 Hub 可同时服务两套**：legacy v2 Provider 仍走旧 API 并看到旧字节；v4 Provider 走新 API。Hub 可内置 legacy→v4 语义适配，但只在 v4 Hook 侧展示；旧 Hook 只能看到 legacy 投影，不得把 v4 原语静默丢字段后送旧渲染器。App 投影同时定版本：旧 snapshot v1 保留，v4 新白名单 DTO 另版；未知版本返回明确 `incompatible`。
+- **兼容矩阵（P2 ADR 必须逐格定义并实测）**：新 Hub×旧 Provider=支持旧 API；新 Hub×新 Provider=支持 v4；新 Hook×旧 catalog=明确 hash/schema 拒绝、不半挂载；新 Hook×v4 catalog=支持；旧 Hook×v4-only Provider=不显示该 Provider 并记录 `unsupported_control_schema`（不崩溃）；新 App×旧 Hub=旧页面兼容只读；新 App×未知版本=明确错误不崩溃。未承诺组合必须拒绝而非猜测。
+- **旧样例回归**：现有 `fan_sim/provider_v2.py` 与 `inline-slider/flex-left` 等旧模板继续通过旧路径运行；v4 内置模板映射由新路径验证。P2 建立共享 fixture 向量给 Python Hub、C++ Hook 和 App 校验器，未知字段/重复 key/错类型整份拒绝、零状态变化。
+- **发布配套**：App、Hook DLL、Hub、旧 catalog/v4 catalog 用发布清单记录版本与 SHA；回滚包必须明确配套。P2–P4 的 v4-only 发布前不得移除 legacy 路径。
+
+### 13.2 C2 — 操作身份与权威状态确认
+
+1. 每个模型字段带单调 `stateRev`（Provider 每次 patch 递增）；Renderer 只接受大于已接受最高 revision 的状态，等于值可幂等丢弃、较小旧 patch 丢弃。
+2. Renderer 为会改变状态的操作产生 `opId`（字段/连接内单调），事件携带 `opId`、`gestureId`（Slider）和目标语义（`toggle(desired:boolean)` / `commit(value)`）。Provider v4 的权威 patch 必须在 item 状态中一并写回 `ackOpId` 和递增的 `stateRev`；Hub 原子保存并转发，不伪造 ack，也不提供独立可伪造的 ack 旁路。
+3. **确认**：只有收到匹配 item+opId 的 ack，且模型为最新 stateRev，才清除本地 pending。没有 ack 就不显示“已确认”；Provider 可只更新状态不回显 ack，此时该次操作保持未确认并按超时规则回到权威模型。
+4. **等待/超时**：pending 是 Renderer 本地态，区别于 Provider 的 `busy` 模型字段；StateButton/Split 主区/Button 的 v4 默认在操作未确认前忽略重复输入（不排队）。等待上限默认 10s；超时清除本地 pending、回到最后权威值、提示“未确认”，**不自动重试**。不可逆动作的幂等/确认由 Provider 自己负责；best-effort 事件保证不变。
+5. **Slider**：`change` 属于当前 gesture 的临时预览，可 latest-wins；`commit` 是该 gesture 的最终意图，**不得被同 gesture 或后续 gesture 的 change 在 Renderer outbox/Hub 覆盖**。新拖动开始时可取消上一未确认本地预览，但不得撤销已发出的上一 commit；各 gesture 的 ack 独立。释放/键盘确认产生 commit；失焦/取消手势若无确认动作则只丢弃本地预览，不伪造 commit。
+6. **失效**：`enabled=false`、`busy=true`、离线、布局/lease epoch 变化、重连、UI 卸载均清除所有本地 pending/preview 并忽略旧 ack；恢复只显示最新 Provider 模型。Split 主区和 more 的 opId/确认互不阻塞；more 只产生自身事件。
+7. `busy`/`status` 是 Provider 模型；Renderer pending 是本地交互态；错误码只作诊断，不能由 Renderer 拼任意文案。首批不定义 indeterminate 三态。
+
+### 13.3 H1 — 七原语、事件与模板的闭集名称和上限
+
+规范 id 固定如下（不再混用展示名与 kernel 名）：
+
+| 规范 primitiveId | 首批 props（闭集，除 `id/kind/stateRev` 外） | 首批事件 |
+|---|---|---|
+| `v4.button` | `visible,enabled,automationName,variant,glyph,label` | `click` |
+| `v4.state_button` | 同上 + `checked,busy` | `toggle`（`value=desired bool`） |
+| `v4.split_state_button` | 主区 `checked,glyph,label,enabled` + `moreGlyph,moreEnabled` + `visible,automationName,variant,busy` | 主区 `toggle` 或 `click`（模板定）；次区 `more` |
+| `v4.icon` | `visible,glyph,size,tone,automationName` | 无 |
+| `v4.text` | `visible,text,typography,tone,maxLines` | 无 |
+| `v4.slider` | `visible,enabled,busy,min,max,step,value,unit,showValue,automationName` | `change(value,gestureId)`、`commit(value,gestureId,opId)` |
+| `v4.slider_trailing_button` | `visible,enabled,mode(click/toggle),checked,glyph,automationName` | `click` 或 `toggle(desired)` |
+
+首批编译模板 id 固定为 `v4.slider_row`、`v4.slider_with_state`、`v4.action_tile`、`v4.split_tile`、`v4.info_row`；每个模板声明必填/可选槽位与允许 primitive kind，Provider 不能增加槽位/布局/绑定表达式。事件出口由模板与 item id 静态决定，草稿/Provider 数据不含 handler/URL/命令/动作通道。
+
+公共模型/协议元数据（不属于原语 props，单独闭集校验）：`stateRev` 由 Provider 模型承载；`ackOpId` 只在 Provider 权威 patch/ack 回显；`opId`/`gestureId` 只出现在 Renderer 发出事件及 ack 关联中。可交互原语可选 `status`（闭集 `ok|busy|warning|error|offline`）与 `statusText`（纯展示文本，非任意业务状态机）；`errorCode` 仅诊断枚举/短码，不直接渲染为自由文案。`v4.icon`/`v4.text` 不接受交互/ack 字段。
+
+冻结数值边界（P2 schema、Python Hub、C++ Hook、App 共享向量一致）：
+
+- id：`^[a-z][a-z0-9_.-]{0,47}$`，组内 item id 唯一；v4 初始上界不超过对应 v2 全局预算：provider≤32、group/provider≤16、items/group≤4、总 group≤64、catalog primitives≤128、templates≤64、slots/template≤4；v2 catalog≤128KiB/depth≤16、frame/snapshot≤256KiB 上限继续适用。
+- 文本：label/automationName≤128 Unicode scalar，statusText/status/unit/errorCode≤32，`v4.text.text`≤512；所有字段拒绝 C0/C1 控制符与 bidi 控制符。仅 `v4.text.text` 允许 LF 分行（输入 CRLF 规范化为 LF，不保留 CR/TAB）；其余所有文本字段为单行，TAB/CR/LF 全拒绝。所有文本只作纯文本，不解释 HTML/Markdown/样式。
+- glyph：只允许 catalog/编译表枚举的图标/字形与有限尺寸档；不接受字体族、图片、路径、URL。
+- 数值：有限 IEEE double，绝对值≤1e9；Slider `step>0`、`min<max`、`value` 必须量化且在范围内；`showValue` 等严格 bool；未知枚举/字段整项拒绝。
+- 模型：每 provider/group/item 有限，快照/请求字节上限沿用并写入 v4 schema；嵌套深度≤8，拒绝 NaN/Inf、重复 key、额外字段。
+- 未知 primitive/template/kind/字段、错槽位、超限均由 Hub 与 Hook **两层**整份/整项 fail-closed，无部分可交互渲染；危险键 `xaml/css/style/brush/script/url/command/dll/tpl/expression` 明确拒绝并有反例向量。
+
+### 13.4 H2/H3 — P1 示意预览；P4 只实例化内置编译模板
+
+- P1 拆为 **P1a（现在执行）**：导航/控件组列表/空态/错误/离线/示意预览/MCP 页/高级诊断；示意预览**不可交互**（`IsHitTestVisible=false`、不进入 tab、无按下/选中反馈），持续标示“仅预览，不会更改设备；外观为示意，不代表最终原生效果”。P1a 不宣称真实原语外观，不计入 S1。
+- **P1b/P4 真实预览**只在 P3 共享模型与 C++ 原语可用后另行实施：App C# 预览与 Hook 使用同一模型 DTO/编译模板定义，用截图/尺寸/事件黄金向量对照；App 预览不是设备控制通道、事件只到丢弃 sink。未通过 parity 的项继续标示意。
+- P4 **仅允许实例化内置编译模板并填槽位值**：草稿 = `schemaVersion + groupId/displayName + templateId + slot→primitive props`。不允许声明新模板、布局树、样式、脚本、事件目标、URL、命令、设备绑定，也不提前实现自定义布局 DSL。声明式布局 DSL 若未来需要另立 ADR/安全评审，不属于 P2/P4。
+- P4 使用独立新草稿目录/schema/工具族（工作名 `control_group_draft_*`），不复用 Python `CustomControlStore`、`authoring` 目录、`custom_control_*` 工具名；旧数据不可见、不迁移、不删除。
+
+### 13.5 UX 修订（关闭 B1/B2/B3/C1–C4）
+
+- **P1 的 MCP 首屏只有一项权限开关：“开启 MCP”**；权限文字固定“仅可读取”。不显示可切换“只读”，不显示“允许写入草稿”，直到 P4 有真实声明式工具才增加正向标签“允许 Agent 写入待审草稿”（默认关、开启需确认、关闭/重启回只读）。P1 页面标题/空态用“连接 Agent”，不承诺“创建控件”；P4 后才改“让 Agent 设计控件草稿（仅预览）”。
+- 凭据区不作为开关：用普通按钮“显示密钥/隐藏”“复制含连接密钥的配置”“重新生成密钥”。默认掩码，不显示 token 指纹/哈希；关闭 MCP 时隐藏/禁用旧凭据和 JSON，只提示先开启。轮换有失效提示；离开页面/隐藏窗口/关闭/轮换清除显示态。复制的完整 JSON 由 `JsonSerializer` 生成且只含 `http://127.0.0.1:<port>/mcp` 与真实 Bearer；掩码预览与完整导出是两种明确状态，导出提示“含真实密钥”。这是导出明文动作，明确剪贴板可能被系统历史保留；仅在剪贴板仍等于本 App 写入值时尽力清空；日志/审计/错误/诊断/崩溃摘要不得含 canary token。
+- 控件组页 P1 组映射：按当前快照 provider 聚合其 rows/tiles；卡片标题取 `provider.title`（空则“未命名控件”），重复标题不显示内部 ID；不展示 provider id/layoutRev/leaseEpoch/kind 等。**P1 不做每组显示开关**（当前配置只有全局开关），旧全局显隐仅留高级/过渡；不得假造本地开关。
+- P1 示意预览明确不可交互；离线同时有文字/图标；已连接无控件空态引导“连接 Agent”（不承诺创建）；加载中/无法加载/重试/无来源区分。轮询只在数据签名变化时更新视觉，保留焦点/滚动；排序按用户标题稳定。
+- 保留页例外：总览、系统卡片、自定义按钮在 P1 不改内容/布局/交互，不因统一术语或 Loc 修改而变形；它们是回归基准。高级诊断唯一落点固定为 **设置 → 高级与诊断**，不在 MCP 页重复审计；该页收纳 Hub/Catalog/Hook/seq/TTL、会话/审计（用户动作语言，指纹等默认收起）、错误码和测量开关；复制诊断默认脱敏。
+
+### 13.6 安全/QA 修订（关闭 B1–B6）
+
+- **P1 冻结 M2 可达面**：主导航/路由/托盘/快捷入口移除“已批准的控件”；App 启动不构造 `CustomControlRuntimeService`，不读/不写 `runs.json`；`McpRuntimeService` 不再构造 `CustomControlStore`/Installer/launcher，不提供可达的 `SetDraftWritesEnabled` 升档路径；发布包不包含 `controls/launcher.py`、`controls/sdk/**`；旧 Python/M2 源码、数据和历史测试保留但不执行/不加载。P1 的 `tools/list` 只有 3 个只读 `wcb_*`，旧 `custom_control_*` 不在任何当前工具表且调用被拒。
+- **P1 MCP 基线补课**：每个工具返回真实闭集 `inputSchema` 并服务端复验未知字段；`wcb_catalog_describe`/`wcb_snapshot_read` 改为显式白名单/字节上限（≤64 KiB，超限确定性截断+`truncated`，不改 Hub），去除 `layoutRev/leaseEpoch` 等内部计数并登记明确字段清单；拒绝带 query/fragment 的请求目标、校验 `Accept`/Host/Origin/Content-Type/重复安全头；失败鉴权按来源限速（至少 20 次/10s 后 429）；限制并发连接；引擎在结果提交前复验 token generation/权限，stop/降档/轮换撤销在途只读调用（P4 写工具同样有提交点复验/取消）。
+- **口径统一**：token 实现为 64 位小写 hex；安全依据是 `%LOCALAPPDATA%` 的当前用户继承 ACL + DPAPI CurrentUser；P1 实测/说明同机第二普通用户不可读，若做不到则补显式当前用户 ACL。`mcp-v3.md` 标为部分退役：保留传输/认证/会话/限额；删除其 Python `custom_control_*` 工具作为正式工具的地位。旧 Python 草稿只能保留历史说明，不能作为当前工具。
+- **威胁模型限定**：保证的是 Renderer/App 不解释 Agent 输入、守规 MCP 工具面无执行/设备权限、默认关闭；不宣称隔离同用户恶意进程。Provider 是外部代码。测试/报告明确混合历史 M2 的 183 项不是 v4 安全验收；不得以累计 check 数替代阶段 Gate。
+- **凭据验收**：默认掩码预览、显式完整导出 JSON 可解析且只含回环端点/正确 header、剪贴板生命周期/清理尝试、日志/审计/错误 canary 扫描。P1 至少验证现有目标客户端配置形态；P1 发布前记录实际验证的客户端名称/版本，不把一份 `mcpServers` 片段宣传成所有客户端通用。UI `S1` 与原生 `S1/S2` 证据分开，App 截图不计入原生 Gate。
+- **回滚**：P1 是冻结 M2 的第一发布版；在 P1 发布前不生成声称“v4”的中间发布包。回滚目标为最后一个 legacy v3 构建时，必须披露会重新暴露旧 M2 页面/工具；正式 P1+ 使用独立回滚包，不得把旧 build 当安全回滚。升级/回滚不影响旧配置、`mcp-secret.json`、旧草稿/记录，且不自动监听/启动。
+
+### 13.7 更新后的执行门（覆盖旧 §9）
+
+1. **G0 文档冻结**：PLAN-v4 DRAFT-2、ADR 0004、`mcp-v3` 退役声明；三路复审确认 C1/C2/H1/B1–B3 关闭。
+2. **P1a 用户界面纠偏 + M2 不可达 + MCP 基线补课**：只做示意预览；发布包/入口/工具面冻结；补 schema/裁剪/限速/URL/ACL 等 P1 Gate；保留页回归。
+3. **P2 契约与兼容 ADR 实施**：v4 命名空间/版本/legacy 适配、权威状态操作/确认、共享向量、双层校验；通过后才进入 P3。
+4. **P3 原语/模板/S1+S2**：七原语独立 C++/WinRT、五模板、真实输入/可访问性/主题/DPI 矩阵、L1Grid 故障注入与卸载恢复；未过不发布 v4 Hook。
+5. **P4 声明式草稿与示意/真实预览**：独立 `control_group_draft_*` spec/schema/存储/工具；真实预览需 P3 parity，否则只保留示意；无执行/无副作用金丝雀与安全回归。
+6. **P5 再评估**：统一管理器/后端/服务、旧 M2 去留、自定义布局 DSL 另案。
+
+后续每阶段追加实际日志/截图/哈希到 `docs/TEST-REPORT-v3.md` 或新 `TEST-REPORT-v4.md`；未跑项不得写成通过。

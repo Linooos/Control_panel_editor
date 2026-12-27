@@ -1,5 +1,7 @@
 # Renderer v3 / PLAN-v3 实施与验证记录
 
+> **口径更正（2026-12-27，PLAN-v4 评审）**：本报告是历史 v3/M2 实验记录，其中“投影不含内部 epoch counters”不准确（rows/tiles 仍含 layoutRev/leaseEpoch）；catalog MCP 输出当时并非白名单 DTO；183/183 等累计 checks 混合了已冻结的 Python M2/运行时测试，不能当作 PLAN-v4 P1–P4 安全或兼容验收。后续 v4 证据另记 TEST-REPORT-v4.md。
+
 本文件只记录已经实际执行的 v3 工作；未执行项不写成通过。基线证据见 `docs/EVIDENCE-v2.md`。
 
 ## 2026-12-26 · V0 文档与评审
