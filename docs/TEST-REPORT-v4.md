@@ -122,3 +122,24 @@
   - C++：Zig/VM MSVC 各 **455 checks PASS**。
   - App 构建 0 warnings/0 errors。
 - **仍未完成**：v4 API/catalog 加载与 Hub 实际接入、legacy→v4 适配、v4 Hub/outbox 用参考状态机、C++ validator 接入 DLL/事件持久化、跨语言共享 fixture 的 CI 固定入口。Gate P2 未通过，下一步进入 Hub v4 adapter/加载与 authority 接线。
+
+### P2 续 — Hub v4 运行时核心与 HTTP `/v4/*`（并行 agent 实现，lead 复审修正）
+
+- 新增 `src/deckhub2/control_v4_runtime.py`，修改 `src/deckhub2/api.py`（仅新增 `/v4/*`，legacy `/v2/*` 未改）；新增 `tests/test_v4_hub_runtime.py`。
+- 能力：
+  - 内置编译默认 v4 catalog（2026.12.27.1）或严格 load bytes/dict/path；catalog 收窄校验。
+  - 独立 `ControlV4Runtime`：providers/groups 配置、publish_group 全量校验、patch_item 权威更新、handle_event 归属/重放/AuthorityTracker/SliderEventLane、poll_provider_events、tick 超时、snapshot_v4 白名单 DTO + 256KiB 裁剪。
+  - HTTP `/v4/catalog`、`/v4/snapshot?provider=`、`POST /v4/providers/<id>/register|online|publish`、`/patch/<gid>`、`GET/POST /v4/providers/<id>/events`；认证沿用既有 write/read token，不改 legacy 发现契约。
+  - provider opId 4096 LRU 重放拒绝；toggle/commit pending；click/more ephemeral；slider change/commit lane。
+- **Lead 复审发现并交回修复**：
+  1. ADR 失效边界未落实：原 tracker 在权威 patch 令 visible=false/enabled=false/busy=true/status=offline 时不清 pending。已修为返回 `invalidated` 并清 pending；匹配 ack 优先返回 `acked`；runtime 视为 applied 并清该 item slider lane。拒绝 disabled/busy/offline 事件，重新启用可接受新 opId，无自动重试。
+  2. 事件队列/滑块 lane 无上限：新增 `MAX_QUEUED_EVENTS=1024`（provider events + lane items 总和）；满时 `event_queue_full` 429，拒绝不消耗 opId/不改 seq/pending；排空后恢复。
+  - 修复后新增 5 tests；最终 `python -m unittest tests.test_v4_hub_runtime` → **26 tests OK**（agent 运行结果），日志 [test-v4-hub-runtime.log](../artifacts/test-v4-hub-runtime.log)。
+- Lead 独立复跑：
+  - `python -m unittest tests.test_v4_hub_runtime tests.test_v4_control_model tests.test_v4_control_authority` → **48 tests OK**，[test-v4-p2-all.log](../artifacts/test-v4-p2-all.log)。
+  - legacy 回归首次组合跑遇到既有 HTTP 限速测试一次时序失败，单测与整套重跑 **71 tests OK**，[test-v4-p2-legacy.log](../artifacts/test-v4-p2-legacy.log)；不视为 v4 路由行为回归但保留偶发现象说明。
+- **仍未完成/风险**：
+  - v4 provider 仅 `online` 布尔，无租约 TTL/leaseEpoch/fencing；`publish_group` 变化替换会重建 tracker 清 pending（documented；相同内容 no-op 保留）。
+  - 未做 legacy v2→v4 数据适配器，也未把 v4 接入现有 Hook/App 投影；C++ validator 未加入 Hook DLL；v4 API 正式 ADR/OpenAPI 尚未成文。
+  - 事件队列满错误码/HTTP状态、queue 性能（每次 O(n) 统计）需后续规模化测试；无真实跨进程 v4 Provider/Hook E2E。
+  - Gate P2 仍未通过。

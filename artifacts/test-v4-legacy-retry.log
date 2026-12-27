@@ -1,0 +1,55 @@
+test_full_http_lifecycle (tests.test_v2_hub.HTTPTests.test_full_http_lifecycle) ... WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"hub_started","port":63936,"bridgePort":63935,"hubInstanceId":"eeffed45ff645911ecd66209408fccf2","leaseTtlSec":1.0,"providers":0,"catalogAvailable":true,"catalogVersion":"2026.12.26.2","catalogHash":"528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7","catalogError":null}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":415,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":400,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":422,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":201,"ms":0.4}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":409,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":409,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/heartbeat","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/heartbeat","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":409,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":400,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":400,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/events","status":405,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":409,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":409,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":409,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":429,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/retire","status":409,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/retire","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/retire","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"POST","path":"/v2/providers/local.http/heartbeat","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":404,"ms":0.1}
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2160: ResourceWarning: unclosed file <_io.BufferedReader name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-0ro33wjn\\catalog\\catalog.json'>
+  self.assertEqual(hashlib.sha256(open(self.catpath, "rb").read()).hexdigest(), self.cathash)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+WCB-HUB2 {"ts":"2026-12-27T11:58:08","event":"hub_stopped"}
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.143s
+
+OK

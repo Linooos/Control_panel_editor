@@ -15,6 +15,10 @@ from urllib.parse import urlsplit, parse_qs
 
 from .bridge import BridgeServer
 from .catalog import CatalogError, default_catalog_path, load_catalog
+from . import control_v4
+from .control_v4 import ControlV4Error
+from .control_v4_authority import AuthorityError
+from .control_v4_runtime import ControlV4Runtime, V4RuntimeError
 from .constants import (
     API, ApiError, HUB_NAME, LEASE_TTL_DEFAULT, MAX_HTTP_BODY_BYTES,
     MAX_HTTP_CONNECTIONS, PROTO,
@@ -24,12 +28,31 @@ from .state import HubState
 ROUTE_RE = re.compile(
     r"\A/v2/providers/([a-z0-9][a-z0-9._-]{1,47})/(publish|state|heartbeat|events|retire)\Z"
 )
+V4_PROVIDER_ROUTE_RE = re.compile(
+    r"\A/v4/providers/([a-z0-9][a-z0-9._-]{0,47})/(register|publish|online|events)\Z"
+)
+V4_PATCH_ROUTE_RE = re.compile(
+    r"\A/v4/providers/([a-z0-9][a-z0-9._-]{0,47})/patch/([a-z][a-z0-9_.-]{0,47})\Z"
+)
 APP_SNAPSHOT_SCHEMA = 1
 APP_SNAPSHOT_MAX_BYTES = 256 * 1024
+_V4_VALIDATION_CODES = frozenset({"invalid_number", "value_out_of_range", "not_quantized", "invalid_value"})
 
 
 def _reject_constant(x):
     raise ValueError("non-finite JSON constant: " + x)
+
+
+def _v4_api_error(exc):
+    """Translate v4 runtime/validator/authority errors into the legacy ApiError shape."""
+    if isinstance(exc, V4RuntimeError):
+        return ApiError(exc.status, exc.code, exc.message, **exc.extra)
+    if isinstance(exc, ControlV4Error):
+        status = 413 if exc.code == "frame_too_large" else 422
+        extra = {"path": exc.path} if exc.path else {}
+        return ApiError(status, exc.code, exc.detail or exc.code, **extra)
+    status = 422 if exc.code in _V4_VALIDATION_CODES else 409
+    return ApiError(status, exc.code, exc.code)
 
 
 class DeckHTTPServer(ThreadingHTTPServer):
@@ -172,6 +195,115 @@ class DeckHandler(BaseHTTPRequestHandler):
         except Exception:
             raise ApiError(400, "invalid_json", "invalid JSON body")
 
+    def _v4_raw_body(self):
+        ctype = self.headers.get("Content-Type", "")
+        if ctype.lower().split(";")[0].strip() != "application/json":
+            raise ApiError(415, "unsupported_media_type", "Content-Type must be application/json")
+        return self._read_body(required=True)
+
+    def _dispatch_v4(self, method, path, parts):
+        """Minimal /v4/* routes. Does not touch any legacy v2 state or constants."""
+        runtime = self.hub.v4
+
+        def call(fn, *args, **kwargs):
+            try:
+                return fn(*args, **kwargs)
+            except (V4RuntimeError, ControlV4Error, AuthorityError) as exc:
+                raise _v4_api_error(exc)
+
+        if path == "/v4/catalog":
+            if method != "GET":
+                raise ApiError(405, "method_not_allowed", "GET only", allow="GET")
+            self._check_read_auth(allow_write_legacy=True)
+            self._send_json(200, runtime.catalog_document())
+            return 200
+        if path == "/v4/snapshot":
+            if method != "GET":
+                raise ApiError(405, "method_not_allowed", "GET only", allow="GET")
+            self._check_read_auth(allow_write_legacy=True)
+            q = parse_qs(parts.query, keep_blank_values=True)
+            if set(q) - {"provider"}:
+                raise ApiError(400, "bad_request", "unknown query parameter")
+            provider = None
+            if "provider" in q:
+                if len(q["provider"]) != 1:
+                    raise ApiError(400, "bad_request", "one provider value")
+                provider = q["provider"][0]
+            snap = call(runtime.snapshot_v4, provider)
+            self._send_json(200, snap)
+            return 200
+
+        self._check_auth()
+        match = V4_PROVIDER_ROUTE_RE.match(path)
+        patch_match = V4_PATCH_ROUTE_RE.match(path) if match is None else None
+        if match is None and patch_match is None:
+            raise ApiError(404, "not_found", "no such route")
+
+        if patch_match is not None:
+            if method != "POST":
+                raise ApiError(405, "method_not_allowed", "POST only", allow="POST")
+            pid, gid = patch_match.group(1), patch_match.group(2)
+            res = call(runtime.patch_item, pid, gid, self._v4_raw_body())
+            status = 200 if res.get("ok") else 409
+            self._send_json(status, res)
+            return status
+
+        pid, action = match.group(1), match.group(2)
+        if action == "events":
+            if method == "GET":
+                q = parse_qs(parts.query, keep_blank_values=True)
+                if set(q) - {"after"}:
+                    raise ApiError(400, "bad_request", "unknown query parameter")
+                after = None
+                if "after" in q:
+                    if len(q["after"]) != 1 or not q["after"][0].isdigit():
+                        raise ApiError(422, "invalid_after", "after must be a non-negative integer")
+                    after = int(q["after"][0], 10)
+                events = call(runtime.poll_provider_events, pid, after=after)
+                cursor = events[-1]["seq"] if events else after
+                self._send_json(200, {"events": events, "cursor": cursor})
+                return 200
+            if method == "POST":
+                res = call(runtime.handle_event, pid, self._v4_raw_body())
+                self._send_json(200, res)
+                return 200
+            raise ApiError(405, "method_not_allowed", "GET or POST only", allow="GET, POST")
+
+        if method != "POST":
+            raise ApiError(405, "method_not_allowed", "POST only", allow="POST")
+        if action == "register":
+            raw = self._read_body(required=False)
+            body = {}
+            if raw:
+                body = call(control_v4.parse_json, raw)
+                if not isinstance(body, dict):
+                    raise ApiError(422, "invalid_type", "$")
+                for key in body:
+                    if key not in ("title", "order"):
+                        raise ApiError(422, "unknown_field", f"unknown field: {key!r}")
+            res = call(runtime.register_provider, pid, title=body.get("title"), order=body.get("order"))
+            status = 201 if res.get("created") else 200
+            self._send_json(status, res)
+            return status
+        if action == "online":
+            body = call(control_v4.parse_json, self._v4_raw_body())
+            if not isinstance(body, dict):
+                raise ApiError(422, "invalid_type", "$")
+            for key in body:
+                if key != "online":
+                    raise ApiError(422, "unknown_field", f"unknown field: {key!r}")
+            if "online" not in body:
+                raise ApiError(422, "missing_field", "$.online")
+            res = call(runtime.set_provider_online, pid, body["online"])
+            self._send_json(200, res)
+            return 200
+        if action == "publish":
+            res = call(runtime.publish_group, pid, self._v4_raw_body())
+            status = 201 if res.get("result") == "created" else 200
+            self._send_json(status, res)
+            return status
+        raise ApiError(404, "not_found", "no such route")
+
     def do_GET(self):
         self._dispatch("GET")
 
@@ -204,6 +336,9 @@ class DeckHandler(BaseHTTPRequestHandler):
             parts = urlsplit(self.path)
             path = parts.path
             path_for_log = path
+            if path.startswith("/v4/"):
+                status_for_log = self._dispatch_v4(method, path, parts)
+                return
             if path == "/v2/health":
                 if method != "GET":
                     raise ApiError(405, "method_not_allowed", "GET only", allow="GET")
@@ -327,6 +462,8 @@ class Hub:
         except CatalogError as e:
             self.catalog_error = e.to_dict()
         self.state = HubState(self.hub_instance_id, lease_ttl, notify=self._state_changed, catalog=self.catalog)
+        # P2 v4 runtime: separate object and state, never reads or mutates legacy v2 state.
+        self.v4 = ControlV4Runtime()
         self.bridge = None
         self._sweeper = None
         self._stop = threading.Event()
@@ -552,6 +689,10 @@ class Hub:
                     self.log("provider_offline_sweep")
             except Exception as e:
                 self.log_exception("sweeper", type(e).__name__)
+            try:
+                self.v4.tick()
+            except Exception as e:
+                self.log_exception("v4_sweeper", type(e).__name__)
 
     def _release_lock(self):
         if self.lock_fp is not None:

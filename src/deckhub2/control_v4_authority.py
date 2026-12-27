@@ -50,8 +50,18 @@ class AuthorityTracker:
     def apply_authoritative(self, item: dict[str, Any], now: float = 0.0) -> str:
         """Apply a Provider authoritative item.
 
-        Returns one of: accepted, duplicate, stale, acked, updated_pending.
-        `stateRev` is per item. No ack is synthesized from matching values.
+        Returns one of: accepted, duplicate, stale, acked, updated_pending,
+        invalidated. `stateRev` is per item. No ack is synthesized from
+        matching values.
+
+        Pending rules for a newer revision:
+        * a matching ``ackOpId`` always wins and returns ``acked``, even when
+          the same patch also makes the item non-interactive;
+        * otherwise a new model that is not interactive (``visible=false``,
+          ``enabled=false``, ``busy=true`` or ``status="offline"``) clears the
+          pending op and returns ``invalidated`` (ADR 0004 invalidation edge);
+        * any other newer model keeps the pending op (``updated_pending``).
+        Duplicate/stale revisions never clear or ack anything.
         """
         item_id = item.get("id")
         if not isinstance(item_id, str):
@@ -72,10 +82,29 @@ class AuthorityTracker:
         self._items[item_id] = deepcopy(item)
         self._offline.discard(item_id)
         p = self._pending.get(item_id)
-        if p is not None and item.get("ackOpId") == p.op_id:
+        if p is None:
+            return "accepted"
+        if item.get("ackOpId") == p.op_id:
             del self._pending[item_id]
             return "acked"
-        return "updated_pending" if p is not None else "accepted"
+        if not self._model_interactive(item):
+            del self._pending[item_id]
+            return "invalidated"
+        return "updated_pending"
+
+    @staticmethod
+    def _model_interactive(item: dict[str, Any]) -> bool:
+        """Whether a model item can still accept interactive input (ADR 0004)."""
+        props = item.get("props", {})
+        if props.get("visible", True) is False:
+            return False
+        if props.get("enabled", True) is False:
+            return False
+        if props.get("busy", False) is True:
+            return False
+        if props.get("status") == "offline":
+            return False
+        return True
 
     def set_offline(self, item_id: str, offline: bool = True) -> None:
         self._require(item_id)
