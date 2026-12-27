@@ -17,10 +17,10 @@ MAX_CATALOG_BYTES = 128 * 1024
 MAX_DEPTH = 16
 MAX_GROUPS_PER_PROVIDER = 16
 MAX_GROUPS_TOTAL = 64
-MAX_ITEMS_PER_GROUP = 4
+MAX_ITEMS_PER_GROUP = 5
 MAX_PRIMITIVES = 128
 MAX_TEMPLATES = 64
-MAX_SLOTS_PER_TEMPLATE = 4
+MAX_SLOTS_PER_TEMPLATE = 5
 MAX_ABS_NUMBER = 1_000_000_000.0
 
 ID_RE = re.compile(r"^[a-z][a-z0-9_.-]{0,47}\Z", re.ASCII)
@@ -42,6 +42,7 @@ PRIMITIVES = {
     "v4.text": "text",
     "v4.slider": "slider",
     "v4.slider_trailing_button": "slider_trailing_button",
+    "v4.spacer": "spacer",
 }
 
 TEMPLATES = {
@@ -50,27 +51,32 @@ TEMPLATES = {
         "lead": (("v4.icon",), False),
         "trail": (("v4.slider_trailing_button",), False),
         "value": (("v4.text",), False),
+        "spacer": (("v4.spacer",), False),
     },
     "v4.slider_with_state": {
         "main": (("v4.slider",), True),
         "state": (("v4.state_button",), True),
         "lead": (("v4.icon",), False),
         "value": (("v4.text",), False),
+        "spacer": (("v4.spacer",), False),
     },
     "v4.action_tile": {
         "action": (("v4.button", "v4.state_button"), True),
         "badge": (("v4.icon",), False),
         "label": (("v4.text",), False),
+        "spacer": (("v4.spacer",), False),
     },
     "v4.split_tile": {
         "action": (("v4.split_state_button",), True),
         "badge": (("v4.icon",), False),
         "label": (("v4.text",), False),
+        "spacer": (("v4.spacer",), False),
     },
     "v4.info_row": {
         "lead": (("v4.icon",), True),
         "text": (("v4.text",), True),
         "action": (("v4.button",), False),
+        "spacer": (("v4.spacer",), False),
     },
 }
 
@@ -94,6 +100,7 @@ PROPS_BY_KIND = {
     "v4.text": {"visible", "text", "typography", "tone", "maxLines", "automationName"},
     "v4.slider": COMMON_INTERACTIVE | {"busy", "min", "max", "step", "value", "unit", "showValue"},
     "v4.slider_trailing_button": COMMON_INTERACTIVE | {"mode", "checked", "glyph"},
+    "v4.spacer": {"visible", "width", "grow"},
 }
 
 _BIDI = {"\u061c", "\u200e", "\u200f", *(chr(x) for x in range(0x202A, 0x202F)), *(chr(x) for x in range(0x2066, 0x206A))}
@@ -383,6 +390,18 @@ def _validate_props(kind: str, props: Any, path: str) -> None:
             _bool(props["checked"], path + ".checked")
         elif "checked" in props:
             _fail("unknown_field", path + ".checked")
+
+    elif kind == "v4.spacer":
+        width = 0.0
+        if "width" in props:
+            width = _number(props["width"], path + ".width")
+            if not (0.0 <= width <= 480.0):
+                _fail("value_out_of_range", path + ".width")
+        grow = False
+        if "grow" in props:
+            grow = _bool(props["grow"], path + ".grow")
+        if not (width > 0.0 or grow):
+            _fail("invalid_spacer", path)
 
 
 def validate_item(item: Any, template_id: str, path: str = "$.items") -> dict[str, Any]:

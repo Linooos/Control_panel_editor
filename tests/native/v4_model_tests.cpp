@@ -102,7 +102,9 @@ const char* kAllTemplatesSnapshot = R"json({
           {"id": "trail", "slot": "trail", "kind": "v4.slider_trailing_button", "stateRev": 2,
            "props": {"mode": "toggle", "glyph": "\uE721", "checked": false}},
           {"id": "val", "slot": "value", "kind": "v4.text", "stateRev": 1,
-           "props": {"text": "auto", "typography": "caption", "tone": "secondary"}}
+           "props": {"text": "auto", "typography": "caption", "tone": "secondary"}},
+          {"id": "gap", "slot": "spacer", "kind": "v4.spacer", "stateRev": 1,
+           "props": {"width": 24, "visible": true}}
         ]
       },
       {
@@ -254,6 +256,40 @@ void TestParseProps() {
         raw.props_json = "{\"label\":\"A\",\"xaml\":\"<X/>\"}";
         CHECK(!wcbv4::ParseItemPropsV4(raw, &p, &err));
     }
+    {
+        wcbv4::ItemPropsV4 p; std::string err;
+        ItemV4 s; s.kind = "v4.spacer"; s.id = "gap"; s.slot = "spacer";
+        s.props_json = "{\"width\":24}";
+        CHECK(wcbv4::ParseItemPropsV4(s, &p, &err));
+        CHECK(p.kind == "v4.spacer" && p.spacer_width == 24.0 && !p.spacer_grow && p.visible);
+        s.props_json = "{\"width\":0,\"grow\":true}";
+        CHECK(wcbv4::ParseItemPropsV4(s, &p, &err));
+        CHECK(p.spacer_width == 0.0 && p.spacer_grow);
+        s.props_json = "{\"grow\":true,\"visible\":false}";
+        CHECK(wcbv4::ParseItemPropsV4(s, &p, &err));
+        CHECK(p.spacer_grow && p.spacer_width == 0.0 && !p.visible);
+        s.props_json = "{\"width\":480,\"grow\":true}";
+        CHECK(wcbv4::ParseItemPropsV4(s, &p, &err));
+        CHECK(p.spacer_width == 480.0 && p.spacer_grow);
+        s.props_json = "{\"width\":0}";
+        CHECK(!wcbv4::ParseItemPropsV4(s, &p, &err));
+        CHECK(err == "invalid_spacer");
+        s.props_json = "{}";
+        CHECK(!wcbv4::ParseItemPropsV4(s, &p, &err));
+        CHECK(err == "invalid_spacer");
+        s.props_json = "{\"width\":481}";
+        CHECK(!wcbv4::ParseItemPropsV4(s, &p, &err));
+        CHECK(err == "value_out_of_range");
+        s.props_json = "{\"width\":true}";
+        CHECK(!wcbv4::ParseItemPropsV4(s, &p, &err));
+        CHECK(err == "invalid_number");
+        s.props_json = "{\"width\":12,\"grow\":1}";
+        CHECK(!wcbv4::ParseItemPropsV4(s, &p, &err));
+        CHECK(err == "invalid_type");
+        s.props_json = "{\"width\":12,\"enabled\":false}";
+        CHECK(!wcbv4::ParseItemPropsV4(s, &p, &err));
+        CHECK(err == "unknown_field");
+    }
 }
 
 void TestUiModel() {
@@ -271,10 +307,14 @@ void TestUiModel() {
     CHECK(prov.groups.size() == 5);
     if (prov.groups.size() != 5) return;
     CHECK(prov.groups[0].template_id == "v4.slider_row");
-    CHECK(prov.groups[0].items.size() == 4);
+    CHECK(prov.groups[0].items.size() == 5);
     CHECK(prov.groups[0].items[0].id == "duty" && prov.groups[0].items[0].props.slider.value == 40.0);
     CHECK(prov.groups[0].items[0].has_pending && prov.groups[0].items[0].pending.is_commit());
     CHECK(prov.groups[0].items[0].pending.desired_number == 45.0);
+    CHECK(prov.groups[0].items[4].id == "gap" && prov.groups[0].items[4].slot == "spacer");
+    CHECK(prov.groups[0].items[4].props.kind == "v4.spacer");
+    CHECK(prov.groups[0].items[4].props.spacer_width == 24.0 &&
+          !prov.groups[0].items[4].props.spacer_grow);
     CHECK(prov.groups[1].template_id == "v4.slider_with_state");
     CHECK(prov.groups[1].items[1].props.kind == "v4.state_button");
     CHECK(prov.groups[2].template_id == "v4.action_tile");

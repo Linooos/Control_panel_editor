@@ -373,6 +373,8 @@ public sealed class V2McpReadBackend : IMcpToolBackend
         AddString(node, "unit", p.Unit);
         AddBool(node, "showValue", p.ShowValue);
         AddString(node, "mode", p.Mode);
+        if (p.Width.HasValue) node["width"] = p.Width.Value;
+        AddBool(node, "grow", p.Grow);
         return node;
     }
 

@@ -1,0 +1,15 @@
+{"event":"starting"}
+{"event":"registered","created":true}
+{"event":"published","group":"fan","result":"created","template":"v4.slider_row"}
+{"event":"published","group":"fanstate","result":"created","template":"v4.slider_with_state"}
+{"event":"published","group":"action","result":"created","template":"v4.action_tile"}
+{"event":"published","group":"split","result":"created","template":"v4.split_tile"}
+{"event":"published","group":"info","result":"created","template":"v4.info_row"}
+{"event":"envelope","seq":1,"ev":{"schemaVersion":4,"type":"click","groupId":"info","itemId":"details","opId":"o6acx2070216:1"}}
+{"event":"ephemeral","type":"click","group":"info","item":"details","opId":"o6acx2070216:1"}
+{"event":"envelope","seq":2,"ev":{"schemaVersion":4,"type":"click","groupId":"action","itemId":"run","opId":"o6acx2070216:2"}}
+{"event":"ephemeral","type":"click","group":"action","item":"run","opId":"o6acx2070216:2"}
+{"event":"envelope","seq":3,"ev":{"schemaVersion":4,"type":"toggle","groupId":"fanstate","itemId":"power","opId":"o6acx2070216:3","value":true}}
+{"event":"acked_toggle","group":"fanstate","item":"power","opId":"o6acx2070216:3","value":true,"acked":true}
+{"event":"envelope","seq":5,"ev":{"schemaVersion":4,"type":"commit","groupId":"fan","itemId":"duty","opId":"o6acx2070216:4","gestureId":"g6acx2070216:1","value":85.0}}
+{"event":"acked_commit","group":"fan","item":"duty","opId":"o6acx2070216:4","value":85.0,"acked":true}

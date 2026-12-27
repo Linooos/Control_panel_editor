@@ -1,0 +1,29 @@
+[01:28:38.065] WinControlBar.Hook v2 (renderer-v2/proto2) attached! PID=1708 epoch=1
+[01:28:38.065] v2_catalog_loaded schemaVersion=2 catalogVersion=2026.12.26.2 catalogHash=42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0 file=C:\Program Files\WinControlBar\renderer\catalog.json
+[01:28:38.065] v2 Hook catalog gate=ok catalogVersion=2026.12.26.2 catalogHash=42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0
+[01:28:38.067] AdviseVisualTreeChange OK
+[01:28:38.067] Subclassed ControlCenterWindow (rcMonitor mode, topInset=0, y=0->0)
+[01:28:38.067] v2_bridge_starting proto=2 schemaVersion=2 catalogVersion=2026.12.26.2 catalogHash=42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0 bridgeConfig=C:\Users\pc\AppData\Local\WinControlBarDeck\v2\bridge.json epoch=1
+[01:28:38.069] v2_bridge_started
+[01:28:38.069] v4_poller_started bridgeConfig=C:\Users\pc\AppData\Local\WinControlBarDeck\v2\bridge.json
+[01:28:38.069] v4_renderer_started
+[01:28:38.069] v2_bridge_authenticated
+[01:28:38.076] v4_poll_connected seq=6 providers=1 groups=5 items=19 pending=0 linkGen=1 truncated=0
+[01:30:01.206] v2 UI timer started (33ms)
+[01:30:01.206] v4 UI timer started (120ms)
+[01:30:01.330] Captured original ItemsSource (6 items)
+[01:30:01.333] Applied unified slot order: native=5 custom=2 knownMeta=6
+[01:30:01.333] Stripped inner ScrollViewer from RootGridView via bare ItemsPresenter template
+[01:30:01.333] Wrapped RootGridView in clean outer ScrollViewer
+[01:30:01.357] OuterScrollMetrics: tiles=7 rows=3/3 extH=288.0 vpH=288.0 contentH=288.0 innerSv=0 fits1=1
+[01:30:01.357] FooterButtons placed at leftOffset=8.0 (count=1)
+[01:30:01.369] v2_bridge_status state=3 linkUp=1 attempts=1 authenticated=1 snapshots=1 lastError=
+[01:30:01.369] v4_host_ready sgRow=1 width=358.000000 contentLeft=17.000000 contentWidth=324.000000 sgX=0.000000 sgW=358.000000 sliderX=56.000000 sliderW=244.000000 gvX=17.000000 gvW=324.000000 geometry=root_grid_view
+[01:30:01.369] v4_rows_mounted groups=5 items=19 pending=0 insertRow=1 hostW=358.000000 theme=1
+[01:30:34.252] v4_event_queued type=click provider=p3.demo group=info item=details opId=o6acx2070216:1
+[01:30:35.240] v4_event_queued type=click provider=p3.demo group=action item=run opId=o6acx2070216:2
+[01:30:36.207] v4_event_queued type=toggle provider=p3.demo group=fanstate item=power opId=o6acx2070216:3
+[01:30:36.269] v4_snapshot_seq seq=7 groups=5 items=19 pending=1 truncated=0
+[01:30:36.682] v4_snapshot_seq seq=8 groups=5 items=19 pending=0 truncated=0
+[01:30:37.175] v4_event_queued type=commit provider=p3.demo group=fan item=duty opId=o6acx2070216:4
+[01:30:37.425] v4_snapshot_seq seq=10 groups=5 items=19 pending=0 truncated=0

@@ -50,7 +50,7 @@
 //
 // Limits (Hub runtime + control-model spec): raw frame <= 256 KiB, JSON
 // depth <= 16, providers <= 32, groups/provider <= 16, total groups <= 64,
-// items/group <= 4. Provider ids (unique per snapshot), group ids (unique per
+// items/group <= 5. Provider ids (unique per snapshot), group ids (unique per
 // provider; the same group id under another provider is allowed) and item
 // ids/slots (unique per group) reuse the Hub rules.
 

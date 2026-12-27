@@ -34,6 +34,7 @@ from .helpers import (
     group,
     icon_item,
     slider_item,
+    spacer_item,
     state_button_item,
     text_item,
 )
@@ -57,6 +58,7 @@ __all__ = [
     "button_item",
     "text_item",
     "icon_item",
+    "spacer_item",
     "group",
 ]
 __version__ = "4.0.0"

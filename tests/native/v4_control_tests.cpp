@@ -172,6 +172,12 @@ static std::string TrailingItem(const std::string& id = "trail", const std::stri
            "\",\"kind\":\"v4.slider_trailing_button\",\"stateRev\":1,\"props\":" + props + "}";
 }
 
+static std::string SpacerItem(const std::string& id = "gap", const std::string& slot = "spacer",
+                              const std::string& props = R"J({"width":16})J") {
+    return "{\"id\":\"" + id + "\",\"slot\":\"" + slot +
+           "\",\"kind\":\"v4.spacer\",\"stateRev\":1,\"props\":" + props + "}";
+}
+
 static std::string ButtonItem(const std::string& id = "reset", const std::string& slot = "action",
                               const std::string& kind = "v4.button",
                               const std::string& props = R"J({"glyph":"\ue777","label":"Reset","variant":"subtle","status":"ok"})J") {
@@ -243,11 +249,11 @@ static void TestConstants() {
     static_assert(kControlV4MaxFrameBytes == 262144u, "frame limit must stay 256 KiB");
     static_assert(kControlV4MaxCatalogBytes == 131072u, "catalog limit must stay 128 KiB");
     static_assert(kControlV4MaxDepth == 16, "JSON depth limit must stay 16");
-    static_assert(kControlV4MaxItemsPerGroup == 4, "items/group limit must stay 4");
+    static_assert(kControlV4MaxItemsPerGroup == 5, "items/group limit must stay 5");
     static_assert(kControlV4MaxGroupsTotal == 64, "groups total limit must stay 64");
     static_assert(kControlV4MaxPrimitives == 128, "primitive count limit must stay 128");
     static_assert(kControlV4MaxTemplates == 64, "template count limit must stay 64");
-    static_assert(kControlV4MaxSlotsPerTemplate == 4, "slots/template limit must stay 4");
+    static_assert(kControlV4MaxSlotsPerTemplate == 5, "slots/template limit must stay 5");
     static_assert(kControlV4SchemaVersion == 4u, "schema version must stay 4");
 }
 
@@ -410,6 +416,115 @@ static void TestValidCore() {
     std::string onlyCode = "stale";
     CHECK(!validate_event_json("{}", &onlyCode, nullptr));
     CHECK(onlyCode == "invalid_enum");
+}
+
+// ---------------------------------------------------------------------------
+// 1b. v4.spacer: closed props, semantic rule, slot placement and limits
+// ---------------------------------------------------------------------------
+static void TestSpacer() {
+    auto sliderSpacer = [](const std::string& props) {
+        return BaseGroupWith("v4.slider_row", SliderItem() + "," + SpacerItem("gap", "spacer", props));
+    };
+
+    // Valid width/grow/visible combinations across every compiled template.
+    ExpectOk(Api::Group, sliderSpacer(R"J({"width":480})J"), "spacer width 480 max");
+    ExpectOk(Api::Group, sliderSpacer(R"J({"width":16})J"), "spacer fixed width");
+    ExpectOk(Api::Group, sliderSpacer(R"J({"width":1.5,"visible":false})J"), "spacer fractional width, hidden");
+    ExpectOk(Api::Group, sliderSpacer(R"J({"width":0,"grow":true})J"), "spacer width 0 grow true");
+    ExpectOk(Api::Group, sliderSpacer(R"J({"grow":true})J"), "spacer grow only");
+    ExpectOk(Api::Group, BaseGroupWith("v4.slider_with_state",
+                                       SliderItem() + "," +
+                                           ButtonItem("auto", "state", "v4.state_button",
+                                                      R"J({"label":"Auto","checked":false})J") +
+                                           "," + SpacerItem("gap", "spacer", R"J({"grow":true})J")),
+             "slider_with_state spacer");
+    ExpectOk(Api::Group, BaseGroupWith("v4.action_tile",
+                                       ButtonItem() + "," + SpacerItem("gap", "spacer", R"J({"width":24})J")),
+             "action_tile spacer");
+    ExpectOk(Api::Group, BaseGroupWith("v4.split_tile",
+                                       ButtonItem("boost", "action", "v4.split_state_button",
+                                                  R"J({"label":"Boost","checked":false})J") +
+                                           "," + SpacerItem("gap", "spacer", R"J({"grow":true})J")),
+             "split_tile spacer");
+    ExpectOk(Api::Group, BaseGroupWith("v4.info_row",
+                                       IconItem() + "," + TextItem("t", "text", R"J({"text":"x"})J") + "," +
+                                           SpacerItem("gap", "spacer", R"J({"width":0,"grow":true})J")),
+             "info_row spacer");
+    ExpectOk(Api::Group, BaseGroupWith("v4.slider_row",
+                                       SliderItem() + "," + IconItem() + "," + TrailingItem() + "," +
+                                           TextItem() + "," + SpacerItem("gap", "spacer", R"J({"grow":true})J")),
+             "slider_row all five slots");
+    ExpectBad(Api::Group,
+              BaseGroupWith("v4.slider_row",
+                            SliderItem() + "," + IconItem("l1") + "," + IconItem("l2") + "," +
+                                IconItem("l3") + "," + IconItem("l4") + "," + IconItem("l5")),
+              "too_many_items", "$.items", "six items rejected at limit 5");
+
+    // Semantic rule: at least width > 0 or grow == true.
+    ExpectBad(Api::Group, sliderSpacer("{}"), "invalid_spacer", "$.items[1].props", "spacer empty props");
+    ExpectBad(Api::Group, sliderSpacer(R"J({"width":0})J"), "invalid_spacer", "$.items[1].props",
+              "spacer width 0 without grow");
+    ExpectBad(Api::Group, sliderSpacer(R"J({"width":0,"grow":false})J"), "invalid_spacer",
+              "$.items[1].props", "spacer width 0 grow false");
+    for (const char* props : {R"J({"width":-1})J", R"J({"width":-0.001})J", R"J({"width":480.0001})J",
+                              R"J({"width":481})J"}) {
+        ExpectBad(Api::Group, sliderSpacer(props), "value_out_of_range", "$.items[1].props.width",
+                  "spacer width out of range");
+    }
+    for (const char* props : {R"J({"width":true})J", R"J({"width":"8"})J", R"J({"width":1e400})J",
+                              R"J({"width":1000000001})J"}) {
+        ExpectBad(Api::Group, sliderSpacer(props), "invalid_number", "$.items[1].props.width",
+                  "spacer width not finite number");
+    }
+    ExpectBad(Api::Group, sliderSpacer(R"J({"width":NaN})J"), "non_finite_number", "$",
+              "spacer width NaN literal");
+    for (const char* props : {R"J({"width":8,"grow":1})J", R"J({"width":8,"grow":"true"})J",
+                              R"J({"width":8,"grow":null})J"}) {
+        ExpectBad(Api::Group, sliderSpacer(props), "invalid_type", "$.items[1].props.grow",
+                  "spacer grow non-bool");
+    }
+    for (const char* key : {"glyph", "automationName", "enabled", "busy", "status", "checked", "label"}) {
+        const std::string props = std::string("{\"width\":8,\"") + key + "\":true}";
+        const std::string path = std::string("$.items[1].props.") + key;
+        ExpectBad(Api::Group, sliderSpacer(props), "unknown_field", path.c_str(), "spacer interactive/extra prop");
+    }
+    ExpectBad(Api::Group,
+              BaseGroupWith("v4.slider_row", SliderItem() + "," + SpacerItem("gap", "main", R"J({"grow":true})J")),
+              "invalid_kind", "$.items[1].kind", "spacer in main slot");
+    ExpectBad(Api::Group,
+              BaseGroupWith("v4.action_tile",
+                            ButtonItem() + "," + SpacerItem("gap", "badge", R"J({"grow":true})J")),
+              "invalid_kind", "$.items[1].kind", "spacer in badge slot");
+    ExpectBad(Api::Group,
+              BaseGroupWith("v4.info_row",
+                            IconItem() + "," + SpacerItem("gap", "text", R"J({"grow":true})J") +
+                                "," + TextItem("t", "text", R"J({"text":"x"})J")),
+              "invalid_kind", "$.items[1].kind", "spacer in info_row text slot");
+    ExpectBad(Api::Group,
+              BaseGroupWith("v4.slider_row",
+                            SliderItem() + "," + SpacerItem("gap1", "spacer", R"J({"grow":true})J") + "," +
+                                SpacerItem("gap2", "spacer", R"J({"width":8})J")),
+              "duplicate_slot", "$.items[2].slot", "two spacers in one slot");
+
+    // Catalog capability: spacer kernel, five-slot ceiling and spacer-only slot.
+    const std::string cat5 =
+        R"J({"schemaVersion":4,"catalogVersion":"v","primitives":{"v4.slider":{"kernel":"slider"},"v4.spacer":{"kernel":"spacer"}},"templates":{"v4.slider_row":{"slots":[{"slot":"main","primitive":["v4.slider"],"required":true},{"slot":"lead","primitive":["v4.icon"],"required":false},{"slot":"trail","primitive":["v4.slider_trailing_button"],"required":false},{"slot":"value","primitive":["v4.text"],"required":false},{"slot":"spacer","primitive":["v4.spacer"],"required":false}]}}})J";
+    ExpectOk(Api::Catalog, cat5, "catalog with spacer and five slots");
+    ExpectBad(Api::Catalog,
+              Replace(cat5, R"J("v4.spacer":{"kernel":"spacer"})J", R"J("v4.spacer":{"kernel":"icon"})J"),
+              "invalid_kind", "$.primitives.v4.spacer.kernel", "spacer kernel mismatch");
+    ExpectBad(Api::Catalog,
+              Replace(cat5, R"J({"slot":"spacer","primitive":["v4.spacer"],"required":false})J",
+                      R"J({"slot":"spacer","primitive":["v4.icon"],"required":false})J"),
+              "unknown_primitive", "$.templates.v4.slider_row.slots[4].primitive[0]", "spacer slot wrong primitive");
+    ExpectBad(Api::Catalog,
+              Replace(cat5, R"J({"slot":"spacer","primitive":["v4.spacer"],"required":false})J",
+                      R"J({"slot":"spacer","primitive":["v4.spacer"],"required":true})J"),
+              "invalid_catalog", "$.templates.v4.slider_row.slots[4].required", "spacer slot required mismatch");
+    ExpectBad(Api::Catalog,
+              Replace(cat5, R"J({"slot":"spacer","primitive":["v4.spacer"],"required":false})J",
+                      R"J({"slot":"spacer","primitive":["v4.spacer"],"required":false},{"slot":"spacer","primitive":["v4.spacer"],"required":false})J"),
+              "invalid_catalog", "$.templates.v4.slider_row.slots", "catalog six slots rejected");
 }
 
 // ---------------------------------------------------------------------------
@@ -909,8 +1024,8 @@ static void TestTemplatesSlotsKinds() {
     ExpectBad(Api::Group,
               BaseGroupWith("v4.slider_row",
                             SliderItem() + "," + IconItem("l1") + "," + IconItem("l2") + "," +
-                                IconItem("l3") + "," + IconItem("l4")),
-              "too_many_items", "$.items", "five items");
+                                IconItem("l3") + "," + IconItem("l4") + "," + IconItem("l5")),
+              "too_many_items", "$.items", "six items");
     ExpectBad(Api::Group, Replace(BaseGroup(), "\"items\":[" + SliderItem() + "]", "\"items\":{}"),
               "too_many_items", "$.items", "items object instead of array");
     ExpectBad(Api::Group, Replace(BaseGroup(), "\"items\":[" + SliderItem() + "]", "\"items\":\"x\""),
@@ -1074,8 +1189,8 @@ static void TestCatalog() {
               "missing_field", "$.templates.v4.slider_row.slots", "template missing slots");
     ExpectBad(Api::Catalog, Replace(BaseCatalog(), "\"v4.slider_row\":{\"slots\":[{\"slot\":\"main\",\"primitive\":[\"v4.slider\"],\"required\":true},{\"slot\":\"lead\",\"primitive\":[\"v4.icon\"],\"required\":false}]}", "\"v4.slider_row\":{\"slots\":{}}"),
               "invalid_catalog", "$.templates.v4.slider_row.slots", "template slots non-array");
-    ExpectBad(Api::Catalog, Replace(BaseCatalog(), "\"v4.slider_row\":{\"slots\":[{\"slot\":\"main\",\"primitive\":[\"v4.slider\"],\"required\":true},{\"slot\":\"lead\",\"primitive\":[\"v4.icon\"],\"required\":false}]}", "\"v4.slider_row\":{\"slots\":[{\"slot\":\"main\",\"primitive\":[\"v4.slider\"],\"required\":true},{\"slot\":\"main\",\"primitive\":[\"v4.slider\"],\"required\":true},{\"slot\":\"lead\",\"primitive\":[\"v4.icon\"],\"required\":false},{\"slot\":\"lead\",\"primitive\":[\"v4.icon\"],\"required\":false},{\"slot\":\"value\",\"primitive\":[\"v4.text\"],\"required\":false}]}"),
-              "invalid_catalog", "$.templates.v4.slider_row.slots", "template >4 slots");
+    ExpectBad(Api::Catalog, Replace(BaseCatalog(), "\"v4.slider_row\":{\"slots\":[{\"slot\":\"main\",\"primitive\":[\"v4.slider\"],\"required\":true},{\"slot\":\"lead\",\"primitive\":[\"v4.icon\"],\"required\":false}]}", "\"v4.slider_row\":{\"slots\":[{\"slot\":\"main\",\"primitive\":[\"v4.slider\"],\"required\":true},{\"slot\":\"main\",\"primitive\":[\"v4.slider\"],\"required\":true},{\"slot\":\"lead\",\"primitive\":[\"v4.icon\"],\"required\":false},{\"slot\":\"lead\",\"primitive\":[\"v4.icon\"],\"required\":false},{\"slot\":\"value\",\"primitive\":[\"v4.text\"],\"required\":false},{\"slot\":\"value\",\"primitive\":[\"v4.text\"],\"required\":false}]}"),
+              "invalid_catalog", "$.templates.v4.slider_row.slots", "template >5 slots");
 
     ExpectBad(Api::Catalog, Replace(BaseCatalog(), "\"slot\":\"lead\"", "\"slot\":\"oops\""),
               "unknown_slot", "$.templates.v4.slider_row.slots[1].slot", "catalog unknown slot");
@@ -1139,7 +1254,7 @@ static void TestCatalog() {
 }
 
 // ---------------------------------------------------------------------------
-// 11. Shared fixture (catalog, 6 validGroups, 29 invalidGroups, 5 validEvents,
+// 11. Shared fixture (catalog, 8 validGroups, 42 invalidGroups, 5 validEvents,
 //     8 invalidEvents)
 // ---------------------------------------------------------------------------
 struct FNode {
@@ -1401,6 +1516,7 @@ static void TestSharedFixture() {
 int main() {
     TestConstants();
     TestValidCore();
+    TestSpacer();
     TestJsonStrictness();
     TestGroupFieldsAndIds();
     TestTextAndBidi();

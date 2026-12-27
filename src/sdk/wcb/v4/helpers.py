@@ -121,6 +121,30 @@ def icon_item(
     return _item(item_id, slot, "v4.icon", state_rev, merged, None)
 
 
+def spacer_item(
+    item_id: str,
+    *,
+    width: int | float | None = None,
+    grow: bool | None = None,
+    slot: str = "spacer",
+    state_rev: int = 0,
+    **props: Any,
+) -> dict[str, Any]:
+    """Build a ``v4.spacer`` item (requires ``width > 0`` or ``grow=True``)."""
+    merged: dict[str, Any] = {}
+    if width is not None:
+        merged["width"] = width
+    if grow is not None:
+        merged["grow"] = grow
+    merged.update(props)
+    actual_width = merged.get("width", 0)
+    actual_grow = merged.get("grow", False)
+    width_ok = (type(actual_width) in (int, float) and 0 <= actual_width <= 480)
+    if not ((width_ok and actual_width > 0) or actual_grow is True):
+        raise ValueError("spacer_item requires width in 0..480 with width > 0, or grow=True")
+    return _item(item_id, slot, "v4.spacer", state_rev, merged, None)
+
+
 def group(
     group_id: str,
     *,

@@ -1,0 +1,59 @@
+v4.spacer implementation summary (no commit)
+
+Contract
+- primitive: v4.spacer (kernel "spacer")
+- closed props: visible(bool, default true), width(finite number 0..480 DIP, optional/default 0), grow(bool, default false)
+- semantic rule: width > 0 OR grow == true; otherwise invalid_spacer at props
+- errors: width non-number/non-finite -> invalid_number; width <0 or >480 -> value_out_of_range; grow non-bool -> invalid_type
+- no interaction props/events/pending/ack semantics; not clickable/focusable/automation
+- all five templates add optional slot `spacer` (only v4.spacer, required=false), appended after existing slots
+- limits: MAX_ITEMS_PER_GROUP 4 -> 5; MAX_SLOTS_PER_TEMPLATE 4 -> 5 (Python/C#/C++/fixture/tests/spec)
+- compiled default catalog derives from tables, so /v4/catalog and SDK group validation allow 5 items and spacer
+
+Shared fixture (tests/fixtures/control_v4_shared.json)
+- catalog: 8 primitives, 5 templates (slots 5/5/4/4/4 after adding spacer)
+- validGroups: 8 (added spacer_fixed width=24 slider_row; spacer_grow grow=true action_tile)
+- invalidGroups: 42 (added 13 spacer vectors: width -1/481, width 0 grow false, empty props, grow non-bool/string, width bool/string, glyph/enabled props, wrong slots, duplicate spacer slot; too-many-items updated to 6 items)
+- validEvents 5, invalidEvents 8 unchanged
+- Python/C#/C++ all consume the same fixture and match all error codes
+
+Changed files
+- docs/spec/control-model-v4.md
+- docs/PLAN-v4.md
+- src/deckhub2/control_v4.py
+- (not changed: src/deckhub2/control_v4_runtime.py imports v4.MAX_ITEMS_PER_GROUP; default catalog auto-generated)
+- src/sdk/wcb/v4/helpers.py, __init__.py, README.md (spacer_item helper)
+- src/renderer-v2/Hook/deck_control_v4.h/.cpp
+- src/renderer-v2/Hook/deck_snapshot_v4.h (comment/limit alias only)
+- src/app-v3/Validation/ControlV4Validator.cs
+- src/app-v3/Drafting/ControlGroupDraftStore.cs (CloneProps/WriteProps pass width/grow)
+- src/app-v3/Services/V4HubClient.cs (V4PropsView Width/Grow/Effective*)
+- src/app-v3/Mcp/ControlGroupDraftTools.cs (spacer kind/props/maxItems 5)
+- src/app-v3/Mcp/V2McpBackend.cs (draft read props width/grow)
+- tests/fixtures/control_v4_shared.json
+- tests/test_v4_control_model.py, test_v4_control_authority.py, test_v4_hub_runtime.py, test_v4_sdk.py
+- tests/app-v4-model/Program.cs, tests/app-v4-client/Program.cs, tests/app-v4-draft/Program.cs, tests/app-v3-mcp/Program.cs
+- tests/native/v4_control_tests.cpp, tests/native/v4_snapshot_tests.cpp
+
+Test results
+- Python: python -m unittest discover -s tests -p "test_v4*.py" -v -> Ran 83 tests, OK
+  - logs: artifacts/test-v4-spacer-python-all.log, test-v4-spacer-model.log, test-v4-spacer-hub-runtime.log, test-v4-spacer-sdk.log, test-v4-spacer-python-core.log
+- C# app-v4-model: SUMMARY 130 passed, 0 failed, 130 total
+  - log: artifacts/test-v4-spacer-csharp-model.log
+- C# app-v4-client: SUMMARY 18 passed, 0 failed, 18 total
+  - log: artifacts/test-v4-spacer-csharp-client.log
+- C# app-v4-draft: SUMMARY 55 passed, 0 failed, 55 total
+  - log: artifacts/test-v4-spacer-csharp-draft.log
+- C# app-v3-mcp: v4 P1 baseline 55/55; v4 P4 draft integration 231/231
+  - log: artifacts/test-v4-spacer-csharp-mcp.log
+- C# app build: 0 warnings, 0 errors
+  - log: artifacts/test-v4-spacer-app-build.log
+- Native v4_control_tests (Zig c++ -std=c++17 -O2 -Wall -Wextra -Wpedantic): PASS (512 checks); fixture mismatches=0
+  - log: artifacts/test-v4-spacer-native-control.log
+- Native v4_snapshot_tests (same flags, + deck_snapshot_v4.cpp): PASS (314 checks)
+  - log: artifacts/test-v4-spacer-native-snapshot.log
+
+Notes / risks
+- Unchanged intentionally: legacy v2 schemas/limits; adapter projection; hooks primitives/model/renderer (owned by p3-hook-v4).
+- Renderer/layout consumption of spacer (fixed DIP width vs grow star, visible=false collapsed) is implemented by p3-hook-v4; schema alone accepts all five templates.
+- Fixture keeps original CRLF line endings.

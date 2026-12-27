@@ -149,6 +149,29 @@ internal static class Program
             Check(reread.Envelope.Items[2].Props.EffectiveMoreEnabled, "trailing defaults");
         });
 
+        Run("create.spacer_roundtrip", () =>
+        {
+            string root = Root("create-spacer");
+            var store = new ControlGroupDraftStore(root);
+            var spacer = new JsonObject
+            {
+                ["id"] = "gap",
+                ["slot"] = "spacer",
+                ["kind"] = "v4.spacer",
+                ["props"] = new JsonObject { ["width"] = 0, ["grow"] = true },
+            };
+            var record = store.CreateDraft(Json(ValidDraft(items: new JsonArray(SliderItem(), spacer))));
+            Check(record.Envelope.Items.Count == 2, "spacer draft item count");
+            Check(record.Envelope.Items[1].Kind == "v4.spacer" && record.Envelope.Items[1].Slot == "spacer",
+                "spacer identity");
+            Check(record.Envelope.Items[1].Props.Width == 0 && record.Envelope.Items[1].Props.Grow == true,
+                "spacer props roundtrip");
+            var reread = store.ReadDraft("fan");
+            Check(reread.Envelope.Items[1].Props.EffectiveGrow && reread.Envelope.Items[1].Props.EffectiveWidth == 0,
+                "spacer defaults after restart");
+            Check(store.ValidateDraft("fan").Ok, "spacer draft validates");
+        });
+
         Run("create.list_sorted_and_empty_store", () =>
         {
             string root = Root("create-list");
@@ -543,8 +566,9 @@ internal static class Program
             var wrongKind = ValidDraft(items: new JsonArray(SliderItem(kind: "v4.icon", props: new JsonObject { ["glyph"] = "\ue9ca" })));
             ExpectValidation("invalid_kind", "$.items[0].kind", () => store.CreateDraft(Json(wrongKind)));
             ExpectValidation("too_many_items", "$.items", () => store.CreateDraft(Json(ValidDraft(items: new JsonArray()))));
-            var five = new JsonArray(SliderItem(), IconItem(id: "l1"), IconItem(id: "l2"), IconItem(id: "l3"), IconItem(id: "l4"));
-            ExpectValidation("too_many_items", "$.items", () => store.CreateDraft(Json(ValidDraft(items: five))));
+            var six = new JsonArray(SliderItem(), IconItem(id: "l1"), IconItem(id: "l2"), IconItem(id: "l3"),
+                IconItem(id: "l4"), IconItem(id: "l5"));
+            ExpectValidation("too_many_items", "$.items", () => store.CreateDraft(Json(ValidDraft(items: six))));
 
             var unquantized = ValidDraft(items: new JsonArray(SliderItem(mutateProps: p => p["value"] = 42)));
             ExpectValidation("not_quantized", "$.items[0].props.value", () => store.CreateDraft(Json(unquantized)));

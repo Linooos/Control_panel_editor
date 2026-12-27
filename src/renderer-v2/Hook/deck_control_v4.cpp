@@ -532,27 +532,32 @@ const SlotSpec kSliderRowSlots[] = {
     {"lead", {{"v4.icon", nullptr}, 1}, false},
     {"trail", {{"v4.slider_trailing_button", nullptr}, 1}, false},
     {"value", {{"v4.text", nullptr}, 1}, false},
+    {"spacer", {{"v4.spacer", nullptr}, 1}, false},
 };
 const SlotSpec kSliderWithStateSlots[] = {
     {"main", {{"v4.slider", nullptr}, 1}, true},
     {"state", {{"v4.state_button", nullptr}, 1}, true},
     {"lead", {{"v4.icon", nullptr}, 1}, false},
     {"value", {{"v4.text", nullptr}, 1}, false},
+    {"spacer", {{"v4.spacer", nullptr}, 1}, false},
 };
 const SlotSpec kActionTileSlots[] = {
     {"action", {{"v4.button", "v4.state_button"}, 2}, true},
     {"badge", {{"v4.icon", nullptr}, 1}, false},
     {"label", {{"v4.text", nullptr}, 1}, false},
+    {"spacer", {{"v4.spacer", nullptr}, 1}, false},
 };
 const SlotSpec kSplitTileSlots[] = {
     {"action", {{"v4.split_state_button", nullptr}, 1}, true},
     {"badge", {{"v4.icon", nullptr}, 1}, false},
     {"label", {{"v4.text", nullptr}, 1}, false},
+    {"spacer", {{"v4.spacer", nullptr}, 1}, false},
 };
 const SlotSpec kInfoRowSlots[] = {
     {"lead", {{"v4.icon", nullptr}, 1}, true},
     {"text", {{"v4.text", nullptr}, 1}, true},
     {"action", {{"v4.button", nullptr}, 1}, false},
+    {"spacer", {{"v4.spacer", nullptr}, 1}, false},
 };
 
 const TemplateSpec kTemplates[] = {
@@ -592,6 +597,7 @@ const char* PrimitiveKernel(std::string_view id) {
     if (id == "v4.text") return "text";
     if (id == "v4.slider") return "slider";
     if (id == "v4.slider_trailing_button") return "slider_trailing_button";
+    if (id == "v4.spacer") return "spacer";
     return nullptr;
 }
 
@@ -628,6 +634,9 @@ bool IsAllowedProp(std::string_view kind, std::string_view key) {
     if (kind == "v4.slider_trailing_button") {
         return OneOf(key, {"visible", "enabled", "automationName", "status", "statusText", "errorCode", "mode",
                            "checked", "glyph"});
+    }
+    if (kind == "v4.spacer") {
+        return OneOf(key, {"visible", "width", "grow"});
     }
     return false;
 }
@@ -883,6 +892,20 @@ void ValidateProps(std::string_view kind, const JsonValue& props, const std::str
         } else if (FindMember(props, "checked")) {
             Fail("unknown_field", Dot(path, "checked"));
         }
+        return;
+    }
+
+    if (kind == "v4.spacer") {
+        double width = 0.0;
+        if (const JsonValue* v = FindMember(props, "width")) {
+            width = RequireNumber(*v, Dot(path, "width"));
+            if (width < 0.0 || width > 480.0) Fail("value_out_of_range", Dot(path, "width"));
+        }
+        bool grow = false;
+        if (const JsonValue* v = FindMember(props, "grow")) {
+            grow = RequireBool(*v, Dot(path, "grow"));
+        }
+        if (!(width > 0.0) && !grow) Fail("invalid_spacer", path);
         return;
     }
 }

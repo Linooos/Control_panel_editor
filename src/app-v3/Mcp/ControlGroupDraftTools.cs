@@ -45,7 +45,7 @@ internal static class ControlGroupDraftTools
     private static readonly string[] Kinds =
     {
         "v4.button", "v4.state_button", "v4.split_state_button", "v4.icon",
-        "v4.text", "v4.slider", "v4.slider_trailing_button"
+        "v4.text", "v4.slider", "v4.slider_trailing_button", "v4.spacer"
     };
 
     public static bool IsDraftTool(string tool) => Array.IndexOf(DraftToolNames, tool) >= 0;
@@ -444,6 +444,22 @@ internal static class ControlGroupDraftTools
         };
     }
 
+    private static JsonObject SpacerProps()
+    {
+        var props = new JsonObject
+        {
+            ["visible"] = BoolSchema(),
+            ["width"] = new JsonObject
+            {
+                ["type"] = "number",
+                ["minimum"] = 0,
+                ["maximum"] = 480
+            },
+            ["grow"] = BoolSchema()
+        };
+        return ClosedProps(Array.Empty<string>(), props);
+    }
+
     private static JsonObject PropsUnion()
     {
         return new JsonObject
@@ -455,7 +471,8 @@ internal static class ControlGroupDraftTools
                 IconProps(),
                 TextProps(),
                 SliderProps(),
-                TrailingProps())
+                TrailingProps(),
+                SpacerProps())
         };
     }
 
@@ -497,7 +514,7 @@ internal static class ControlGroupDraftTools
             {
                 ["type"] = "array",
                 ["minItems"] = 1,
-                ["maxItems"] = 4,
+                ["maxItems"] = 5,
                 ["items"] = ItemSchema()
             }
         },

@@ -55,12 +55,16 @@ public sealed class V4PropsView
     public string? Unit { get; init; }
     public bool? ShowValue { get; init; }
     public string? Mode { get; init; }
+    public double? Width { get; init; }
+    public bool? Grow { get; init; }
 
     public bool EffectiveVisible => Visible ?? true;
     public bool EffectiveEnabled => Enabled ?? true;
     public bool EffectiveBusy => Busy ?? false;
     public bool EffectiveShowValue => ShowValue ?? true;
     public bool EffectiveMoreEnabled => MoreEnabled ?? true;
+    public double EffectiveWidth => Width ?? 0.0;
+    public bool EffectiveGrow => Grow ?? false;
 }
 
 public sealed class V4PendingView
@@ -727,6 +731,8 @@ internal static class V4SnapshotParser
         Unit = props.Unit,
         ShowValue = props.ShowValue,
         Mode = props.Mode,
+        Width = props.Width,
+        Grow = props.Grow,
     };
 
     private static void RejectDuplicateKeys(JsonElement element)

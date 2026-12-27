@@ -33,6 +33,11 @@ def icon_item(**override):
     return item
 
 
+def spacer_item(item_id="gap", slot="spacer", **props):
+    return {"id": item_id, "slot": slot, "kind": "v4.spacer", "stateRev": 1,
+            "props": dict(props)}
+
+
 def group(template="v4.slider_row", items=None, **override):
     g = {"id": "fan", "title": "风扇控制", "template": template,
          "items": items if items is not None else [slider_item()]}
@@ -161,11 +166,109 @@ class V4ControlModelTests(unittest.TestCase):
         self.assertCode("duplicate_id", c.validate_group, group("v4.slider_row", [slider_item(id="x"), icon_item(id="x")]))
         self.assertCode("missing_slot", c.validate_group, group("v4.slider_with_state", [slider_item()]))
         self.assertCode("too_many_items", c.validate_group, group("v4.slider_row", [
-            slider_item(), icon_item(id="l1"), icon_item(id="l2"), icon_item(id="l3"), icon_item(id="l4")]))
+            slider_item(), icon_item(id="l1"), icon_item(id="l2"), icon_item(id="l3"),
+            icon_item(id="l4"), icon_item(id="l5")]))
         self.assertCode("invalid_kind", c.validate_group, group("v4.action_tile", [
             {"id": "a", "slot": "action", "kind": "v4.slider", "stateRev": 1, "props": slider_item()["props"]}]))
         self.assertCode("too_many_groups", c.validate_groups, [group(id=f"g{i}") for i in range(c.MAX_GROUPS_TOTAL + 1)])
         self.assertCode("duplicate_id", c.validate_groups, [group(), group()])
+
+    def test_spacer_valid_shapes_all_templates_and_limits(self):
+        self.assertEqual(c.PRIMITIVES["v4.spacer"], "spacer")
+        for template_id, slots in c.TEMPLATES.items():
+            with self.subTest(template=template_id):
+                self.assertEqual(slots["spacer"], (("v4.spacer",), False))
+        c.validate_group(group("v4.slider_row", [
+            slider_item(), spacer_item(width=480)]))
+        c.validate_group(group("v4.slider_with_state", [
+            slider_item(),
+            {"id": "auto", "slot": "state", "kind": "v4.state_button", "stateRev": 1,
+             "props": {"label": "Auto", "checked": False}},
+            spacer_item(width=0, grow=True),
+        ]))
+        c.validate_group(group("v4.action_tile", [
+            {"id": "action", "slot": "action", "kind": "v4.button", "stateRev": 1,
+             "props": {"label": "Reset"}},
+            spacer_item(grow=True),
+        ]))
+        c.validate_group(group("v4.split_tile", [
+            {"id": "boost", "slot": "action", "kind": "v4.split_state_button", "stateRev": 1,
+             "props": {"label": "Boost", "checked": False}},
+            spacer_item(width=1.5, grow=False, visible=False),
+        ]))
+        c.validate_group(group("v4.info_row", [
+            icon_item(),
+            {"id": "txt", "slot": "text", "kind": "v4.text", "stateRev": 1, "props": {"text": "OK"}},
+            spacer_item(width=0, grow=True, visible=True),
+        ]))
+        # Five items are accepted (existing max-items vector used five before spacer).
+        c.validate_group(group("v4.slider_row", [
+            slider_item(), icon_item(id="lead"),
+            {"id": "trail", "slot": "trail", "kind": "v4.slider_trailing_button", "stateRev": 1,
+             "props": {"mode": "click", "glyph": "\ue777"}},
+            {"id": "value", "slot": "value", "kind": "v4.text", "stateRev": 1,
+             "props": {"text": "x"}},
+            spacer_item(grow=True),
+        ]))
+
+    def test_spacer_invalid_props_semantics_and_slots(self):
+        def with_spacer(props, **override):
+            return group("v4.slider_row", [slider_item(), spacer_item(**props)], **override)
+
+        bad_props = [
+            ({}, "invalid_spacer"),
+            ({"width": 0}, "invalid_spacer"),
+            ({"width": 0, "grow": False}, "invalid_spacer"),
+            ({"width": -1}, "value_out_of_range"),
+            ({"width": -0.001}, "value_out_of_range"),
+            ({"width": 480.0001}, "value_out_of_range"),
+            ({"width": 481}, "value_out_of_range"),
+            ({"width": True}, "invalid_number"),
+            ({"width": "8"}, "invalid_number"),
+            ({"width": float("nan")}, "invalid_number"),
+            ({"width": float("inf")}, "invalid_number"),
+            ({"width": 1e12}, "invalid_number"),
+            ({"grow": 1}, "invalid_type"),
+            ({"grow": "true"}, "invalid_type"),
+            ({"grow": None}, "invalid_type"),
+            ({"width": 8, "glyph": "\ue777"}, "unknown_field"),
+            ({"width": 8, "automationName": "gap"}, "unknown_field"),
+            ({"width": 8, "enabled": True}, "unknown_field"),
+            ({"width": 8, "busy": False}, "unknown_field"),
+            ({"width": 8, "status": "ok"}, "unknown_field"),
+            ({"width": 8, "checked": True}, "unknown_field"),
+            ({"width": 8, "label": "gap"}, "unknown_field"),
+        ]
+        for props, code in bad_props:
+            with self.subTest(props=props):
+                self.assertCode(code, c.validate_group, with_spacer(props))
+        # invalid_spacer path is the props object.
+        with self.assertRaises(c.ControlV4Error) as cm:
+            c.validate_group(with_spacer({"width": 0}))
+        self.assertEqual((cm.exception.code, cm.exception.path), ("invalid_spacer", "$.items[1].props"))
+        # Non-finite JSON literal is rejected at parse time.
+        raw = (b'{"id":"fan","title":"x","template":"v4.slider_row","items":['
+               b'{"id":"duty","slot":"main","kind":"v4.slider","stateRev":1,"props":'
+               b'{"min":0,"max":100,"step":5,"value":40}},'
+               b'{"id":"gap","slot":"spacer","kind":"v4.spacer","stateRev":1,"props":{"width":NaN}}]}')
+        self.assertCode("non_finite_number", c.parse_group, raw)
+        # Only the `spacer` slot accepts the spacer primitive.
+        self.assertCode("invalid_kind", c.validate_group,
+                        group("v4.slider_row", [slider_item(), spacer_item(slot="main", grow=True)]))
+        self.assertCode("invalid_kind", c.validate_group,
+                        group("v4.action_tile", [
+                            {"id": "action", "slot": "action", "kind": "v4.button", "stateRev": 1,
+                             "props": {"label": "Reset"}},
+                            spacer_item(slot="badge", grow=True),
+                        ]))
+        self.assertCode("invalid_kind", c.validate_group,
+                        group("v4.info_row", [
+                            icon_item(slot="lead"), spacer_item(slot="text", grow=True),
+                            {"id": "t", "slot": "text", "kind": "v4.text", "stateRev": 1,
+                             "props": {"text": "x"}},
+                        ]))
+        self.assertCode("duplicate_slot", c.validate_group, group("v4.slider_row", [
+            slider_item(), spacer_item(item_id="gap1", grow=True), spacer_item(item_id="gap2", width=8)]))
 
     def test_trailing_mode_and_other_primitive_fields(self):
         base = {"id": "trail", "slot": "trail", "kind": "v4.slider_trailing_button", "stateRev": 1}
@@ -228,6 +331,45 @@ class V4ControlModelTests(unittest.TestCase):
             with self.subTest(code=code):
                 self.assertCode(code, c.validate_catalog, doc)
         self.assertCode("frame_too_large", c.parse_catalog, b" " * (c.MAX_CATALOG_BYTES + 1))
+
+    def test_catalog_spacer_capability_and_slot_limit(self):
+        cat = {
+            "schemaVersion": 4, "catalogVersion": "2026.12.27.1",
+            "primitives": {"v4.spacer": {"kernel": "spacer"}, "v4.slider": {"kernel": "slider"}},
+            "templates": {"v4.slider_row": {"slots": [
+                {"slot": "main", "primitive": ["v4.slider"], "required": True},
+                {"slot": "spacer", "primitive": ["v4.spacer"], "required": False},
+            ]}},
+        }
+        c.validate_catalog(cat)
+        x = copy.deepcopy(cat)
+        x["primitives"]["v4.spacer"]["kernel"] = "icon"
+        self.assertCode("invalid_kind", c.validate_catalog, x)
+        x = copy.deepcopy(cat)
+        x["templates"]["v4.slider_row"]["slots"][1]["primitive"] = ["v4.slider"]
+        self.assertCode("unknown_primitive", c.validate_catalog, x)
+        x = copy.deepcopy(cat)
+        x["templates"]["v4.slider_row"]["slots"][1]["required"] = True
+        self.assertCode("invalid_catalog", c.validate_catalog, x)
+        # Five slots are allowed; a sixth fails the compiled limit first.
+        slots5 = [
+            {"slot": "main", "primitive": ["v4.slider"], "required": True},
+            {"slot": "lead", "primitive": ["v4.icon"], "required": False},
+            {"slot": "trail", "primitive": ["v4.slider_trailing_button"], "required": False},
+            {"slot": "value", "primitive": ["v4.text"], "required": False},
+            {"slot": "spacer", "primitive": ["v4.spacer"], "required": False},
+        ]
+        self.assertEqual((c.MAX_ITEMS_PER_GROUP, c.MAX_SLOTS_PER_TEMPLATE), (5, 5))
+        cat5 = {
+            "schemaVersion": 4, "catalogVersion": "v",
+            "primitives": {"v4.slider": {"kernel": "slider"}},
+            "templates": {"v4.slider_row": {"slots": slots5}},
+        }
+        c.validate_catalog(cat5)
+        cat6 = copy.deepcopy(cat5)
+        cat6["templates"]["v4.slider_row"]["slots"].append(
+            {"slot": "main", "primitive": ["v4.slider"], "required": True})
+        self.assertCode("invalid_catalog", c.validate_catalog, cat6)
 
     def test_shared_cross_language_fixture(self):
         path = os.path.join(ROOT, "tests", "fixtures", "control_v4_shared.json")

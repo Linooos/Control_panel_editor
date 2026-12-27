@@ -61,7 +61,7 @@ bool is_supported_primitive_kind(std::string_view kind) {
     return kind == "v4.button" || kind == "v4.state_button" ||
            kind == "v4.split_state_button" || kind == "v4.icon" ||
            kind == "v4.text" || kind == "v4.slider" ||
-           kind == "v4.slider_trailing_button";
+           kind == "v4.slider_trailing_button" || kind == "v4.spacer";
 }
 
 namespace {
@@ -146,6 +146,10 @@ struct Props {
     bool show_value = true;
 
     std::string mode; // required for trailing, "click" | "toggle"
+
+    // v4.spacer (blank, transparent layout primitive; no events/automation)
+    double spacer_width = 0.0;
+    bool spacer_grow = false;
 };
 
 bool InList(std::string_view value, std::initializer_list<std::string_view> list) {
@@ -184,6 +188,9 @@ bool IsAllowedProp(std::string_view kind, std::string_view key) {
     if (kind == "v4.slider_trailing_button") {
         return InList(key, { "visible", "enabled", "automationName", "status", "statusText",
                              "errorCode", "mode", "checked", "glyph" });
+    }
+    if (kind == "v4.spacer") {
+        return InList(key, { "visible", "width", "grow" });
     }
     return false;
 }
@@ -476,6 +483,14 @@ private:
         if (key == "max") { out->saw_max = true; return ParseNumber(&out->max); }
         if (key == "step") { out->saw_step = true; return ParseNumber(&out->step); }
         if (key == "value") { out->saw_value = true; return ParseNumber(&out->value); }
+        if (key == "width") {
+            if (kind != "v4.spacer") return false;
+            return ParseNumber(&out->spacer_width);
+        }
+        if (key == "grow") {
+            if (kind != "v4.spacer") return false;
+            return ParseBool(&out->spacer_grow);
+        }
         if (key == "maxLines") {
             double d = 0.0;
             if (!ParseNumber(&d)) return false;
@@ -598,6 +613,13 @@ private:
             } else {
                 if (p.saw_checked) return false;
             }
+            return true;
+        }
+
+        if (kind == "v4.spacer") {
+            if (!std::isfinite(p.spacer_width) || p.spacer_width < 0.0 || p.spacer_width > 480.0)
+                return false;
+            if (!(p.spacer_width > 0.0) && !p.spacer_grow) return false;
             return true;
         }
         return false;
@@ -2423,6 +2445,82 @@ private:
     std::string m_gesture_id;
 };
 
+// ===========================================================================
+// v4.spacer: blank transparent layout element (no hit test, no focus, no events)
+// ===========================================================================
+
+class SpacerVisual final : public PrimitiveBase {
+public:
+    SpacerVisual(const ItemV4& item, wux::ElementTheme theme, PrimitiveCallbacks callbacks)
+        : PrimitiveBase(item.kind, theme, std::move(callbacks)) {
+        m_surface.Background(nullptr);
+        m_surface.BorderThickness(wux::ThicknessHelper::FromUniformLength(0.0));
+        m_surface.IsHitTestVisible(false);
+        m_surface.HorizontalAlignment(wux::HorizontalAlignment::Stretch);
+        m_surface.VerticalAlignment(wux::VerticalAlignment::Stretch);
+        m_surface.MinHeight(1.0);
+        set_root(m_surface);
+    }
+
+    void update(const ItemV4& item) override {
+        if (m_disposed) return;
+        if (item.kind != m_kind) {
+            FailClosed();
+            return;
+        }
+        Props parsed;
+        if (!ParseProps(m_kind, item.props_json, &parsed)) {
+            FailClosed();
+            return;
+        }
+        m_props = parsed;
+        m_item_id = item.id;
+        m_valid = true;
+        try {
+            if (!m_props.visible) {
+                m_surface.Visibility(wux::Visibility::Collapsed);
+                m_surface.Width(0.0);
+                m_surface.MinWidth(0.0);
+                return;
+            }
+            m_surface.Visibility(wux::Visibility::Visible);
+            if (m_props.spacer_grow) {
+                // Star column stretches a grow spacer to all spare width.
+                // A nonzero width is a minimum width in grow mode.
+                m_surface.Width(std::numeric_limits<double>::quiet_NaN());
+                m_surface.MinWidth(m_props.spacer_width > 0.0 ? m_props.spacer_width : 0.0);
+            } else {
+                m_surface.Width(m_props.spacer_width);
+                m_surface.MinWidth(m_props.spacer_width);
+            }
+        } catch (...) {
+            FailClosed();
+        }
+    }
+
+    // Spacer visibility is authoritative props.visible only; it has no
+    // interactive/offline waiting state and no pending semantics.
+    void set_offline(bool offline) override { m_offline = offline; }
+    void set_pending(const std::optional<PendingV4>&) override {}
+    void set_more_pending(const std::optional<PendingV4>&) override {}
+    void reset_preview() override {}
+
+    void FailClosed() {
+        m_valid = false;
+        try {
+            if (m_surface) {
+                m_surface.Visibility(wux::Visibility::Collapsed);
+                m_surface.Width(0.0);
+            }
+        } catch (...) {
+        }
+    }
+
+private:
+    Props m_props;
+    wuxc::Border m_surface;
+};
+
 } // namespace
 
 // ===========================================================================
@@ -2466,6 +2564,11 @@ std::shared_ptr<PrimitiveVisual> create_primitive(const ItemV4& item,
         if (item.kind == "v4.slider_trailing_button") {
             auto visual = std::make_shared<TrailingVisual>(item, theme, std::move(callbacks));
             visual->wire(visual);
+            visual->update(item);
+            return visual;
+        }
+        if (item.kind == "v4.spacer") {
+            auto visual = std::make_shared<SpacerVisual>(item, theme, std::move(callbacks));
             visual->update(item);
             return visual;
         }

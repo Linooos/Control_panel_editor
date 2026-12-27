@@ -227,10 +227,11 @@ Provider 发布 `checked:false, enabled:true, busy:false`。用户点击后原�
 ## 7. 原生视觉与 S1 继承事项
 
 - 继续使用实测方法（第 11/12 轮探针）：`GridViewItem` 96×88、margin 6/4、native segmented button 96×48、Light 色板等仅是已测基线，不当作所有状态的完整 token。
-- 七原语逐一完成原生实现/样式映射：
+- 八原语逐一完成原生实现/样式映射：
   - Button/StateButton/Split 区域复用原生按钮视觉，不自创粗边框灰底。
   - Slider 优先非插件原生模板/轨道；测量 label/value typography、禁用、键盘焦点。
   - SliderTrailingButton 与原生音量右侧图标按钮对齐。
+  - Spacer 保持透明、不可命中/不可聚焦、不进入自动化树；固定 DIP 宽度或吸收剩余空间。
 - 验收覆盖：Light/Dark/HighContrast、100%/125%/150%（至少 clone 可用范围）、焦点键盘、hover/pressed/checked/disabled/indeterminate（如适用）、离线灰显、长文本本地化。
 - S1 只有在逐原语截图/状态矩阵与对比结论齐全后通过；不再以单个截图声称 Gate 通过。
 
@@ -273,7 +274,7 @@ Provider 发布 `checked:false, enabled:true, busy:false`。用户点击后原�
 
 ### P2 — 原语契约与目录版本
 
-- 把七原语字段/状态/事件写成版本化 schema + 示例向量；明确 legacy `Slider/Button/Tile` 的映射和兼容策略。
+- 把八原语字段/状态/事件写成版本化 schema + 示例向量；明确 legacy `Slider/Button/Tile` 的映射和兼容策略。
 - 更新 `wcb.v2`/catalog 仅在向后兼容层下增量；不推倒现有 Hub/Provider 功能。
 - 为模板槽位、状态分层、事件去重/陈旧响应制定测试向量。
 - 验收：单元/契约测试；无效属性/超限模板拒绝；Provider 仍可发布既有样例。
@@ -360,7 +361,7 @@ Provider 发布 `checked:false, enabled:true, busy:false`。用户点击后原�
 6. **失效**：`enabled=false`、`busy=true`、离线、布局/lease epoch 变化、重连、UI 卸载均清除所有本地 pending/preview 并忽略旧 ack；恢复只显示最新 Provider 模型。Split 主区和 more 的 opId/确认互不阻塞；more 只产生自身事件。
 7. `busy`/`status` 是 Provider 模型；Renderer pending 是本地交互态；错误码只作诊断，不能由 Renderer 拼任意文案。首批不定义 indeterminate 三态。
 
-### 13.3 H1 — 七原语、事件与模板的闭集名称和上限
+### 13.3 H1 — 八原语、事件与模板的闭集名称和上限
 
 规范 id 固定如下（不再混用展示名与 kernel 名）：
 
@@ -373,14 +374,15 @@ Provider 发布 `checked:false, enabled:true, busy:false`。用户点击后原�
 | `v4.text` | `visible,text,typography,tone,maxLines` | 无 |
 | `v4.slider` | `visible,enabled,busy,min,max,step,value,unit,showValue,automationName` | `change(value,gestureId)`、`commit(value,gestureId,opId)` |
 | `v4.slider_trailing_button` | `visible,enabled,mode(click/toggle),checked,glyph,automationName` | `click` 或 `toggle(desired)` |
+| `v4.spacer` | `visible,width(0..480 DIP),grow`（至少 `width>0` 或 `grow=true`） | 无（透明、不可点击、不可聚焦） |
 
-首批编译模板 id 固定为 `v4.slider_row`、`v4.slider_with_state`、`v4.action_tile`、`v4.split_tile`、`v4.info_row`；每个模板声明必填/可选槽位与允许 primitive kind，Provider 不能增加槽位/布局/绑定表达式。事件出口由模板与 item id 静态决定，草稿/Provider 数据不含 handler/URL/命令/动作通道。
+首批编译模板 id 固定为 `v4.slider_row`、`v4.slider_with_state`、`v4.action_tile`、`v4.split_tile`、`v4.info_row`；每个模板声明必填/可选槽位与允许 primitive kind，且全部声明可选 `spacer` 槽（仅 `v4.spacer`，`required=false`），Provider 不能增加槽位/布局/绑定表达式。事件出口由模板与 item id 静态决定，草稿/Provider 数据不含 handler/URL/命令/动作通道。
 
 公共模型/协议元数据（不属于原语 props，单独闭集校验）：`stateRev` 由 Provider 模型承载；`ackOpId` 只在 Provider 权威 patch/ack 回显；`opId`/`gestureId` 只出现在 Renderer 发出事件及 ack 关联中。可交互原语可选 `status`（闭集 `ok|busy|warning|error|offline`）与 `statusText`（纯展示文本，非任意业务状态机）；`errorCode` 仅诊断枚举/短码，不直接渲染为自由文案。`v4.icon`/`v4.text` 不接受交互/ack 字段。
 
 冻结数值边界（P2 schema、Python Hub、C++ Hook、App 共享向量一致）：
 
-- id：`^[a-z][a-z0-9_.-]{0,47}$`，组内 item id 唯一；v4 初始上界不超过对应 v2 全局预算：provider≤32、group/provider≤16、items/group≤4、总 group≤64、catalog primitives≤128、templates≤64、slots/template≤4；v2 catalog≤128KiB/depth≤16、frame/snapshot≤256KiB 上限继续适用。
+- id：`^[a-z][a-z0-9_.-]{0,47}$`，组内 item id 唯一；v4 初始上界：provider≤32、group/provider≤16、items/group≤5、总 group≤64、catalog primitives≤128、templates≤64、slots/template≤5；v2 catalog≤128KiB/depth≤16、frame/snapshot≤256KiB 上限继续适用。
 - 文本：label/automationName≤128 Unicode scalar，statusText/status/unit/errorCode≤32，`v4.text.text`≤512；所有字段拒绝 C0/C1 控制符与 bidi 控制符。仅 `v4.text.text` 允许 LF 分行（输入 CRLF 规范化为 LF，不保留 CR/TAB）；其余所有文本字段为单行，TAB/CR/LF 全拒绝。所有文本只作纯文本，不解释 HTML/Markdown/样式。
 - glyph：只允许 catalog/编译表枚举的图标/字形与有限尺寸档；不接受字体族、图片、路径、URL。
 - 数值：有限 IEEE double，绝对值≤1e9；Slider `step>0`、`min<max`、`value` 必须量化且在范围内；`showValue` 等严格 bool；未知枚举/字段整项拒绝。
@@ -416,7 +418,7 @@ Provider 发布 `checked:false, enabled:true, busy:false`。用户点击后原�
 1. **G0 文档冻结**：PLAN-v4 DRAFT-2、ADR 0004、`mcp-v3` 退役声明；三路复审确认 C1/C2/H1/B1–B3 关闭。
 2. **P1a 用户界面纠偏 + M2 不可达 + MCP 基线补课**：只做示意预览；发布包/入口/工具面冻结；补 schema/裁剪/限速/URL/ACL 等 P1 Gate；保留页回归。
 3. **P2 契约与兼容 ADR 实施**：v4 命名空间/版本/legacy 适配、权威状态操作/确认、共享向量、双层校验；通过后才进入 P3。
-4. **P3 原语/模板/S1+S2**：七原语独立 C++/WinRT、五模板、真实输入/可访问性/主题/DPI 矩阵、L1Grid 故障注入与卸载恢复；未过不发布 v4 Hook。
+4. **P3 原语/模板/S1+S2**：八原语独立 C++/WinRT、五模板、真实输入/可访问性/主题/DPI 矩阵、L1Grid 故障注入与卸载恢复；未过不发布 v4 Hook。
 5. **P4 声明式草稿与示意/真实预览**：独立 `control_group_draft_*` spec/schema/存储/工具；真实预览需 P3 parity，否则只保留示意；无执行/无副作用金丝雀与安全回归。
 6. **P5 再评估**：统一管理器/后端/服务、旧 M2 去留、自定义布局 DSL 另案。
 

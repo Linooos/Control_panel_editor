@@ -29,10 +29,10 @@ inline constexpr std::size_t kControlV4MaxCatalogBytes = 128u * 1024u;
 inline constexpr int kControlV4MaxDepth = 16;
 inline constexpr int kControlV4MaxGroupsPerProvider = 16;
 inline constexpr int kControlV4MaxGroupsTotal = 64;
-inline constexpr int kControlV4MaxItemsPerGroup = 4;
+inline constexpr int kControlV4MaxItemsPerGroup = 5;
 inline constexpr int kControlV4MaxPrimitives = 128;
 inline constexpr int kControlV4MaxTemplates = 64;
-inline constexpr int kControlV4MaxSlotsPerTemplate = 4;
+inline constexpr int kControlV4MaxSlotsPerTemplate = 5;
 inline constexpr double kControlV4MaxAbsNumber = 1000000000.0;
 inline constexpr uint32_t kControlV4SchemaVersion = 4;
 

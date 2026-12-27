@@ -98,7 +98,7 @@ internal static class Program
 
                 V4GroupView fan = provider.Groups[0];
                 Check(fan.Id == "fan" && fan.Title == "Fan" && fan.Template == "v4.slider_row", "group fields");
-                Check(fan.Items.Count == 2, "fan item count");
+                Check(fan.Items.Count == 3, "fan item count");
 
                 V4ItemView duty = fan.Items[0];
                 Check(duty.Id == "duty" && duty.Slot == "main" && duty.Kind == "v4.slider", "slider identity");
@@ -118,6 +118,12 @@ internal static class Program
                 Check(boost.Pending != null && boost.Pending.OpId == "op:toggle-1" && boost.Pending.Type == "toggle", "toggle pending header");
                 Check(boost.Pending!.DesiredToggle == true && boost.Pending.DesiredValue == null, "toggle pending desired");
                 Check(boost.Pending.Deadline == 1001.5, "toggle pending deadline");
+
+                V4ItemView gap = fan.Items[2];
+                Check(gap.Id == "gap" && gap.Slot == "spacer" && gap.Kind == "v4.spacer", "spacer identity");
+                Check(gap.Props.Width == 0 && gap.Props.Grow == true, "spacer props");
+                Check(gap.Props.EffectiveWidth == 0 && gap.Props.EffectiveGrow, "spacer effective defaults");
+                Check(gap.Pending == null, "spacer has no pending");
 
                 V4GroupView presets = provider.Groups[1];
                 Check(presets.Id == "presets" && presets.Template == "v4.action_tile", "presets group");
@@ -149,10 +155,11 @@ internal static class Program
                 var catalog = result.Catalog!;
                 Check(catalog.SchemaVersion == 4, "catalog schemaVersion");
                 Check(catalog.CatalogVersion == "2026.12.27.1", "catalogVersion");
-                Check(catalog.Primitives.Count == 7, "primitive count");
+                Check(catalog.Primitives.Count == 8, "primitive count");
                 Check(catalog.Primitives["v4.slider"].Kernel == "slider", "slider kernel");
+                Check(catalog.Primitives["v4.spacer"].Kernel == "spacer", "spacer kernel");
                 Check(catalog.Templates.Count == 5, "template count");
-                Check(catalog.Templates["v4.slider_row"].Slots.Count == 4, "slider_row slots");
+                Check(catalog.Templates["v4.slider_row"].Slots.Count == 5, "slider_row slots");
                 Check(catalog.Templates["v4.action_tile"].Slots[0].Primitives.Contains("v4.state_button"), "action_tile slot primitives");
 
                 CapturedRequest[] requests = server.Requests;
@@ -809,12 +816,25 @@ internal static class Program
         };
         trailing["pending"] = TogglePending("op:toggle-1", true, 1001.5);
 
+        var spacer = new JsonObject
+        {
+            ["id"] = "gap",
+            ["slot"] = "spacer",
+            ["kind"] = "v4.spacer",
+            ["stateRev"] = 1,
+            ["props"] = new JsonObject
+            {
+                ["width"] = 0,
+                ["grow"] = true,
+            },
+        };
+
         return new JsonObject
         {
             ["id"] = "fan",
             ["title"] = "Fan",
             ["template"] = "v4.slider_row",
-            ["items"] = new JsonArray(slider, trailing),
+            ["items"] = new JsonArray(slider, trailing, spacer),
         };
     }
 
@@ -1006,6 +1026,7 @@ internal static class Program
                 ["v4.text"] = Kernel("text"),
                 ["v4.slider"] = Kernel("slider"),
                 ["v4.slider_trailing_button"] = Kernel("slider_trailing_button"),
+                ["v4.spacer"] = Kernel("spacer"),
             },
             ["templates"] = new JsonObject
             {
@@ -1013,24 +1034,29 @@ internal static class Program
                     ("main", true, new[] { "v4.slider" }),
                     ("lead", false, new[] { "v4.icon" }),
                     ("trail", false, new[] { "v4.slider_trailing_button" }),
-                    ("value", false, new[] { "v4.text" })),
+                    ("value", false, new[] { "v4.text" }),
+                    ("spacer", false, new[] { "v4.spacer" })),
                 ["v4.slider_with_state"] = TemplateNode(
                     ("main", true, new[] { "v4.slider" }),
                     ("state", true, new[] { "v4.state_button" }),
                     ("lead", false, new[] { "v4.icon" }),
-                    ("value", false, new[] { "v4.text" })),
+                    ("value", false, new[] { "v4.text" }),
+                    ("spacer", false, new[] { "v4.spacer" })),
                 ["v4.action_tile"] = TemplateNode(
                     ("action", true, new[] { "v4.button", "v4.state_button" }),
                     ("badge", false, new[] { "v4.icon" }),
-                    ("label", false, new[] { "v4.text" })),
+                    ("label", false, new[] { "v4.text" }),
+                    ("spacer", false, new[] { "v4.spacer" })),
                 ["v4.split_tile"] = TemplateNode(
                     ("action", true, new[] { "v4.split_state_button" }),
                     ("badge", false, new[] { "v4.icon" }),
-                    ("label", false, new[] { "v4.text" })),
+                    ("label", false, new[] { "v4.text" }),
+                    ("spacer", false, new[] { "v4.spacer" })),
                 ["v4.info_row"] = TemplateNode(
                     ("lead", true, new[] { "v4.icon" }),
                     ("text", true, new[] { "v4.text" }),
-                    ("action", false, new[] { "v4.button" })),
+                    ("action", false, new[] { "v4.button" }),
+                    ("spacer", false, new[] { "v4.spacer" })),
             },
         };
     }

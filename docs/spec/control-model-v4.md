@@ -28,7 +28,7 @@
 - 闭集顶层：`schemaVersion,catalogVersion,primitives,templates`；未知字段拒绝。
 - `schemaVersion` 必须为 4。
 - primitives/templates 只能引用编译期能力表；catalog 只能收窄，不能增加未知 primitive/template/slot/event。
-- 初始编译能力上限：primitives≤128、templates≤64、slots/template≤4；catalog 原始 UTF-8 字节≤128 KiB、depth≤16。
+- 初始编译能力上限：primitives≤128、templates≤64、slots/template≤5；catalog 原始 UTF-8 字节≤128 KiB、depth≤16。
 - v4 catalog 不包含样式、brush、XAML、脚本、URL、命令、事件目标或动态布局表达式；未知危险键一律拒绝。
 
 ### 1.2 ControlGroup model v4
@@ -57,7 +57,7 @@
 ```
 
 - group 闭集：`id,title,template,items`；title≤64 Unicode scalar 单行纯文本。
-- 每 provider≤16 groups、总 groups≤64、items/group≤4；group 内 item id 唯一、slot 唯一。
+- 每 provider≤16 groups、总 groups≤64、items/group≤5；group 内 item id 唯一、slot 唯一。
 - item 闭集：`id,slot,kind,stateRev,ackOpId?,props`。
   - `id`：`^[a-z][a-z0-9_.-]{0,47}$`。
   - `slot`：`^[a-z][a-z0-9_]{0,15}$`，必须属于模板声明的槽位。
@@ -99,6 +99,7 @@
 | `v4.text` | `visible,text,typography,tone,maxLines,automationName` |
 | `v4.slider` | `visible,enabled,busy,min,max,step,value,unit,showValue,automationName,status,statusText,errorCode` |
 | `v4.slider_trailing_button` | `visible,enabled,mode,checked,glyph,automationName,status,statusText,errorCode` |
+| `v4.spacer` | `visible,width,grow` |
 
 枚举：
 
@@ -121,17 +122,25 @@ Trailing：
 - `mode` 必填；`toggle` 时 `checked` 必填 bool；`click` 时 `checked` 必须省略。
 - `glyph` 必填。
 
+Spacer（空白透明布局原语）：
+
+- 仅允许 `visible`（bool，缺省 true）、`width`（有限 number，缺省 0，单位 DIP，范围 `0..480`，包含端点）、`grow`（bool，缺省 false）。
+- 至少满足 `width > 0` 或 `grow == true`，否则整项拒绝 `invalid_spacer`（path 为 `props`）；`width=0` 且 `grow=true` 合法，省略 `width` 且 `grow=true` 合法；`width=0` 且 `grow=false`（或两者均省略）拒绝。
+- `width` 非 number（含 bool）或非有限值 → `invalid_number`；`width < 0` 或 `width > 480` → `value_out_of_range`；`grow` 非 bool → `invalid_type`。
+- 无 `enabled,busy,status,statusText,errorCode,automationName,glyph,label` 等交互/文本字段；无 `checked` 等业务状态，无 pending/ack 语义，不产生任何事件。不可点击、不可聚焦、不进入自动化树，仅作为空白布局元素。
+- 布局语义：`width` 为固定/基准宽度（DIP），`grow=true` 时吸收所在行剩余空间；两者同时给出时以 `width` 为最小基准再拉伸填充；`visible=false` 时不渲染且不占位。
+
 ## 4. Template registry（首批编译闭集）
 
 | templateId | 槽位（required = 必填） |
 |---|---|
-| `v4.slider_row` | `main`: v4.slider required；`lead`: v4.icon；`trail`: v4.slider_trailing_button；`value`: v4.text |
-| `v4.slider_with_state` | `main`: v4.slider required；`state`: v4.state_button required；`lead`: v4.icon；`value`: v4.text |
-| `v4.action_tile` | `action`: v4.button 或 v4.state_button required；`badge`: v4.icon；`label`: v4.text |
-| `v4.split_tile` | `action`: v4.split_state_button required；`badge`: v4.icon；`label`: v4.text |
-| `v4.info_row` | `lead`: v4.icon required；`text`: v4.text required；`action`: v4.button |
+| `v4.slider_row` | `main`: v4.slider required；`lead`: v4.icon；`trail`: v4.slider_trailing_button；`value`: v4.text；`spacer`: v4.spacer |
+| `v4.slider_with_state` | `main`: v4.slider required；`state`: v4.state_button required；`lead`: v4.icon；`value`: v4.text；`spacer`: v4.spacer |
+| `v4.action_tile` | `action`: v4.button 或 v4.state_button required；`badge`: v4.icon；`label`: v4.text；`spacer`: v4.spacer |
+| `v4.split_tile` | `action`: v4.split_state_button required；`badge`: v4.icon；`label`: v4.text；`spacer`: v4.spacer |
+| `v4.info_row` | `lead`: v4.icon required；`text`: v4.text required；`action`: v4.button；`spacer`: v4.spacer |
 
-模板和 slot 必须完全来自上表；每个 slot 至多 1 个 item；必填 slot 缺失拒绝；额外 slot 拒绝。模板不在草稿/Provider 数据中定义，只引用 ID。
+模板和 slot 必须完全来自上表；每个 slot 至多 1 个 item；必填 slot 缺失拒绝；额外 slot 拒绝。所有五个模板都声明可选的 `spacer` 槽（`required=false`，只允许 `v4.spacer`），即使当前渲染器尚未在某模板消费该槽，schema 仍接受；`spacer` 槽在序列化顺序中追加在既有槽位之后。除 `spacer` 槽外的任何槽位都不接受 `v4.spacer`。模板不在草稿/Provider 数据中定义，只引用 ID。
 
 ## 5. 标准事件与权威确认
 
@@ -157,7 +166,7 @@ Trailing：
 
 1. 原始字节/JSON 解析：UTF-8 严格、拒绝重复 key、NaN/Infinity、depth>16 → `frame_too_large`/`invalid_json`/`duplicate_key`/`non_finite_number`/`too_deep`。
 2. 顶层/字段闭集 → `unknown_field`/`missing_field`/`invalid_type`。
-3. ID/字符串/数值/枚举/图标 → `invalid_id`/`invalid_text`/`text_too_long`/`invalid_glyph`/`invalid_number`/`value_out_of_range`/`not_quantized`/`invalid_enum`。
+3. ID/字符串/数值/枚举/图标/原语语义 → `invalid_id`/`invalid_text`/`text_too_long`/`invalid_glyph`/`invalid_number`/`value_out_of_range`/`not_quantized`/`invalid_enum`/`invalid_spacer`。
 4. 模板/槽位/kind → `unknown_template`/`unknown_slot`/`missing_slot`/`duplicate_slot`/`invalid_kind`/`too_many_items`。
 5. 任一失败整个 group/model fail-closed、零状态变化、无可交互部分渲染。
 

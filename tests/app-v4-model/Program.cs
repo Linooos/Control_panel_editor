@@ -12,6 +12,7 @@ internal static class Program
     {
         Console.OutputEncoding = Encoding.UTF8;
         RunValidTemplates();
+        RunSpacerRules();
         RunTypedDefaults();
         RunStrictJson();
         RunGroupAndItemClosure();
@@ -145,6 +146,143 @@ internal static class Program
             var parsed = ControlV4Validator.ParseGroup(Json(Group(items: new JsonArray(SliderItem(), trail))));
             Check(parsed.Items[1].Props.MoreEnabled == null && parsed.Items[1].Props.EffectiveMoreEnabled,
                 "moreEnabled default");
+        });
+    }
+
+    private static void RunSpacerRules()
+    {
+        Run("spacer.valid_width_grow_defaults_and_all_templates", () =>
+        {
+            var fixedRow = Group("v4.slider_row", new JsonArray(
+                SliderItem(),
+                SpacerItem(new JsonObject { ["width"] = 24 })));
+            var parsed = ControlV4Validator.ParseGroup(Json(fixedRow));
+            var gap = parsed.Items[1];
+            Check(gap.Kind == "v4.spacer" && gap.Slot == "spacer", "spacer identity");
+            Check(gap.Props.Width == 24 && gap.Props.EffectiveWidth == 24, "fixed width");
+            Check(gap.Props.Grow == null && !gap.Props.EffectiveGrow, "grow default false");
+            Check(gap.Props.Visible == null && gap.Props.EffectiveVisible, "visible default true");
+            Check(gap.Props.Enabled == null && gap.Props.AutomationName == null, "no interactive/default fields");
+
+            var growOnly = ControlV4Validator.ParseGroup(Json(Group("v4.action_tile", new JsonArray(
+                Item("action", "action", "v4.button", new JsonObject { ["label"] = "Reset" }),
+                SpacerItem(new JsonObject { ["grow"] = true })))));
+            var fill = growOnly.Items[1];
+            Check(fill.Props.Grow == true && fill.Props.EffectiveGrow, "grow true");
+            Check(fill.Props.Width == null && fill.Props.EffectiveWidth == 0, "width optional default 0");
+
+            var zeroGrow = ControlV4Validator.ParseGroup(Json(Group("v4.slider_row", new JsonArray(
+                SliderItem(),
+                SpacerItem(new JsonObject { ["width"] = 0, ["grow"] = true, ["visible"] = false })))));
+            Check(zeroGrow.Items[1].Props.Width == 0 && zeroGrow.Items[1].Props.Grow == true &&
+                  zeroGrow.Items[1].Props.EffectiveVisible == false, "width 0 + grow true accepted");
+
+            var maxWidth = ControlV4Validator.ParseGroup(Json(Group("v4.slider_row", new JsonArray(
+                SliderItem(),
+                SpacerItem(new JsonObject { ["width"] = 480, ["grow"] = false })))));
+            Check(maxWidth.Items[1].Props.Width == 480 && !maxWidth.Items[1].Props.EffectiveGrow, "width 480 max");
+
+            var withState = ControlV4Validator.ParseGroup(Json(Group("v4.slider_with_state", new JsonArray(
+                SliderItem(),
+                Item("auto", "state", "v4.state_button", new JsonObject { ["label"] = "Auto", ["checked"] = false }),
+                SpacerItem(new JsonObject { ["width"] = 1.5, ["visible"] = true })))));
+            Check(withState.Items[2].Props.Width == 1.5, "slider_with_state spacer");
+
+            var split = ControlV4Validator.ParseGroup(Json(Group("v4.split_tile", new JsonArray(
+                Item("boost", "action", "v4.split_state_button", new JsonObject { ["label"] = "Boost", ["checked"] = false }),
+                SpacerItem(new JsonObject { ["grow"] = true })))));
+            Check(split.Items[1].Props.Grow == true, "split_tile spacer");
+
+            var info = ControlV4Validator.ParseGroup(Json(Group("v4.info_row", new JsonArray(
+                IconItem(),
+                TextItem("t", "text", "OK"),
+                SpacerItem(new JsonObject { ["width"] = 0, ["grow"] = true })))));
+            Check(info.Items[2].Kind == "v4.spacer" && info.Items[2].Props.Grow == true, "info_row spacer");
+
+            var five = Group("v4.slider_row", new JsonArray(
+                SliderItem(),
+                IconItem(),
+                TrailingItem(new JsonObject { ["mode"] = "click", ["glyph"] = "\ue777" }),
+                TextItem("value", "value", "40%"),
+                SpacerItem(new JsonObject { ["grow"] = true })));
+            var parsedFive = ControlV4Validator.ParseGroup(Json(five));
+            Check(parsedFive.Items.Count == 5, "five items accepted");
+            var six = Group("v4.slider_row", new JsonArray(
+                SliderItem(), IconItem(id: "l1"), IconItem(id: "l2"), IconItem(id: "l3"),
+                IconItem(id: "l4"), IconItem(id: "l5")));
+            ExpectCode("too_many_items", () => ControlV4Validator.ParseGroup(Json(six)), "$.items");
+        });
+
+        Run("spacer.invalid_props_semantics_and_slots", () =>
+        {
+            JsonObject WithSpacer(JsonObject props, string slot = "spacer", string? template = null, JsonArray? items = null)
+                => template == null
+                    ? Group("v4.slider_row", items ?? new JsonArray(SliderItem(), SpacerItem(props, slot: slot)))
+                    : Group(template, items ?? new JsonArray(SliderItem(), SpacerItem(props, slot: slot)));
+
+            ExpectCode("invalid_spacer", () => ControlV4Validator.ParseGroup(Json(WithSpacer(new JsonObject()))),
+                "$.items[1].props");
+            ExpectCode("invalid_spacer", () => ControlV4Validator.ParseGroup(Json(WithSpacer(new JsonObject
+            {
+                ["width"] = 0,
+                ["grow"] = false,
+            }))), "$.items[1].props");
+            ExpectCode("invalid_spacer", () => ControlV4Validator.ParseGroup(Json(WithSpacer(new JsonObject
+            {
+                ["width"] = 0,
+            }))), "$.items[1].props");
+            foreach (double width in new[] { -1.0, 480.0001, 481.0 })
+            {
+                ExpectCode("value_out_of_range", () => ControlV4Validator.ParseGroup(Json(WithSpacer(new JsonObject
+                {
+                    ["width"] = width,
+                }))), "$.items[1].props.width");
+            }
+            foreach (JsonNode? width in new JsonNode?[] { true, "8" })
+            {
+                ExpectCode("invalid_number", () => ControlV4Validator.ParseGroup(Json(WithSpacer(new JsonObject
+                {
+                    ["width"] = width,
+                }))), "$.items[1].props.width");
+            }
+            ExpectCode("invalid_number", () => ControlV4Validator.ParseGroup(
+                Json(WithSpacer(new JsonObject { ["width"] = 8 })).Replace("\"width\":8", "\"width\":1e400")),
+                "$.items[1].props.width");
+            ExpectCode("non_finite_number", () => ControlV4Validator.ParseGroup(
+                Json(WithSpacer(new JsonObject { ["width"] = 8 })).Replace("\"width\":8", "\"width\":NaN")), "$");
+            foreach (JsonNode? grow in new JsonNode?[] { 1, "true", null })
+            {
+                ExpectCode("invalid_type", () => ControlV4Validator.ParseGroup(Json(WithSpacer(new JsonObject
+                {
+                    ["width"] = 8,
+                    ["grow"] = grow,
+                }))), "$.items[1].props.grow");
+            }
+            foreach (var (key, value) in new (string, JsonNode?)[]
+            {
+                ("glyph", "\ue777"), ("automationName", "gap"), ("enabled", true), ("busy", false),
+                ("status", "ok"), ("checked", true), ("label", "gap"),
+            })
+            {
+                var props = new JsonObject { ["width"] = 8 };
+                props[key] = value;
+                ExpectCode("unknown_field", () => ControlV4Validator.ParseGroup(Json(WithSpacer(props))),
+                    "$.items[1].props." + key);
+            }
+            // Spacer only fits the optional `spacer` slot.
+            ExpectCode("invalid_kind", () => ControlV4Validator.ParseGroup(Json(Group("v4.slider_row",
+                new JsonArray(SliderItem(), SpacerItem(new JsonObject { ["grow"] = true }, slot: "main"))))),
+                "$.items[1].kind");
+            ExpectCode("invalid_kind", () => ControlV4Validator.ParseGroup(Json(Group("v4.action_tile",
+                new JsonArray(
+                    Item("action", "action", "v4.button", new JsonObject { ["label"] = "Reset" }),
+                    SpacerItem(new JsonObject { ["grow"] = true }, slot: "badge"))))), "$.items[1].kind");
+            ExpectCode("invalid_kind", () => ControlV4Validator.ParseGroup(Json(Group("v4.info_row",
+                new JsonArray(IconItem(), SpacerItem(new JsonObject { ["grow"] = true }, slot: "text"))))),
+                "$.items[1].kind");
+            ExpectCode("duplicate_slot", () => ControlV4Validator.ParseGroup(Json(Group("v4.slider_row",
+                new JsonArray(SliderItem(), SpacerItem(new JsonObject { ["grow"] = true }, id: "gap1"),
+                    SpacerItem(new JsonObject { ["width"] = 8 }, id: "gap2"))))), "$.items[2].slot");
         });
     }
 
@@ -624,7 +762,8 @@ internal static class Program
         Run("template.item_cardinality", () =>
         {
             ExpectCode("too_many_items", () => ControlV4Validator.ParseGroup(Json(Group("v4.slider_row", new JsonArray(
-                SliderItem(), IconItem(id: "l1"), IconItem(id: "l2"), IconItem(id: "l3"), IconItem(id: "l4"))))), "$.items");
+                SliderItem(), IconItem(id: "l1"), IconItem(id: "l2"), IconItem(id: "l3"), IconItem(id: "l4"),
+                IconItem(id: "l5"))))), "$.items");
             ExpectCode("too_many_items", () => ControlV4Validator.ParseGroup(Json(Group(items: new JsonArray()))), "$.items");
             ExpectCode("too_many_items", () => ControlV4Validator.ParseGroup(Json(Group(mutate: g => g["items"] = "x"))), "$.items");
         });
@@ -835,6 +974,7 @@ internal static class Program
                 prim["v4.split_state_button"] = new JsonObject { ["kernel"] = "split_state_button" };
                 prim["v4.text"] = new JsonObject { ["kernel"] = "text" };
                 prim["v4.slider_trailing_button"] = new JsonObject { ["kernel"] = "slider_trailing_button" };
+                prim["v4.spacer"] = new JsonObject { ["kernel"] = "spacer" };
                 var templates = (JsonObject)c["templates"]!;
                 templates["v4.action_tile"] = TemplateNode(("action", true, new[] { "v4.button", "v4.state_button" }));
                 templates["v4.split_tile"] = TemplateNode(("action", true, new[] { "v4.split_state_button" }));
@@ -842,9 +982,9 @@ internal static class Program
                 templates["v4.slider_with_state"] = TemplateNode(("main", true, new[] { "v4.slider" }), ("state", true, new[] { "v4.state_button" }));
             }));
             var parsedFull = ControlV4Validator.ParseCatalog(full);
-            Check(parsedFull.Primitives.Count == 7 && parsedFull.Templates.Count == 5, "full catalog");
+            Check(parsedFull.Primitives.Count == 8 && parsedFull.Templates.Count == 5, "full catalog");
             var viaElement = ControlV4Validator.ValidateCatalog(JsonDocument.Parse(full).RootElement);
-            Check(viaElement.Primitives.Count == 7, "catalog via JsonElement");
+            Check(viaElement.Primitives.Count == 8, "catalog via JsonElement");
         });
 
         Run("catalog.closed_fields_and_version", () =>
@@ -892,8 +1032,28 @@ internal static class Program
             ExpectCode("invalid_catalog", () => ControlV4Validator.ParseCatalog(Json(ValidCatalog(c => c["templates"] = tooManyTemplates))), "$.templates");
 
             ExpectCode("invalid_catalog", () => ControlV4Validator.ParseCatalog(Json(ValidCatalog(c =>
-                SetSlots(c, "v4.slider_row", new JsonArray(Slot("main", true, "v4.slider"), Slot("lead", false, "v4.icon"), Slot("trail", false, "v4.slider_trailing_button"), Slot("value", false, "v4.text"), Slot("extra", false, "v4.icon")))))),
+                SetSlots(c, "v4.slider_row", new JsonArray(
+                    Slot("main", true, "v4.slider"), Slot("lead", false, "v4.icon"),
+                    Slot("trail", false, "v4.slider_trailing_button"), Slot("value", false, "v4.text"),
+                    Slot("spacer", false, "v4.spacer"), Slot("extra", false, "v4.icon")))))),
                 "$.templates.v4.slider_row.slots");
+
+            // Five compiled slots are accepted; the spacer slot only allows v4.spacer.
+            var fiveSlots = ControlV4Validator.ParseCatalog(Json(ValidCatalog(c =>
+            {
+                ((JsonObject)c["primitives"]!)["v4.spacer"] = new JsonObject { ["kernel"] = "spacer" };
+                SetSlots(c, "v4.slider_row", new JsonArray(
+                    Slot("main", true, "v4.slider"), Slot("lead", false, "v4.icon"),
+                    Slot("trail", false, "v4.slider_trailing_button"), Slot("value", false, "v4.text"),
+                    Slot("spacer", false, "v4.spacer")));
+            })));
+            Check(fiveSlots.Templates["v4.slider_row"].Slots.Count == 5, "five slots accepted");
+            Check(fiveSlots.Templates["v4.slider_row"].Slots[4].Primitives.SequenceEqual(new[] { "v4.spacer" }),
+                "spacer slot primitive");
+            ExpectCode("unknown_primitive", () => ControlV4Validator.ParseCatalog(Json(ValidCatalog(c =>
+                SetSlots(c, "v4.slider_row", new JsonArray(
+                    Slot("main", true, "v4.slider"), Slot("spacer", false, "v4.icon")))))),
+                "$.templates.v4.slider_row.slots[1].primitive[0]");
 
             ExpectCode("unknown_slot", () => ControlV4Validator.ParseCatalog(Json(ValidCatalog(c =>
                 SetSlots(c, "v4.slider_row", new JsonArray(Slot("main", true, "v4.slider"), Slot("oops", false, "v4.icon")))))),
@@ -962,8 +1122,8 @@ internal static class Program
         Run("fixture.header", () =>
         {
             Check(fixture.GetProperty("schemaVersion").GetInt32() == 1, "fixture schemaVersion");
-            Check(fixture.GetProperty("validGroups").GetArrayLength() == 6, "fixture validGroups count");
-            Check(fixture.GetProperty("invalidGroups").GetArrayLength() == 29, "fixture invalidGroups count");
+            Check(fixture.GetProperty("validGroups").GetArrayLength() == 8, "fixture validGroups count");
+            Check(fixture.GetProperty("invalidGroups").GetArrayLength() == 42, "fixture invalidGroups count");
             Check(fixture.GetProperty("validEvents").GetArrayLength() == 5, "fixture validEvents count");
             Check(fixture.GetProperty("invalidEvents").GetArrayLength() == 8, "fixture invalidEvents count");
         });
@@ -973,7 +1133,7 @@ internal static class Program
             string raw = fixture.GetProperty("catalog").GetRawText();
             var catalog = ControlV4Validator.ParseCatalog(raw);
             Check(catalog.SchemaVersion == 4, "fixture catalog version");
-            Check(catalog.Primitives.Count == 7, "fixture catalog primitives");
+            Check(catalog.Primitives.Count == 8, "fixture catalog primitives");
             Check(catalog.Templates.Count == 5, "fixture catalog templates");
             var viaElement = ControlV4Validator.ValidateCatalog(fixture.GetProperty("catalog"));
             Check(viaElement.Templates.Count == 5, "fixture catalog via JsonElement");
@@ -1181,6 +1341,9 @@ internal static class Program
 
     private static JsonObject TrailingItem(JsonObject props, string id = "trail", string slot = "trail")
         => Item(id, slot, "v4.slider_trailing_button", props);
+
+    private static JsonObject SpacerItem(JsonObject props, string id = "gap", string slot = "spacer")
+        => Item(id, slot, "v4.spacer", props);
 
     private static JsonObject Item(string id, string slot, string kind, JsonObject props, long stateRev = 1)
         => new()

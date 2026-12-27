@@ -74,6 +74,10 @@ def icon_item(rev=1, glyph="\ue9ca", **override):
     return item
 
 
+def spacer_item(rev=1, item_id="gap", slot="spacer", **props):
+    return {"id": item_id, "slot": slot, "kind": "v4.spacer", "stateRev": rev, "props": dict(props)}
+
+
 def make_group(template="v4.slider_row", items=None, gid="fan", title="风扇控制", **override):
     group = {"id": gid, "title": title, "template": template,
              "items": items if items is not None else [slider_item()]}
@@ -132,8 +136,9 @@ class V4CatalogRuntimeTests(unittest.TestCase):
         self.assertEqual(set(doc["templates"]), set(v4.TEMPLATES))
         # Returned document is a detached copy; the snapshot stays immutable.
         doc["templates"]["v4.slider_row"]["slots"].clear()
-        self.assertEqual(set(snap.document()["templates"]["v4.slider_row"]["slots"][i]["slot"] for i in range(4)),
-                         {"main", "lead", "trail", "value"})
+        self.assertEqual({s["slot"] for s in snap.document()["templates"]["v4.slider_row"]["slots"]},
+                         {"main", "lead", "trail", "value", "spacer"})
+        self.assertIn("v4.spacer", snap.document()["primitives"])
         # dict, bytes and path loaders all validate through control_v4.
         rt = ControlV4Runtime(compiled_default_catalog())
         self.assertEqual(rt.catalog_document(), snap.document())
@@ -306,7 +311,7 @@ class ProviderAndGroupTests(RuntimeBase):
         del g["template"]
         cases.append(("missing_field", g, "missing_field"))
         cases.append(("bad_title", make_group(gid="g2", title="a\nb"), "invalid_text"))
-        cases.append(("too_many_items", make_group(gid="g2", items=[slider_item()] * 5), "too_many_items"))
+        cases.append(("too_many_items", make_group(gid="g2", items=[slider_item()] * 6), "too_many_items"))
         cases.append(("bad_template", make_group(gid="g2", template="v4.nope"), "unknown_template"))
         second = slider_item()
         second["id"] = "duty2"
@@ -406,6 +411,64 @@ class ProviderAndGroupTests(RuntimeBase):
         self.assertEqual(rt2.publish_group("p0", make_group(gid="g00", title="new"))["result"], "replaced")
         rt2.unregister_provider("p3")
         self.assertEqual(rt2.publish_group("p4", make_group(gid="g00"))["result"], "created")
+
+    def test_spacer_publish_patch_full_group_and_no_events(self):
+        res = self.rt.publish_group("fan", make_group(
+            gid="spacer_demo", template="v4.slider_row",
+            items=[slider_item(rev=1), spacer_item(rev=1, width=16, grow=False)]))
+        self.assertEqual((res["result"], res["ok"]), ("created", True))
+        snap = self.rt.snapshot_v4("fan")
+        gap = self.item_dto(snap, "spacer_demo", "gap")
+        self.assertEqual((gap["kind"], gap["slot"], gap["stateRev"]), ("v4.spacer", "spacer", 1))
+        self.assertEqual(gap["props"], {"width": 16, "grow": False})
+        self.assertNotIn("pending", gap)
+        # Authoritative patches may adjust width/grow; width=0 + grow=true is valid.
+        patched = self.rt.patch_item("fan", "spacer_demo", spacer_item(rev=2, width=0, grow=True))
+        self.assertEqual((patched["result"], patched["pending"]), ("accepted", None))
+        gap = self.item_dto(self.rt.snapshot_v4("fan"), "spacer_demo", "gap")
+        self.assertEqual((gap["stateRev"], gap["props"]), (2, {"width": 0, "grow": True}))
+        self.assertNotIn("ackOpId", gap)
+        # Invalid spacer patches fail closed with zero state change.
+        before = self.rt.snapshot_v4()
+        for payload, code in [
+            (spacer_item(rev=3, width=0, grow=False), "invalid_spacer"),
+            (spacer_item(rev=3), "invalid_spacer"),
+            (spacer_item(rev=3, width=-1), "value_out_of_range"),
+            (spacer_item(rev=3, width=481), "value_out_of_range"),
+            (spacer_item(rev=3, grow=1), "invalid_type"),
+            (spacer_item(rev=3, width=8, glyph="\ue777"), "unknown_field"),
+            (spacer_item(rev=3, width=8, enabled=True), "unknown_field"),
+        ]:
+            with self.subTest(code=code, payload=payload):
+                self.assertControlError(code, self.rt.patch_item, "fan", "spacer_demo", payload)
+                self.assertEqual(self.rt.snapshot_v4(), before)
+        # Spacer is non-interactive: every event type is rejected without pending/queue/opId use.
+        for ev in [
+            toggle_event("spacer_demo", "gap", "sp:1", True),
+            click_event("spacer_demo", "gap", "sp:2"),
+            more_event("spacer_demo", "gap", "sp:3"),
+            change_event("spacer_demo", "gap", "spg", 5),
+            commit_event("spacer_demo", "gap", "spg", 5, "sp:4"),
+        ]:
+            with self.subTest(event=ev["type"]):
+                self.assertAuthorityError("unsupported_event", self.rt.handle_event, "fan", ev, now=1.0)
+        self.assertEqual(self.rt.poll_provider_events("fan", drain=False), [])
+        self.assertNotIn("pending", self.item_dto(self.rt.snapshot_v4("fan"), "spacer_demo", "gap"))
+        # Five items fill all five slots of slider_row and are accepted.
+        five = make_group(gid="full_five", template="v4.slider_row", items=[
+            slider_item(),
+            icon_item(),
+            {"id": "trail", "slot": "trail", "kind": "v4.slider_trailing_button", "stateRev": 1,
+             "props": {"mode": "click", "glyph": "\ue777"}},
+            {"id": "value", "slot": "value", "kind": "v4.text", "stateRev": 1,
+             "props": {"text": "40%"}},
+            spacer_item(grow=True),
+        ])
+        self.assertEqual(self.rt.publish_group("fan", five)["result"], "created")
+        self.assertEqual(len(self.group_dto(self.rt.snapshot_v4("fan"), "full_five")["items"]), 5)
+        # A sixth item is rejected by the raised 5-item limit.
+        six = make_group(gid="full_six", template="v4.slider_row", items=five["items"] + [spacer_item(grow=True)])
+        self.assertControlError("too_many_items", self.rt.publish_group, "fan", six)
 
 
 class PatchAndAckTests(RuntimeBase):

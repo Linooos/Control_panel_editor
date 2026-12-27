@@ -1032,6 +1032,8 @@ public sealed class ControlGroupDraftStore
             Unit = props.Unit,
             ShowValue = props.ShowValue,
             Mode = props.Mode,
+            Width = props.Width,
+            Grow = props.Grow,
         };
 
     private static ParsedDraft ValidateEnvelopeBytesForWrite(byte[] envelopeUtf8)
@@ -1249,6 +1251,9 @@ public sealed class ControlGroupDraftStore
         WriteString(writer, "unit", props.Unit);
         WriteBool(writer, "showValue", props.ShowValue);
         WriteString(writer, "mode", props.Mode);
+        if (props.Width.HasValue)
+            writer.WriteNumber("width", props.Width.Value);
+        WriteBool(writer, "grow", props.Grow);
         writer.WriteEndObject();
     }
 

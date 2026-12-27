@@ -1328,8 +1328,8 @@ internal static class Program
                 versionEnum[0]!.GetValue<int>() != 1)
                 return name + ": draftSchemaVersion must be enum [1]";
             var items = ep["items"]!.AsObject();
-            if (items["type"]?.GetValue<string>() != "array" || items["minItems"]?.GetValue<int>() != 1 || items["maxItems"]?.GetValue<int>() != 4)
-                return name + ": items must be an array of 1..4";
+            if (items["type"]?.GetValue<string>() != "array" || items["minItems"]?.GetValue<int>() != 1 || items["maxItems"]?.GetValue<int>() != 5)
+                return name + ": items must be an array of 1..5";
             var item = items["items"]!.AsObject();
             if (!SameSet((JsonArray)item["required"]!, new[] { "id", "slot", "kind", "props" }))
                 return name + ": item required mismatch";
@@ -1340,10 +1340,10 @@ internal static class Program
                 return name + ": item id must have pattern + maxLength 48";
             if (ip["slot"]!["pattern"]?.GetValue<string>() != "^[a-z][a-z0-9_]{0,15}$" || ip["slot"]!["maxLength"]?.GetValue<int>() != 16)
                 return name + ": slot must have pattern + maxLength 16";
-            if (ip["kind"]!["enum"] is not JsonArray kindEnum || kindEnum.Count != 7)
-                return name + ": kind enum must list the 7 v4 primitives";
-            if (ip["props"]!["anyOf"] is not JsonArray branches || branches.Count != 7)
-                return name + ": props union must have 7 closed branches";
+            if (ip["kind"]!["enum"] is not JsonArray kindEnum || kindEnum.Count != 8)
+                return name + ": kind enum must list the 8 v4 primitives";
+            if (ip["props"]!["anyOf"] is not JsonArray branches || branches.Count != 8)
+                return name + ": props union must have 8 closed branches";
         }
         return null;
     }

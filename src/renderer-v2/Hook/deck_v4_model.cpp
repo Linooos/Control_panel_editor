@@ -83,6 +83,7 @@ private:
     bool seen_min_ = false, seen_max_ = false, seen_step_ = false, seen_value_ = false;
     bool seen_text_ = false, seen_mode_ = false, seen_trailing_glyph_ = false;
     bool seen_checked_ = false;
+    bool seen_spacer_width_ = false;
     std::unordered_set<std::string> seen_keys_;
 
     void SkipWs() {
@@ -107,6 +108,9 @@ private:
             if (!seen_mode_ || !seen_trailing_glyph_ || out_.trailing_glyph.empty()) return Fail(err, "missing_field");
             if (out_.trailing_mode == TrailingModeV4::Toggle && !seen_checked_) return Fail(err, "missing_field");
             if (out_.trailing_mode == TrailingModeV4::Click && seen_checked_) return Fail(err, "unknown_field");
+        }
+        if (out_.kind == "v4.spacer") {
+            if (!(out_.spacer_width > 0.0) && !out_.spacer_grow) return Fail(err, "invalid_spacer");
         }
         return true;
     }
@@ -193,6 +197,9 @@ private:
     }
 
     static bool AllowedField(const std::string& kind, const std::string& key) {
+        if (kind == "v4.spacer") {
+            return key == "visible" || key == "width" || key == "grow";
+        }
         if (key == "visible" || key == "automationName") return true;
         const bool interactive = kind == "v4.button" || kind == "v4.state_button" ||
                                  kind == "v4.split_state_button" || kind == "v4.slider" ||
@@ -270,6 +277,14 @@ private:
             seen_mode_ = true;
             return true;
         }
+        if (key == "width") {
+            seen_spacer_width_ = true;
+            if (!ReadDouble(out_.spacer_width)) return Fail(err, "invalid_number");
+            if (out_.spacer_width < 0.0 || out_.spacer_width > 480.0)
+                return Fail(err, "value_out_of_range");
+            return true;
+        }
+        if (key == "grow") return RequireBool(out_.spacer_grow, err);
         return Fail(err, "unknown_field");
     }
 
@@ -284,7 +299,7 @@ private:
 bool IsKnownKind(const std::string& k) {
     return k == "v4.button" || k == "v4.state_button" || k == "v4.split_state_button" ||
            k == "v4.icon" || k == "v4.text" || k == "v4.slider" ||
-           k == "v4.slider_trailing_button";
+           k == "v4.slider_trailing_button" || k == "v4.spacer";
 }
 
 void AppendJsonString(std::string& out, std::string_view s) {

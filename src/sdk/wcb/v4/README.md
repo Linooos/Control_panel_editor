@@ -72,7 +72,8 @@ g = v4.group(
 )
 ```
 
-另有 `button_item`、`text_item`、`icon_item`。辅助函数只拼普通 dict；
+另有 `button_item`、`text_item`、`icon_item`、`spacer_item`（`width` 0..480 DIP
+且至少 `width > 0` 或 `grow=True`）。辅助函数只拼普通 dict；
 模板/槽位/闭集 props/数值量化仍以 Hub 返回的错误为准。
 
 ## 错误映射

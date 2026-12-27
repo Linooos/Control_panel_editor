@@ -1,7 +1,7 @@
 #pragma once
 // deck_primitives_v4.h - native WinUI 3 primitives for Control Model v4.
 //
-// This unit is the visual layer only. It creates the seven closed-set v4
+// This unit is the visual layer only. It creates the eight closed-set v4
 // primitives from an ItemV4 (validated `props_json`), paints their local
 // visual state, and reports user intent through PrimitiveCallbacks. It never
 // parses Hub envelopes, decides business state, sends network traffic, or
@@ -46,6 +46,8 @@
 //   * v4.slider: "commit" (keeps the local/preview value and shows a spinner;
 //     a new drag remains possible unless disabled/busy/offline).
 //   * v4.slider_trailing_button: "click" or "toggle" matching its mode.
+//   * v4.spacer: transparent, non-hit-test, non-focusable blank layout element;
+//     fixed DIP width or star-grow stretch; no events or pending semantics.
 //
 // Local state:
 //   * checked is always the last authoritative value. Clicking a state button
@@ -187,7 +189,7 @@ public:
     virtual void dispose() = 0;
 };
 
-// True for exactly the seven compiled v4 kinds.
+// True for exactly the eight compiled v4 kinds.
 bool is_supported_primitive_kind(std::string_view kind);
 
 // Create one native visual. theme should be the host's ActualTheme (Light or

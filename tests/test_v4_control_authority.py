@@ -148,6 +148,26 @@ class AuthorityTests(unittest.TestCase):
         bad["kind"] = "v4.button"
         self.assertAuthority("kind_changed", t.apply_authoritative, bad)
 
+    def test_spacer_non_interactive_no_pending_or_events(self):
+        t = AuthorityTracker("fan")
+        spacer = {"id": "gap", "slot": "spacer", "kind": "v4.spacer", "stateRev": 1,
+                  "props": {"visible": True, "width": 0, "grow": True}}
+        self.assertEqual(t.apply_authoritative(spacer), "accepted")
+        display = t.get_display("gap")
+        self.assertIsNone(display["pending"])
+        self.assertEqual(display["authoritative"]["props"], {"visible": True, "width": 0, "grow": True})
+        self.assertAuthority("unsupported_event", t.request_toggle, "gap", True, "1:1", 0.0)
+        self.assertAuthority("unsupported_event", t.request_ephemeral, "gap", "1:2")
+        self.assertAuthority("unsupported_event", t.request_ephemeral, "gap", "1:3", more=True)
+        self.assertAuthority("unsupported_event", t.preview_change, "gap", 10, "g1")
+        self.assertAuthority("unsupported_event", t.request_commit, "gap", 10, "g1", "1:4", 0.0)
+        self.assertIsNone(t.get_display("gap")["pending"])
+        # Authoritative updates remain plain state updates (no ack is ever synthesized).
+        self.assertEqual(t.apply_authoritative({**spacer, "stateRev": 2, "props": {"width": 32}}), "accepted")
+        self.assertEqual(t.get_display("gap")["authoritative"]["props"], {"width": 32})
+        self.assertIsNone(t.get_display("gap")["pending"])
+        self.assertEqual(t.tick(100.0), [])
+
 
 class SliderLaneTests(unittest.TestCase):
     def change(self, g, v):

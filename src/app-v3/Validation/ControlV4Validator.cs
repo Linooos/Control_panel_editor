@@ -98,12 +98,16 @@ public sealed class ControlPropsV4
     public string? Unit { get; init; }
     public bool? ShowValue { get; init; }
     public string? Mode { get; init; }
+    public double? Width { get; init; }
+    public bool? Grow { get; init; }
 
     public bool EffectiveVisible => Visible ?? true;
     public bool EffectiveEnabled => Enabled ?? true;
     public bool EffectiveBusy => Busy ?? false;
     public bool EffectiveShowValue => ShowValue ?? true;
     public bool EffectiveMoreEnabled => MoreEnabled ?? true;
+    public double EffectiveWidth => Width ?? 0.0;
+    public bool EffectiveGrow => Grow ?? false;
 }
 
 public sealed class ControlEventV4
@@ -126,10 +130,10 @@ public static class ControlV4Validator
     public const int MaxDepth = 16;
     public const int MaxGroupsPerProvider = 16;
     public const int MaxGroupsTotal = 64;
-    public const int MaxItemsPerGroup = 4;
+    public const int MaxItemsPerGroup = 5;
     public const int MaxPrimitives = 128;
     public const int MaxTemplates = 64;
-    public const int MaxSlotsPerTemplate = 4;
+    public const int MaxSlotsPerTemplate = 5;
     public const double MaxAbsNumber = 1_000_000_000.0;
 
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
@@ -162,6 +166,7 @@ public static class ControlV4Validator
         ["v4.text"] = "text",
         ["v4.slider"] = "slider",
         ["v4.slider_trailing_button"] = "slider_trailing_button",
+        ["v4.spacer"] = "spacer",
     };
 
     private static readonly Dictionary<string, HashSet<string>> PropsByKind = new(StringComparer.Ordinal)
@@ -173,6 +178,7 @@ public static class ControlV4Validator
         ["v4.text"] = Set("visible", "text", "typography", "tone", "maxLines", "automationName"),
         ["v4.slider"] = With(CommonInteractive, "busy", "min", "max", "step", "value", "unit", "showValue"),
         ["v4.slider_trailing_button"] = With(CommonInteractive, "mode", "checked", "glyph"),
+        ["v4.spacer"] = Set("visible", "width", "grow"),
     };
 
     private static readonly Dictionary<string, TemplateSpec> TemplateSpecs = new(StringComparer.Ordinal)
@@ -182,28 +188,33 @@ public static class ControlV4Validator
             new SlotSpec("main", true, "v4.slider"),
             new SlotSpec("lead", false, "v4.icon"),
             new SlotSpec("trail", false, "v4.slider_trailing_button"),
-            new SlotSpec("value", false, "v4.text")),
+            new SlotSpec("value", false, "v4.text"),
+            new SlotSpec("spacer", false, "v4.spacer")),
         ["v4.slider_with_state"] = new TemplateSpec(
             "v4.slider_with_state",
             new SlotSpec("main", true, "v4.slider"),
             new SlotSpec("state", true, "v4.state_button"),
             new SlotSpec("lead", false, "v4.icon"),
-            new SlotSpec("value", false, "v4.text")),
+            new SlotSpec("value", false, "v4.text"),
+            new SlotSpec("spacer", false, "v4.spacer")),
         ["v4.action_tile"] = new TemplateSpec(
             "v4.action_tile",
             new SlotSpec("action", true, "v4.button", "v4.state_button"),
             new SlotSpec("badge", false, "v4.icon"),
-            new SlotSpec("label", false, "v4.text")),
+            new SlotSpec("label", false, "v4.text"),
+            new SlotSpec("spacer", false, "v4.spacer")),
         ["v4.split_tile"] = new TemplateSpec(
             "v4.split_tile",
             new SlotSpec("action", true, "v4.split_state_button"),
             new SlotSpec("badge", false, "v4.icon"),
-            new SlotSpec("label", false, "v4.text")),
+            new SlotSpec("label", false, "v4.text"),
+            new SlotSpec("spacer", false, "v4.spacer")),
         ["v4.info_row"] = new TemplateSpec(
             "v4.info_row",
             new SlotSpec("lead", true, "v4.icon"),
             new SlotSpec("text", true, "v4.text"),
-            new SlotSpec("action", false, "v4.button")),
+            new SlotSpec("action", false, "v4.button"),
+            new SlotSpec("spacer", false, "v4.spacer")),
     };
 
     private static readonly string[] GroupRequired = { "id", "title", "template", "items" };
@@ -572,6 +583,8 @@ public static class ControlV4Validator
         double? sliderValue = null;
         string? unit = null;
         string? mode = null;
+        double? width = null;
+        bool? grow = null;
 
         if (props.TryGet("visible", out var v))
             visible = ExpectBool(v, path + ".visible");
@@ -676,6 +689,25 @@ public static class ControlV4Validator
                 throw Err("unknown_field", path + ".checked");
             }
         }
+        else if (kind == "v4.spacer")
+        {
+            double spacerWidth = 0.0;
+            if (props.TryGet("width", out var widthValue))
+            {
+                width = ExpectNumber(widthValue, path + ".width");
+                if (width.Value < 0.0 || width.Value > 480.0)
+                    throw Err("value_out_of_range", path + ".width");
+                spacerWidth = width.Value;
+            }
+            bool spacerGrow = false;
+            if (props.TryGet("grow", out var growValue))
+            {
+                spacerGrow = ExpectBool(growValue, path + ".grow");
+                grow = spacerGrow;
+            }
+            if (!(spacerWidth > 0.0) && !spacerGrow)
+                throw Err("invalid_spacer", path);
+        }
 
         return new ControlPropsV4
         {
@@ -704,6 +736,8 @@ public static class ControlV4Validator
             Unit = unit,
             ShowValue = showValue,
             Mode = mode,
+            Width = width,
+            Grow = grow,
         };
     }
 

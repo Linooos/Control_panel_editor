@@ -550,6 +550,27 @@ class V4SdkHubTests(unittest.TestCase):
         self.assertEqual((same2["result"], same2["noop"]), ("unchanged", True))
         self.assertEqual(provider.snapshot()["seq"], seq_before)
 
+        # Spacer helper builds a non-interactive layout item accepted by the real Hub.
+        spacer_group = wcb4.group(
+            "rowspacer",
+            title="Spacer row",
+            template="v4.slider_row",
+            items=[
+                wcb4.slider_item("duty", min=0, max=10, step=2, value=4, state_rev=1),
+                wcb4.spacer_item("gap", width=0, grow=True, state_rev=1),
+            ],
+        )
+        spacer_pub = provider.publish_group(spacer_group)
+        self.assertEqual(spacer_pub["result"], "created")
+        gap = find_item(provider.snapshot(), "rowspacer", "gap")
+        self.assertEqual((gap["kind"], gap["slot"], gap["stateRev"]), ("v4.spacer", "spacer", 1))
+        self.assertEqual(gap["props"], {"width": 0, "grow": True})
+        self.assertNotIn("pending", gap)
+        with self.assertRaises(ValueError):
+            wcb4.spacer_item("bad", width=0, grow=False)
+        with self.assertRaises(ValueError):
+            wcb4.spacer_item("bad")
+
     def test_05_publish_validation_and_revision_conflicts(self):
         provider = self.new_provider()
         provider.publish_group(slider_group("fan", rev=2, value=40))

@@ -264,3 +264,18 @@
   - App 控件组页 4 张待审草稿卡片覆盖 7 原语；预览点击后 UIA 完全不变，无编辑/批准/安装/运行入口；draft root 仅 8 个 JSON 文件，无 exe/脚本。
   - 关 Draft→只读、s1 撤销；关 MCP→47893 closed；重启 App→默认 off，再开启只读 3 工具、旧 session s2 撤销、草稿持久化仍可见。最终中文 Overview、MCP off、端口关闭、剪贴板空，Hook `groups=5 items=14` 正常。
 - 仍注意：普通 publish 会从 dist 带入旧 Hook，正式发布脚本需固化最终 Hook；控件组上半区仍读 legacy v2（v4-only 环境显示空），未接 v4 实时控件组；第三方 SDK、Dark/HC/DPI、损坏草稿/离线/截断、托盘隐藏停 Draft、英文 P4 文案未补测。
+
+### P3 增补 — `v4.spacer` 空白透明布局原语与原生列几何对齐
+
+- 契约：新增第 8 原语 `v4.spacer`（kernel `spacer`），props 闭集 `visible(bool, default true), width(0..480 DIP, optional, default0), grow(bool, default false)`；必须 `width>0` 或 `grow=true`，否则 `invalid_spacer`；宽度越界 `value_out_of_range`；无交互/automation/status/事件/pending/ack。
+- 五个模板均新增可选 `spacer` 槽（仅允许 `v4.spacer`，非必填）；`MAX_SLOTS_PER_TEMPLATE` 与 `MAX_ITEMS_PER_GROUP` 4→5。Python/C#/C++ 三语言 validator/constants、C++ snapshot headers、SDK helpers/README、草稿/C# client/MCP schemas/fixture均同步。
+- 共享 fixture：8 primitives/5 templates；validGroups 8（spacer_fixed width24、spacer_grow action_tile），invalidGroups 42（13 个 spacer 负例：负宽/481/空props/grow类型/额外字段/错误槽/重复槽等）。
+- Hook 消费：`SpacerVisual` 透明 Border、不可命中/无焦点/无 automation/无事件，fixed width 或 Star-grow；五模板接入；几何对齐改用 native RootGridView 内列：`contentLeft=17, contentWidth=324, sgX=0,sgW=358, sliderX=56,sliderW=244,gvX=17,gvW=324`；rows Width=324/Margin.Left=17，不再横跨358；resize重测重挂；tile行改 Grid防溢出。
+- 最终 Hook DLL `WinControlBar.Hook-v4-p3-spacer.dll`：1,237,504 bytes，SHA-256 `566772B37D1F4320959B317B22E7656F7EBDB6AC67CFCAFAD22E93112F502F95`。
+- 测试：
+  - Python 全量 v4：**83 tests OK**（日志 test-v4-spacer-python-all.log）。
+  - C# app-v4-model **130/130**、client **18/18**、draft **55/55**、MCP **55/55+231/231**，App build 0 warnings/errors。
+  - Native guest MSVC：model **312 PASS**、v2_layout **2658 PASS**、control **512 PASS**（fixture valid8/invalid42 mismatch0）、snapshot **314 PASS**、primitives **428 PASS**；Zig 也通过。
+- 实机：5 组 19 项（含5 spacer）显示；auto/Quick action/Details 不再右裁剪；Info Details 点击成功到达 provider（`info/details click opId ...`）；Run click、Power toggle ack、duty slider commit 85 acked 均验证；截图 `artifacts/e2e/v4-spacer-final.png`、`v4-spacer-rows.png`；事件 `v4-spacer-provider-events.jsonl`，日志 `v4-spacer-hook.log`、build `v4-hook-msvc-spacer.log`/`v4-hook-native-tests-msvc-spacer.log`/`v4-hook-spacer-report.log`。
+- Lead 归档最终 DLL 并复算 hash 一致。
+- 未复验：spacer `visible=false` 动态切换与 `width+grow` 并发仅解析/代码路径，无专门截图；物理 thumb 拖拽、legacy 优先级混合同屏仍未实机；Dark/HC/DPI、S1/S2 完整矩阵仍未完成；App 草稿示意预览未单独渲染 spacer（会走占位文本分支）。S1/S2 Gate 仍未关闭。

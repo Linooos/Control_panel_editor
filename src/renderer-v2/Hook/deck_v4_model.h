@@ -82,6 +82,10 @@ struct ItemPropsV4 {
     // v4.slider_trailing_button
     TrailingModeV4 trailing_mode = TrailingModeV4::Click;
     std::string trailing_glyph;
+
+    // v4.spacer: blank transparent layout primitive (DIP width and/or star grow)
+    double spacer_width = 0.0;
+    bool spacer_grow = false;
 };
 
 struct ItemModelV4 {

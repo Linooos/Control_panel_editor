@@ -38,6 +38,7 @@ namespace xc = winrt::Windows::UI::Xaml::Controls;
 namespace xm = winrt::Windows::UI::Xaml::Media;
 namespace xa = winrt::Windows::UI::Xaml::Automation;
 namespace xui = winrt::Windows::UI;
+namespace wf = winrt::Windows::Foundation;
 
 namespace {
 
@@ -118,6 +119,14 @@ struct V4HostProbe {
     int sgRow = -1;
     double width = 0.0;
     std::wstring reason;
+    // Horizontal bounds of the native inner content column measured relative
+    // to L1Grid. Template rows use these instead of spanning the full L1Grid.
+    double contentLeft = 0.0;
+    double contentWidth = 0.0;
+    double sgX = 0.0, sgWidth = 0.0;
+    double sliderX = 0.0, sliderWidth = 0.0;
+    double gvX = 0.0, gvWidth = 0.0;
+    std::string geomSource;
 };
 
 bool IsPluginOwnedNode(x::DependencyObject const& node) {
@@ -152,6 +161,39 @@ bool IsDescendantOrSelf(x::DependencyObject const& node, x::DependencyObject con
         }
     } catch (...) {}
     return false;
+}
+
+x::DependencyObject FindDescendantByNameLocal(x::DependencyObject const& root,
+                                              const wchar_t* target, int depth = 0) {
+    if (!root || !target || depth > 16) return nullptr;
+    try {
+        if (auto fe = root.try_as<x::FrameworkElement>()) {
+            if (std::wstring(fe.Name()) == target) return root;
+        }
+        const int n = xm::VisualTreeHelper::GetChildrenCount(root);
+        for (int i = 0; i < n && i < 32; ++i) {
+            auto child = xm::VisualTreeHelper::GetChild(root, i);
+            if (auto hit = FindDescendantByNameLocal(child, target, depth + 1)) return hit;
+        }
+    } catch (...) {}
+    return nullptr;
+}
+
+bool BoundsRelativeTo(x::DependencyObject const& node, x::UIElement const& relative_to,
+                      double* out_x, double* out_w) {
+    if (!node || !relative_to || !out_x || !out_w) return false;
+    try {
+        auto fe = node.try_as<x::FrameworkElement>();
+        if (!fe) return false;
+        const double w = fe.ActualWidth();
+        if (!(w > 0.0) || !std::isfinite(w)) return false;
+        auto xf = fe.TransformToVisual(relative_to);
+        wf::Point pt = xf.TransformPoint(wf::Point{ 0.0f, 0.0f });
+        if (!std::isfinite(pt.X)) return false;
+        *out_x = static_cast<double>(pt.X);
+        *out_w = w;
+        return true;
+    } catch (...) { return false; }
 }
 
 std::shared_ptr<V4ItemUi> FindSlot(const std::shared_ptr<V4GroupUi>& group, const char* slot) {
@@ -235,6 +277,7 @@ struct V4HookRenderer::Impl {
     bool taint_logged = false;
     xc::Grid l1_host{ nullptr };
     int sg_row = -1;
+    double mounted_host_width = 0.0;
     std::vector<xc::RowDefinition> inserted_defs;
     std::vector<V4L1ShiftRecord> shifted;
     std::vector<V4L1ShiftRecord> spanned;
@@ -346,6 +389,40 @@ struct V4HookRenderer::Impl {
             probe.slidersGroup = sgFe;
             probe.sgRow = sgRow;
             probe.width = lw;
+            // Measure native reference bounds (DIP, relative to L1Grid) so v4
+            // template rows align to the native inner content column instead of
+            // spanning/clipping at the full L1Grid edge.
+            BoundsRelativeTo(sgNode, l1g, &probe.sgX, &probe.sgWidth);
+            auto nativeSlider = find_native_slider(sgNode);
+            if (nativeSlider) {
+                BoundsRelativeTo(nativeSlider, l1g, &probe.sliderX, &probe.sliderWidth);
+            }
+            auto toggles = find_named(L"TogglesGroup");
+            auto gvNode = toggles ? FindDescendantByNameLocal(toggles, L"RootGridView") : nullptr;
+            if (gvNode) BoundsRelativeTo(gvNode, l1g, &probe.gvX, &probe.gvWidth);
+
+            if (probe.gvWidth > 40.0 && probe.gvX >= -1.0 &&
+                probe.gvX + probe.gvWidth <= lw + 2.0) {
+                probe.contentLeft = (std::max)(0.0, probe.gvX);
+                probe.contentWidth = (std::min)(probe.gvWidth, lw - probe.contentLeft);
+                probe.geomSource = "root_grid_view";
+            } else if (probe.sgWidth > 60.0) {
+                // SlidersGroup spans the native row; inset to its inner content
+                // column using the measured native-sided padding (16 DIP left,
+                // 10 DIP right) as the conservative fallback.
+                probe.contentLeft = std::clamp(probe.sgX + 16.0, 0.0, lw);
+                probe.contentWidth = std::clamp(probe.sgWidth - 26.0, 120.0, lw - probe.contentLeft);
+                probe.geomSource = "sliders_group_inset";
+            } else {
+                probe.contentLeft = 0.0;
+                probe.contentWidth = lw;
+                probe.geomSource = "l1_full_fallback";
+            }
+            if (!(probe.contentWidth > 80.0) || !std::isfinite(probe.contentWidth)) {
+                probe.contentLeft = 0.0;
+                probe.contentWidth = lw;
+                probe.geomSource = "l1_full_fallback";
+            }
             probe.reason.clear();
         } catch (const winrt::hresult_error& e) {
             probe.reason = L"v4_l1_refused:probe_hresult";
@@ -372,6 +449,11 @@ struct V4HookRenderer::Impl {
                     SigAdd(o, it.id);
                     SigAdd(o, it.slot);
                     SigAdd(o, it.kind);
+                    if (it.kind == "v4.spacer") {
+                        o << (it.props.visible ? 'V' : 'v')
+                          << (it.props.spacer_grow ? 'G' : 'f')
+                          << std::setprecision(15) << it.props.spacer_width << ',';
+                    }
                     o << '|';
                 }
             }
@@ -435,6 +517,11 @@ struct V4HookRenderer::Impl {
         try {
             auto l1Now = find_named(L"L1Grid").try_as<xc::Grid>();
             if (!l1Now || l1Now != l1_host) return false;
+            const double curW = l1Now.ActualWidth();
+            if (!(curW > 0.0) || !std::isfinite(curW) ||
+                std::fabs(curW - mounted_host_width) > 0.75) {
+                return false; // panel resized: remeasure and remount
+            }
             auto sgNow = find_named(L"SlidersGroup").try_as<x::FrameworkElement>();
             // Mount shifted SlidersGroup (and all native rows at/after it) down
             // by the number of inserted v4 rows. While mounted its current row
@@ -521,6 +608,7 @@ struct V4HookRenderer::Impl {
         shifted.clear();
         spanned.clear();
         sg_row = -1;
+        mounted_host_width = 0.0;
     }
 
     void ClearUi() {
@@ -593,6 +681,17 @@ struct V4HookRenderer::Impl {
         auto findI = [&](const char* slot) -> std::shared_ptr<V4ItemUi> { return FindSlot(group, slot); };
         const std::string& tpl = groupModel.template_id;
         x::FrameworkElement rowFe{ nullptr };
+        constexpr double kRowGap = 6.0;
+        constexpr double kRowTitleMax = 88.0;
+        constexpr double kTileTitleMax = 72.0;
+
+        auto spacerItem = findI("spacer");
+        x::FrameworkElement spacerFe{ nullptr };
+        bool spacerGrow = false;
+        if (spacerItem && spacerItem->state.item.props.visible) {
+            spacerFe = RootOf(spacerItem);
+            spacerGrow = spacerFe && spacerItem->state.item.props.spacer_grow;
+        }
 
         if (tpl == "v4.slider_row" || tpl == "v4.slider_with_state") {
             xc::Grid row;
@@ -620,20 +719,25 @@ struct V4HookRenderer::Impl {
                 xc::Grid::SetColumn(fe, c);
                 row.Children().Append(fe);
             };
-            auto title = MakeTitleBlock(groupModel.title, theme, 144.0, 8.0);
+            auto title = MakeTitleBlock(groupModel.title, theme, kRowTitleMax, 0.0);
             group->title_block = title;
             place(title, addAuto(), 0.0);
-            bool firstAfterTitle = true;
-            auto gap = [&]() {
-                const double m = firstAfterTitle ? 0.0 : 8.0;
-                firstAfterTitle = false;
-                return m;
-            };
             if (auto lead = findI("lead")) {
                 if (auto fe = RootOf(lead)) {
                     fe.VerticalAlignment(x::VerticalAlignment::Center);
                     fe.HorizontalAlignment(x::HorizontalAlignment::Center);
-                    place(fe, addAuto(), gap());
+                    place(fe, addAuto(), kRowGap);
+                }
+            }
+            if (spacerFe) {
+                if (spacerGrow) {
+                    spacerFe.VerticalAlignment(x::VerticalAlignment::Stretch);
+                    spacerFe.HorizontalAlignment(x::HorizontalAlignment::Stretch);
+                    place(spacerFe, addStar(), kRowGap);
+                } else {
+                    spacerFe.VerticalAlignment(x::VerticalAlignment::Stretch);
+                    spacerFe.HorizontalAlignment(x::HorizontalAlignment::Left);
+                    place(spacerFe, addAuto(), kRowGap);
                 }
             }
             auto main = findI("main");
@@ -641,8 +745,15 @@ struct V4HookRenderer::Impl {
             if (auto mfe = RootOf(main)) {
                 mfe.HorizontalAlignment(x::HorizontalAlignment::Stretch);
                 mfe.VerticalAlignment(x::VerticalAlignment::Center);
-                mfe.MinWidth(120.0);
-                place(mfe, addStar(), gap());
+                mfe.MinWidth(96.0);
+                if (spacerGrow) {
+                    // Grow spacer owns the free space; slider gets a compact
+                    // fixed DIP column so trailing items are pushed right.
+                    mfe.Width(120.0);
+                    place(mfe, addAuto(), kRowGap);
+                } else {
+                    place(mfe, addStar(), kRowGap);
+                }
             } else {
                 if (err) *err = "missing_visual_main"; return false;
             }
@@ -650,10 +761,10 @@ struct V4HookRenderer::Impl {
                 if (auto st = findI("state")) {
                     if (auto fe = RootOf(st)) {
                         fe.Height(36.0);
-                        fe.MinWidth(64.0);
+                        fe.MinWidth(56.0);
                         fe.VerticalAlignment(x::VerticalAlignment::Center);
                         fe.HorizontalAlignment(x::HorizontalAlignment::Left);
-                        place(fe, addAuto(), gap());
+                        place(fe, addAuto(), kRowGap);
                     }
                 }
             }
@@ -661,19 +772,19 @@ struct V4HookRenderer::Impl {
                 if (auto fe = RootOf(val)) {
                     fe.VerticalAlignment(x::VerticalAlignment::Center);
                     fe.HorizontalAlignment(x::HorizontalAlignment::Right);
-                    fe.MaxWidth(180.0);
-                    place(fe, addAuto(), gap());
+                    fe.MaxWidth(96.0);
+                    place(fe, addAuto(), kRowGap);
                 }
             }
             if (tpl == "v4.slider_row") {
                 if (auto trail = findI("trail")) {
                     if (auto fe = RootOf(trail)) {
-                        fe.Width(36.0);
-                        fe.Height(36.0);
-                        fe.MinWidth(36.0);
+                        fe.Width(32.0);
+                        fe.Height(32.0);
+                        fe.MinWidth(32.0);
                         fe.VerticalAlignment(x::VerticalAlignment::Center);
                         fe.HorizontalAlignment(x::HorizontalAlignment::Left);
-                        place(fe, addAuto(), gap());
+                        place(fe, addAuto(), kRowGap);
                     }
                 }
             }
@@ -702,7 +813,7 @@ struct V4HookRenderer::Impl {
             };
             bool first = true;
             auto place = [&](x::FrameworkElement fe, int c) {
-                fe.Margin(x::ThicknessHelper::FromLengths(first ? 0.0 : 8.0, 0, 0, 0));
+                fe.Margin(x::ThicknessHelper::FromLengths(first ? 0.0 : kRowGap, 0, 0, 0));
                 first = false;
                 xc::Grid::SetColumn(fe, c);
                 row.Children().Append(fe);
@@ -714,12 +825,29 @@ struct V4HookRenderer::Impl {
                     place(fe, addAuto());
                 }
             }
+            if (spacerFe) {
+                if (spacerGrow) {
+                    spacerFe.VerticalAlignment(x::VerticalAlignment::Stretch);
+                    spacerFe.HorizontalAlignment(x::HorizontalAlignment::Stretch);
+                    place(spacerFe, addStar());
+                } else {
+                    spacerFe.VerticalAlignment(x::VerticalAlignment::Stretch);
+                    spacerFe.HorizontalAlignment(x::HorizontalAlignment::Left);
+                    place(spacerFe, addAuto());
+                }
+            }
             if (auto txt = findI("text")) {
                 if (auto fe = RootOf(txt)) {
-                    fe.HorizontalAlignment(x::HorizontalAlignment::Stretch);
                     fe.VerticalAlignment(x::VerticalAlignment::Center);
-                    fe.MinWidth(48.0);
-                    place(fe, addStar());
+                    if (spacerGrow) {
+                        fe.HorizontalAlignment(x::HorizontalAlignment::Left);
+                        fe.MaxWidth(168.0);
+                        place(fe, addAuto());
+                    } else {
+                        fe.HorizontalAlignment(x::HorizontalAlignment::Stretch);
+                        fe.MinWidth(48.0);
+                        place(fe, addStar());
+                    }
                 }
             }
             if (auto act = findI("action")) {
@@ -733,33 +861,62 @@ struct V4HookRenderer::Impl {
             }
             rowFe = row;
         } else if (tpl == "v4.action_tile" || tpl == "v4.split_tile") {
-            xc::StackPanel row;
+            // Grid (not StackPanel) so the optional spacer can grow and the
+            // optional label can ellipsize inside the native content column.
+            xc::Grid row;
             row.Name(L"WinControlBar_V4Row_" + std::to_wstring(rowIndex));
-            row.Orientation(xc::Orientation::Horizontal);
-            row.Spacing(8.0);
-            row.MinHeight(56.0);
+            row.MinHeight(48.0);
             row.HorizontalAlignment(x::HorizontalAlignment::Stretch);
             row.VerticalAlignment(x::VerticalAlignment::Center);
             xa::AutomationProperties::SetAutomationId(row, winrt::hstring(
                 L"WinControlBar.V4.Row." + Utf8ToWide(provider.id) + L"." + Utf8ToWide(groupModel.id)));
-            auto title = MakeTitleBlock(groupModel.title, theme, 132.0, 0.0);
+            int col = 0;
+            auto addAuto = [&]() {
+                xc::ColumnDefinition cd;
+                cd.Width(x::GridLengthHelper::Auto());
+                row.ColumnDefinitions().Append(cd);
+                return col++;
+            };
+            auto addStar = [&]() {
+                xc::ColumnDefinition cd;
+                cd.Width(x::GridLengthHelper::FromValueAndType(1.0, x::GridUnitType::Star));
+                row.ColumnDefinitions().Append(cd);
+                return col++;
+            };
+            auto place = [&](x::FrameworkElement fe, int c, double leftMargin) {
+                fe.Margin(x::ThicknessHelper::FromLengths(leftMargin, 0, 0, 0));
+                xc::Grid::SetColumn(fe, c);
+                row.Children().Append(fe);
+            };
+            auto title = MakeTitleBlock(groupModel.title, theme, kTileTitleMax, 0.0);
             group->title_block = title;
-            row.Children().Append(title);
+            place(title, addAuto(), 0.0);
+            if (spacerFe) {
+                if (spacerGrow) {
+                    spacerFe.VerticalAlignment(x::VerticalAlignment::Stretch);
+                    spacerFe.HorizontalAlignment(x::HorizontalAlignment::Stretch);
+                    place(spacerFe, addStar(), kRowGap);
+                } else {
+                    spacerFe.VerticalAlignment(x::VerticalAlignment::Stretch);
+                    spacerFe.HorizontalAlignment(x::HorizontalAlignment::Left);
+                    place(spacerFe, addAuto(), kRowGap);
+                }
+            }
             auto action = findI("action");
             if (!action) { if (err) *err = "missing_action"; return false; }
             if (auto fe = RootOf(action)) {
                 if (tpl == "v4.action_tile") {
-                    fe.Width(148.0);
-                    fe.MinWidth(148.0);
-                    fe.Height(56.0);
+                    fe.Width(128.0);
+                    fe.MinWidth(128.0);
+                    fe.Height(48.0);
                 } else {
-                    fe.Width(176.0);
-                    fe.MinWidth(176.0);
-                    fe.Height(56.0);
+                    fe.Width(144.0);
+                    fe.MinWidth(144.0);
+                    fe.Height(48.0);
                 }
                 fe.HorizontalAlignment(x::HorizontalAlignment::Left);
                 fe.VerticalAlignment(x::VerticalAlignment::Center);
-                row.Children().Append(fe);
+                place(fe, addAuto(), kRowGap);
             } else {
                 if (err) *err = "missing_visual_action"; return false;
             }
@@ -767,15 +924,20 @@ struct V4HookRenderer::Impl {
                 if (auto fe = RootOf(badge)) {
                     fe.VerticalAlignment(x::VerticalAlignment::Center);
                     fe.HorizontalAlignment(x::HorizontalAlignment::Left);
-                    row.Children().Append(fe);
+                    place(fe, addAuto(), kRowGap);
                 }
             }
             if (auto label = findI("label")) {
                 if (auto fe = RootOf(label)) {
                     fe.VerticalAlignment(x::VerticalAlignment::Center);
                     fe.HorizontalAlignment(x::HorizontalAlignment::Left);
-                    fe.MaxWidth(220.0);
-                    row.Children().Append(fe);
+                    if (spacerGrow) {
+                        fe.MaxWidth(84.0);
+                        place(fe, addAuto(), kRowGap);
+                    } else {
+                        fe.HorizontalAlignment(x::HorizontalAlignment::Stretch);
+                        place(fe, addStar(), kRowGap);
+                    }
                 }
             }
             rowFe = row;
@@ -790,6 +952,7 @@ struct V4HookRenderer::Impl {
     }
 
     bool BuildLocalGroups(const UiModelV4& model, x::ElementTheme theme,
+                          double contentLeft, double contentWidth,
                           std::vector<std::shared_ptr<V4GroupUi>>* locals, std::string* err) {
         std::vector<std::shared_ptr<V4GroupUi>> built;
         std::size_t rowIndex = 0;
@@ -801,6 +964,17 @@ struct V4HookRenderer::Impl {
                     DisposeGroups(built);
                     if (err) *err = gerr;
                     return false;
+                }
+                if (g && g->root) {
+                    const double safeWidth = (std::isfinite(contentWidth) && contentWidth > 80.0)
+                                                 ? contentWidth : 0.0;
+                    if (safeWidth > 0.0) {
+                        g->root.Width(safeWidth);
+                        g->root.MaxWidth(safeWidth);
+                        g->root.HorizontalAlignment(x::HorizontalAlignment::Left);
+                        g->root.Margin(x::ThicknessHelper::FromLengths(
+                            (std::max)(0.0, contentLeft), 0, 0, 0));
+                    }
                 }
                 built.push_back(std::move(g));
                 if (built.size() > kMaxV4Groups) {
@@ -1051,10 +1225,16 @@ struct V4HookRenderer::Impl {
             return false;
         }
         Log("v4_host_ready sgRow=" + std::to_string(probe.sgRow) +
-            " width=" + std::to_string(probe.width));
+            " width=" + std::to_string(probe.width) +
+            " contentLeft=" + std::to_string(probe.contentLeft) +
+            " contentWidth=" + std::to_string(probe.contentWidth) +
+            " sgX=" + std::to_string(probe.sgX) + " sgW=" + std::to_string(probe.sgWidth) +
+            " sliderX=" + std::to_string(probe.sliderX) + " sliderW=" + std::to_string(probe.sliderWidth) +
+            " gvX=" + std::to_string(probe.gvX) + " gvW=" + std::to_string(probe.gvWidth) +
+            " geometry=" + probe.geomSource);
         std::vector<std::shared_ptr<V4GroupUi>> locals;
         std::string berr;
-        if (!BuildLocalGroups(model, theme, &locals, &berr)) {
+        if (!BuildLocalGroups(model, theme, probe.contentLeft, probe.contentWidth, &locals, &berr)) {
             Log("v4_rows_build_failed reason=" + berr);
             return false;
         }
@@ -1181,6 +1361,7 @@ struct V4HookRenderer::Impl {
 
         l1_host = grid;
         sg_row = sgRow;
+        mounted_host_width = probe.width;
         inserted_defs = std::move(localDefs);
         shifted = std::move(localShifted);
         spanned = std::move(localSpanned);

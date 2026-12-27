@@ -217,7 +217,7 @@ static void TestConstantsAndMinimal() {
     static_assert(kSnapshotV4MaxProviders == 32, "provider limit must stay 32");
     static_assert(kSnapshotV4MaxGroupsPerProvider == 16, "groups/provider limit must stay 16");
     static_assert(kSnapshotV4MaxGroupsTotal == 64, "total groups limit must stay 64");
-    static_assert(kSnapshotV4MaxItemsPerGroup == 4, "items/group limit must stay 4");
+    static_assert(kSnapshotV4MaxItemsPerGroup == 5, "items/group limit must stay 5");
     static_assert(kSnapshotV4SchemaVersion == 4u, "snapshot schemaVersion must stay 4");
     static_assert(kSnapshotV4MinProviderOrder == -1000 && kSnapshotV4MaxProviderOrder == 1000,
                   "provider order range must stay -1000..1000");
@@ -656,8 +656,37 @@ static void TestGroupAndItemDelegation() {
               "$.providers[0].groups[0].items", "empty items");
     ExpectBad(BaseWithGroup(GroupJson("fan", "Fan control", "v4.slider_row",
                                       SliderItem() + "," + IconItem("l1") + "," + IconItem("l2") + "," +
-                                          IconItem("l3") + "," + IconItem("l4"))),
-              "too_many_items", "$.providers[0].groups[0].items", "five items");
+                                          IconItem("l3") + "," + IconItem("l4") + "," + IconItem("l5"))),
+              "too_many_items", "$.providers[0].groups[0].items", "six items");
+    // Snapshot parser accepts the v4.spacer primitive and its optional spacer slot;
+    // props/limit validation is delegated to deck_control_v4.
+    const std::string spacerItem = RawItem("gap", "spacer", "v4.spacer", R"J({"width":24})J");
+    SnapshotV4 spacerSnap;
+    ExpectOk(BaseWithGroup(GroupJson("fan", "Fan control", "v4.slider_row",
+                                     SliderItem() + "," + spacerItem)),
+             "spacer item in snapshot", &spacerSnap);
+    if (spacerSnap.providers.size() == 1 && spacerSnap.providers[0].groups.size() == 1 &&
+        spacerSnap.providers[0].groups[0].items.size() == 2) {
+        const ItemV4& gap = spacerSnap.providers[0].groups[0].items[1];
+        CHECK(gap.kind == "v4.spacer" && gap.slot == "spacer");
+        CHECK(gap.props_json == R"J({"width":24})J");
+        CHECK(!gap.pending.has_value());
+    } else {
+        CHECK(false);
+    }
+    ExpectBad(BaseWithGroup(GroupJson("fan", "Fan control", "v4.slider_row",
+                                      SliderItem() + "," +
+                                          RawItem("gap", "spacer", "v4.spacer", R"J({"width":0,"grow":false})J"))),
+              "invalid_spacer", "$.providers[0].groups[0].items[1].props", "invalid spacer mapped path");
+    ExpectBad(BaseWithGroup(GroupJson("fan", "Fan control", "v4.slider_row",
+                                      SliderItem() + "," +
+                                          RawItem("gap", "main", "v4.spacer", R"J({"grow":true})J"))),
+              "invalid_kind", "$.providers[0].groups[0].items[1].kind", "spacer wrong slot mapped path");
+    ExpectOk(BaseWithGroup(GroupJson("fan", "Fan control", "v4.slider_row",
+                                     SliderItem() + "," + IconItem() + "," + TrailingItem() + "," +
+                                         TextItem() + "," +
+                                         RawItem("gap", "spacer", "v4.spacer", R"J({"grow":true})J"))),
+             "snapshot slider_row all five slots");
     ExpectBad(BaseWithGroup(Replace(BaseGroup(), ",\"items\":[" + SliderItem() + "]", "")), "missing_field",
               "$.providers[0].groups[0].items", "group missing items");
     ExpectBad(BaseWithGroup(GroupJson("fan", "Fan control", "v4.slider_row", SliderItem() + ",5")),

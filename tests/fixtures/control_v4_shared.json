@@ -24,6 +24,9 @@
       },
       "v4.slider_trailing_button": {
         "kernel": "slider_trailing_button"
+      },
+      "v4.spacer": {
+        "kernel": "spacer"
       }
     },
     "templates": {
@@ -54,6 +57,13 @@
             "slot": "value",
             "primitive": [
               "v4.text"
+            ],
+            "required": false
+          },
+          {
+            "slot": "spacer",
+            "primitive": [
+              "v4.spacer"
             ],
             "required": false
           }
@@ -88,6 +98,13 @@
               "v4.text"
             ],
             "required": false
+          },
+          {
+            "slot": "spacer",
+            "primitive": [
+              "v4.spacer"
+            ],
+            "required": false
           }
         ]
       },
@@ -112,6 +129,13 @@
             "slot": "label",
             "primitive": [
               "v4.text"
+            ],
+            "required": false
+          },
+          {
+            "slot": "spacer",
+            "primitive": [
+              "v4.spacer"
             ],
             "required": false
           }
@@ -139,6 +163,13 @@
               "v4.text"
             ],
             "required": false
+          },
+          {
+            "slot": "spacer",
+            "primitive": [
+              "v4.spacer"
+            ],
+            "required": false
           }
         ]
       },
@@ -162,6 +193,13 @@
             "slot": "action",
             "primitive": [
               "v4.button"
+            ],
+            "required": false
+          },
+          {
+            "slot": "spacer",
+            "primitive": [
+              "v4.spacer"
             ],
             "required": false
           }
@@ -354,6 +392,65 @@
           "props": {
             "text": "Connected",
             "typography": "body"
+          }
+        }
+      ]
+    },
+    {
+      "id": "spacer_fixed",
+      "title": "固定留白",
+      "template": "v4.slider_row",
+      "items": [
+        {
+          "id": "duty",
+          "slot": "main",
+          "kind": "v4.slider",
+          "stateRev": 1,
+          "props": {
+            "visible": true,
+            "enabled": true,
+            "busy": false,
+            "min": 0,
+            "max": 100,
+            "step": 5,
+            "value": 40,
+            "unit": "%",
+            "showValue": true,
+            "automationName": "Fan duty"
+          }
+        },
+        {
+          "id": "gap",
+          "slot": "spacer",
+          "kind": "v4.spacer",
+          "stateRev": 1,
+          "props": {
+            "width": 24
+          }
+        }
+      ]
+    },
+    {
+      "id": "spacer_grow",
+      "title": "自动留白",
+      "template": "v4.action_tile",
+      "items": [
+        {
+          "id": "action",
+          "slot": "action",
+          "kind": "v4.button",
+          "stateRev": 1,
+          "props": {
+            "label": "Reset"
+          }
+        },
+        {
+          "id": "gap",
+          "slot": "spacer",
+          "kind": "v4.spacer",
+          "stateRev": 1,
+          "props": {
+            "grow": true
           }
         }
       ]
@@ -1471,10 +1568,514 @@
               "showValue": true,
               "automationName": "Fan duty"
             }
+          },
+          {
+            "id": "gap",
+            "slot": "spacer",
+            "kind": "v4.spacer",
+            "stateRev": 1,
+            "props": {
+              "grow": true
+            }
           }
         ]
       },
       "code": "too_many_items"
+    },
+    {
+      "name": "spacer negative width",
+      "group": {
+        "id": "spacer_bad",
+        "title": "留白校验",
+        "template": "v4.slider_row",
+        "items": [
+          {
+            "id": "duty",
+            "slot": "main",
+            "kind": "v4.slider",
+            "stateRev": 1,
+            "props": {
+              "visible": true,
+              "enabled": true,
+              "busy": false,
+              "min": 0,
+              "max": 100,
+              "step": 5,
+              "value": 40,
+              "unit": "%",
+              "showValue": true,
+              "automationName": "Fan duty"
+            }
+          },
+          {
+            "id": "gap",
+            "slot": "spacer",
+            "kind": "v4.spacer",
+            "stateRev": 1,
+            "props": {
+              "width": -1
+            }
+          }
+        ]
+      },
+      "code": "value_out_of_range"
+    },
+    {
+      "name": "spacer width above max",
+      "group": {
+        "id": "spacer_bad",
+        "title": "留白校验",
+        "template": "v4.slider_row",
+        "items": [
+          {
+            "id": "duty",
+            "slot": "main",
+            "kind": "v4.slider",
+            "stateRev": 1,
+            "props": {
+              "visible": true,
+              "enabled": true,
+              "busy": false,
+              "min": 0,
+              "max": 100,
+              "step": 5,
+              "value": 40,
+              "unit": "%",
+              "showValue": true,
+              "automationName": "Fan duty"
+            }
+          },
+          {
+            "id": "gap",
+            "slot": "spacer",
+            "kind": "v4.spacer",
+            "stateRev": 1,
+            "props": {
+              "width": 481
+            }
+          }
+        ]
+      },
+      "code": "value_out_of_range"
+    },
+    {
+      "name": "spacer width zero grow false",
+      "group": {
+        "id": "spacer_bad",
+        "title": "留白校验",
+        "template": "v4.slider_row",
+        "items": [
+          {
+            "id": "duty",
+            "slot": "main",
+            "kind": "v4.slider",
+            "stateRev": 1,
+            "props": {
+              "visible": true,
+              "enabled": true,
+              "busy": false,
+              "min": 0,
+              "max": 100,
+              "step": 5,
+              "value": 40,
+              "unit": "%",
+              "showValue": true,
+              "automationName": "Fan duty"
+            }
+          },
+          {
+            "id": "gap",
+            "slot": "spacer",
+            "kind": "v4.spacer",
+            "stateRev": 1,
+            "props": {
+              "width": 0,
+              "grow": false
+            }
+          }
+        ]
+      },
+      "code": "invalid_spacer"
+    },
+    {
+      "name": "spacer empty props",
+      "group": {
+        "id": "spacer_bad",
+        "title": "留白校验",
+        "template": "v4.slider_row",
+        "items": [
+          {
+            "id": "duty",
+            "slot": "main",
+            "kind": "v4.slider",
+            "stateRev": 1,
+            "props": {
+              "visible": true,
+              "enabled": true,
+              "busy": false,
+              "min": 0,
+              "max": 100,
+              "step": 5,
+              "value": 40,
+              "unit": "%",
+              "showValue": true,
+              "automationName": "Fan duty"
+            }
+          },
+          {
+            "id": "gap",
+            "slot": "spacer",
+            "kind": "v4.spacer",
+            "stateRev": 1,
+            "props": {}
+          }
+        ]
+      },
+      "code": "invalid_spacer"
+    },
+    {
+      "name": "spacer grow not bool",
+      "group": {
+        "id": "spacer_bad",
+        "title": "留白校验",
+        "template": "v4.slider_row",
+        "items": [
+          {
+            "id": "duty",
+            "slot": "main",
+            "kind": "v4.slider",
+            "stateRev": 1,
+            "props": {
+              "visible": true,
+              "enabled": true,
+              "busy": false,
+              "min": 0,
+              "max": 100,
+              "step": 5,
+              "value": 40,
+              "unit": "%",
+              "showValue": true,
+              "automationName": "Fan duty"
+            }
+          },
+          {
+            "id": "gap",
+            "slot": "spacer",
+            "kind": "v4.spacer",
+            "stateRev": 1,
+            "props": {
+              "grow": 1
+            }
+          }
+        ]
+      },
+      "code": "invalid_type"
+    },
+    {
+      "name": "spacer width bool",
+      "group": {
+        "id": "spacer_bad",
+        "title": "留白校验",
+        "template": "v4.slider_row",
+        "items": [
+          {
+            "id": "duty",
+            "slot": "main",
+            "kind": "v4.slider",
+            "stateRev": 1,
+            "props": {
+              "visible": true,
+              "enabled": true,
+              "busy": false,
+              "min": 0,
+              "max": 100,
+              "step": 5,
+              "value": 40,
+              "unit": "%",
+              "showValue": true,
+              "automationName": "Fan duty"
+            }
+          },
+          {
+            "id": "gap",
+            "slot": "spacer",
+            "kind": "v4.spacer",
+            "stateRev": 1,
+            "props": {
+              "width": true
+            }
+          }
+        ]
+      },
+      "code": "invalid_number"
+    },
+    {
+      "name": "spacer width string",
+      "group": {
+        "id": "spacer_bad",
+        "title": "留白校验",
+        "template": "v4.slider_row",
+        "items": [
+          {
+            "id": "duty",
+            "slot": "main",
+            "kind": "v4.slider",
+            "stateRev": 1,
+            "props": {
+              "visible": true,
+              "enabled": true,
+              "busy": false,
+              "min": 0,
+              "max": 100,
+              "step": 5,
+              "value": 40,
+              "unit": "%",
+              "showValue": true,
+              "automationName": "Fan duty"
+            }
+          },
+          {
+            "id": "gap",
+            "slot": "spacer",
+            "kind": "v4.spacer",
+            "stateRev": 1,
+            "props": {
+              "width": "8"
+            }
+          }
+        ]
+      },
+      "code": "invalid_number"
+    },
+    {
+      "name": "spacer grow string",
+      "group": {
+        "id": "spacer_bad",
+        "title": "留白校验",
+        "template": "v4.slider_row",
+        "items": [
+          {
+            "id": "duty",
+            "slot": "main",
+            "kind": "v4.slider",
+            "stateRev": 1,
+            "props": {
+              "visible": true,
+              "enabled": true,
+              "busy": false,
+              "min": 0,
+              "max": 100,
+              "step": 5,
+              "value": 40,
+              "unit": "%",
+              "showValue": true,
+              "automationName": "Fan duty"
+            }
+          },
+          {
+            "id": "gap",
+            "slot": "spacer",
+            "kind": "v4.spacer",
+            "stateRev": 1,
+            "props": {
+              "grow": "true"
+            }
+          }
+        ]
+      },
+      "code": "invalid_type"
+    },
+    {
+      "name": "spacer glyph prop",
+      "group": {
+        "id": "spacer_bad",
+        "title": "留白校验",
+        "template": "v4.slider_row",
+        "items": [
+          {
+            "id": "duty",
+            "slot": "main",
+            "kind": "v4.slider",
+            "stateRev": 1,
+            "props": {
+              "visible": true,
+              "enabled": true,
+              "busy": false,
+              "min": 0,
+              "max": 100,
+              "step": 5,
+              "value": 40,
+              "unit": "%",
+              "showValue": true,
+              "automationName": "Fan duty"
+            }
+          },
+          {
+            "id": "gap",
+            "slot": "spacer",
+            "kind": "v4.spacer",
+            "stateRev": 1,
+            "props": {
+              "width": 8,
+              "glyph": ""
+            }
+          }
+        ]
+      },
+      "code": "unknown_field"
+    },
+    {
+      "name": "spacer enabled prop",
+      "group": {
+        "id": "spacer_bad",
+        "title": "留白校验",
+        "template": "v4.slider_row",
+        "items": [
+          {
+            "id": "duty",
+            "slot": "main",
+            "kind": "v4.slider",
+            "stateRev": 1,
+            "props": {
+              "visible": true,
+              "enabled": true,
+              "busy": false,
+              "min": 0,
+              "max": 100,
+              "step": 5,
+              "value": 40,
+              "unit": "%",
+              "showValue": true,
+              "automationName": "Fan duty"
+            }
+          },
+          {
+            "id": "gap",
+            "slot": "spacer",
+            "kind": "v4.spacer",
+            "stateRev": 1,
+            "props": {
+              "width": 8,
+              "enabled": true
+            }
+          }
+        ]
+      },
+      "code": "unknown_field"
+    },
+    {
+      "name": "spacer in main slot",
+      "group": {
+        "id": "spacer_bad",
+        "title": "留白校验",
+        "template": "v4.slider_row",
+        "items": [
+          {
+            "id": "duty",
+            "slot": "main",
+            "kind": "v4.slider",
+            "stateRev": 1,
+            "props": {
+              "visible": true,
+              "enabled": true,
+              "busy": false,
+              "min": 0,
+              "max": 100,
+              "step": 5,
+              "value": 40,
+              "unit": "%",
+              "showValue": true,
+              "automationName": "Fan duty"
+            }
+          },
+          {
+            "id": "gap",
+            "slot": "main",
+            "kind": "v4.spacer",
+            "stateRev": 1,
+            "props": {
+              "grow": true
+            }
+          }
+        ]
+      },
+      "code": "invalid_kind"
+    },
+    {
+      "name": "spacer in action slot",
+      "group": {
+        "id": "spacer_bad",
+        "title": "留白校验",
+        "template": "v4.action_tile",
+        "items": [
+          {
+            "id": "action",
+            "slot": "action",
+            "kind": "v4.button",
+            "stateRev": 1,
+            "props": {
+              "label": "Reset"
+            }
+          },
+          {
+            "id": "gap",
+            "slot": "action",
+            "kind": "v4.spacer",
+            "stateRev": 1,
+            "props": {
+              "grow": true
+            }
+          }
+        ]
+      },
+      "code": "invalid_kind"
+    },
+    {
+      "name": "spacer duplicate slot",
+      "group": {
+        "id": "spacer_bad",
+        "title": "留白校验",
+        "template": "v4.slider_row",
+        "items": [
+          {
+            "id": "duty",
+            "slot": "main",
+            "kind": "v4.slider",
+            "stateRev": 1,
+            "props": {
+              "visible": true,
+              "enabled": true,
+              "busy": false,
+              "min": 0,
+              "max": 100,
+              "step": 5,
+              "value": 40,
+              "unit": "%",
+              "showValue": true,
+              "automationName": "Fan duty"
+            }
+          },
+          {
+            "id": "gap",
+            "slot": "spacer",
+            "kind": "v4.spacer",
+            "stateRev": 1,
+            "props": {
+              "grow": true
+            }
+          },
+          {
+            "id": "gap2",
+            "slot": "spacer",
+            "kind": "v4.spacer",
+            "stateRev": 1,
+            "props": {
+              "width": 8
+            }
+          }
+        ]
+      },
+      "code": "duplicate_slot"
     }
   ],
   "validEvents": [
