@@ -252,3 +252,15 @@
   - 4 个 fan v4 行渲染在 Control Center 出现明显横向裁剪/紧凑（截图中右侧文字 `auto`、`Quick action` 等可见/部分），尚未达到原生视觉验收；不宣称 S1 通过。
   - 与 legacy v2 同屏只做优先级代码/单测；真实 legacy 与 v4 混合 Provider 未完全验证。
 - 最终提交与最终 DLL/截图为准；调试阶段 crash/重建日志仅作取证保留。
+
+### P4 实机 E2E — 最新 App + 最终 v4 Hook 已部署 clone
+
+- 报告 [v4-p4-live.md](../docs/reviews/v4-p4-live.md)，脱敏摘要 [v4-p4-draft-e2e.json](../artifacts/e2e/v4-p4-draft-e2e.json)，日志 [test-v4-p4-live.log](../artifacts/test-v4-p4-live.log)，26 张截图 `artifacts/e2e/v4-p4-*.png`。
+- 部署 hash（清理 publish 后，用 `WinControlBar.Hook-v4-p3-final.dll` 覆盖旧 dist Hook）：exe `B0851904…E0EED`，App DLL `51E81AF7…4A3E93`，Hook `B5EFEE6E…17BA7467`，catalog `42FC1B1F…`；`controls` 不存在，guest 旧备份未改。
+- P1 l10n 实机 PASS：English 默认按钮 Screenshot/Lock/Screen off/Task Manager；切回 zh 恢复中文；EnergySaverAcOnly 英文标题/描述正确；诊断 On/Off；`Remember scroll position`。见 `v4-p4-l10n-*.png`。
+- P4 实机 PASS：
+  - MCP off/readonly 3 工具；Draft 开关确认框，取消保持转只读，确认后摘要 Draft authoring；旧 session 404 被撤销，新 session 9 工具全部闭集 schema；approve/install/run/custom_control_* 均 unknown_tool。
+  - 真实 HTTP MCP 草案：night_shift(v4.action_tile) create→update→validate→request_review，旧 base 更新 `base_sha_mismatch`；fan_preview(v4.slider_row 4 items)、power_preview(v4.slider_with_state)、wifi_preview(v4.split_tile) 均 ready_for_review、validation ok。
+  - App 控件组页 4 张待审草稿卡片覆盖 7 原语；预览点击后 UIA 完全不变，无编辑/批准/安装/运行入口；draft root 仅 8 个 JSON 文件，无 exe/脚本。
+  - 关 Draft→只读、s1 撤销；关 MCP→47893 closed；重启 App→默认 off，再开启只读 3 工具、旧 session s2 撤销、草稿持久化仍可见。最终中文 Overview、MCP off、端口关闭、剪贴板空，Hook `groups=5 items=14` 正常。
+- 仍注意：普通 publish 会从 dist 带入旧 Hook，正式发布脚本需固化最终 Hook；控件组上半区仍读 legacy v2（v4-only 环境显示空），未接 v4 实时控件组；第三方 SDK、Dark/HC/DPI、损坏草稿/离线/截断、托盘隐藏停 Draft、英文 P4 文案未补测。

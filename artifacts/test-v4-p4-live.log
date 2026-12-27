@@ -1,0 +1,162 @@
+# v4 P4 live E2E log — Windows 11 clone VM (DESKTOP-IQO7D3H, 1476x874 @96dpi)
+# Date: 2026-12-28 00:35–01:02 (+08:00). Guest user: pc. Host timezone +08:00.
+# All outputs here are sanitized: no MCP bearer token, no clipboard config dump.
+# Working artifacts (raw UIA dumps, probe JSONs): .runtime/p4-live/ (host only, not committed).
+
+== 0. PRE-STATE (before deploy) ==
+Guest running: WinControlBar pid 6536 (start 00:27:19), python pid 6916 (deckhub2 --state-dir C:\WCB\v4hubstate), python pid 4168 (C:\WCB\wcb\artifacts\v4_demo_all.py)
+Previous install hashes:
+  WinControlBar.exe      D51FE55282D4717D86A87F715DF21A41653483F014DE674C0452AF3B2DBAF57A  553472
+  WinControlBar.dll      B78975CD2E0C399E0EF020496866C0BE0D31203387DAF39A897DAA1373E3F418  833024
+  WinControlBar.Hook.dll B5EFEE6E407DD5B3939E822DA76B8D668F9A951BDBE54B8E7C64CA0B17BA7467  1225216
+Guest config before: language=zh-CN; customActions have NO defaultTitleKey; titles=截屏, 锁屏, 熄屏, 任务管理器
+Draft root %LOCALAPPDATA%\WinControlBarDeck\control-group-drafts-v4: ABSENT
+MCP port 47893: closed
+Existing guest backups (hashes recorded, left untouched):
+  C:\WCB\WinControlBar.Hook.official.bak   408064  08BE836288AAF341A30B95C580AA3549281790858CBB506195DD4903E23455D2
+  C:\WCB\WinControlBar.Hook.pre-p3v4.dll   828416  266295A21C8CC823D737C81C85FF802FF0A36C1FEBD6EA6E54A503CD6FA54A74
+  C:\WCB\WinControlBar.Hook.v2.dll         796672  63762A85E98F0091B2986A65286B3C3C8EFC04C0028CB580A45939B8EB0816E7
+Source tree: commit 1b25168 (clean working tree); no source files modified by this run.
+
+== 1. HOST PUBLISH (clean, self-contained) ==
+Command: .runtime\dotnet\dotnet.exe publish src\app-v3\WinControlBar.App.csproj -c Release -p:Platform=x64 -r win-x64 --self-contained true -o .runtime\app-v3-publish
+Clean: removed previous .runtime\app-v3-publish first (361 entries before removal). Log: artifacts/build/v4-p4-live-publish.log
+Result: exit 0; 0 warnings, 0 errors; publish entries=361; controls dir exists=False.
+After clean publish, WinControlBar.Hook.dll was the OLD dist hook:
+  8C8A042BAD329418A66C4A4CDCD76737D3BF6DFE8968A1BDCCEA2E590551E86E  811520
+Overlay per instruction: artifacts\build\WinControlBar.Hook-v4-p3-final.dll -> publish\WinControlBar.Hook.dll
+  source hash B5EFEE6E407DD5B3939E822DA76B8D668F9A951BDBE54B8E7C64CA0B17BA7467  1225216 (verified before copy)
+Final publish manifest (artifacts/test-exchange/v4-p4-live-app.zip sha256 257C063B73305E09742931FE696683A1E7DD211A8644401EBB6BD645409D4674, 67,421,002 bytes):
+  WinControlBar.exe      B0851904BF62813E3A2B78ADA0DCD54B0C96CBE25BA68216CCE5AE953BBE0EED  553472
+  WinControlBar.dll      51E81AF789B5E090E7F856E3B52C6CDA8D8C91E4A34553D5DF54B476124A3E93  938496
+  WinControlBar.Hook.dll B5EFEE6E407DD5B3939E822DA76B8D668F9A951BDBE54B8E7C64CA0B17BA7467  1225216
+  renderer\catalog.json  42FC1B1FBA4DBAD7E41A3BB2B90A67C952DE2F03AC0558FE7F0B3A46926119A0  966
+  WinControlBar.deps.json BA005D51A80D896817677066C76CAFF36509982223F5BB4E11BB982F0B552121 33246
+  WinControlBar.runtimeconfig.json 691EEA4ACC165EFF0FC8F4900D38C7D2091887703F41BC108D301DF24F08469D 430
+
+== 2. DEPLOY TO GUEST C:\Program Files\WinControlBar ==
+Upload: vmtools vm_copy_host_to_guest artifacts\test-exchange\v4-p4-live-app.zip -> C:\WCB\p4-live-app.zip (67,421,002 bytes, 2.2s, sha256-per-file verified)
+Guest zip sha256 257C063B73305E09742931FE696683A1E7DD211A8644401EBB6BD645409D4674 (matches host)
+Backup (new dir, old backups untouched): C:\WCB\p4-live-backup\{WinControlBar.exe D51FE552..., WinControlBar.dll B78975CD..., WinControlBar.deps.json BA005D51..., WinControlBar.runtimeconfig.json 691EEA4A..., WinControlBar.pdb E32E3BCE...}
+Stopped App: Stop-Process 6536 (old P1-fix build); still_running=False.
+Extracted C:\WCB\p4-live-stage (361 entries); robocopy stage -> C:\Program Files\WinControlBar /E /XF WinControlBar.Hook.dll /R:2 /W:1:
+  Dirs: 93 total, 0 copied, 93 skipped; Files: 448 total, 6 copied, 442 skipped, 0 failed; robocopy exit=1 (success)
+Hook note: guest WinControlBar.Hook.dll already B5EFEE6E... (identical to publish) and loaded in explorer.exe; excluded from copy; hash before=after B5EFEE6E...
+Post-deploy install hashes:
+  WinControlBar.exe      B0851904BF62813E3A2B78ADA0DCD54B0C96CBE25BA68216CCE5AE953BBE0EED  553472  (MATCH publish)
+  WinControlBar.dll      51E81AF789B5E090E7F856E3B52C6CDA8D8C91E4A34553D5DF54B476124A3E93  938496  (MATCH publish)
+  WinControlBar.Hook.dll B5EFEE6E407DD5B3939E822DA76B8D668F9A951BDBE54B8E7C64CA0B17BA7467  1225216 (MATCH publish & pre-deploy)
+  renderer\catalog.json 42FC1B1FBA4DBAD7E41A3BB2B90A67C952DE2F03AC0558FE7F0B3A46926119A0  966
+  controls dir exists=False
+Old backups unchanged: official.bak 08BE8362..., pre-p3v4.dll 266295A2..., v2.dll 63762A85...
+Started via explorer.exe -> App pid 2664, window WinControlBar 218,53,1040x720. (First screenshot blank until one activation click; UIA tree existed. Same VM quirk as previous P1 runs.)
+Config migration on first zh start: defaultTitleKeys written = screenshot, lock, screenoff, taskmgr; titles still 截屏, 锁屏, 熄屏, 任务管理器.
+Hook reattached after App restart: hook.log "[00:39:16.397] v4_rows_mounted groups=5 items=14 pending=0 insertRow=1 hostW=358.000000 theme=1"
+
+== 3. P1 L10N LIVE CHECKS ==
+Initial zh (v4-p4-l10n-zh-actions-before.png): Custom Buttons = 截屏, 锁屏, 熄屏, 任务管理器
+Language switch via Settings LangCombo -> English:
+  config: language=en-US; titles=screenshot:Screenshot[screenshot] | lock:Lock[lock] | screenoff:Screen off[screenoff] | taskmgr:Task Manager[taskmgr]
+  Custom Buttons UIA texts: Screenshot; Lock; Screen off; Task Manager          [v4-p4-l10n-en-custom-buttons.png]
+  Overview UIA texts: Control Center Takeover; Energy saver (AC only); Screenshot; Lock; Task Manager [v4-p4-l10n-en-overview.png]
+  Settings UIA: Remember scroll position (sentence case)                        [v4-p4-l10n-en-settings.png]
+  System Tiles UIA: "Energy saver (AC only)" title; description "Reduce energy use when running on AC power (Microsoft.QuickAction.EnergySaverAcOnly)"; toggle name "Energy saver (AC only)" toggle=On [v4-p4-l10n-en-tiles.png]
+  Advanced & diagnostics expanded: DiagRowsToggle=On (label "On"), DiagTilesToggle=On; then clicked DiagTilesToggle switch -> toggle=Off, screenshot shows On / Off; restored -> toggle=On [v4-p4-l10n-en-diagnostics.png, v4-p4-l10n-en-diagnostics-off.png]
+Switch back to 简体中文:
+  config: language=zh-CN; titles=screenshot:截屏[screenshot] | lock:锁屏[lock] | screenoff:熄屏[screenoff] | taskmgr:任务管理器[taskmgr]
+  Custom Buttons UIA texts: 截屏, 锁屏, 熄屏, 任务管理器                 [v4-p4-l10n-zh-restored-actions.png]
+  Settings: StTitleText=应用设置; RememberPosTitleText=保留位置; Advanced diag toggles show 开 / 开 [v4-p4-l10n-zh-diagnostics.png]
+
+== 4. P4 UI FLOW (zh-CN, MCP initially off) ==
+Before: port47893=False; draftRootExists=False.
+Open 控件组: SaDraftsTitle=待审草稿（仅预览）; SaDraftsNote=草稿仅预览，不会安装或运行。; SaDraftsStateText=暂无待审草稿 [v4-p4-controls-empty.png]
+  After leaving/opening: draftRootExists=False (not created by read-only loader).
+Open 连接 Agent (MCP off) [v4-p4-mcp-off.png]:
+  McpEnableToggle toggle=Off; McpPermissionSummaryText=当前权限：无（MCP 未运行）; McpDraftToggle toggle=Off (disabled; later direct UIA: enabled=False) ; connection config hidden.
+Click McpEnableToggle -> MCP on (Read only) [v4-p4-mcp-on-readonly.png]:
+  toggle=On; summary=当前权限：只读（Read only）; detail=仅可读取：Agent 不能写入控件，也不能更改设备。; draft toggle Off; port47893=True; draftRootExists=False.
+  Real HTTP probe "readonly": initialize 200, session_id_len=64, server=wincontrolbar-v4/11.26300.2612.2503-appv4, protocol 2025-06-18; tools/list=3 [wcb_status,wcb_catalog_describe,wcb_snapshot_read], all_schemas_closed=True.
+    tools/call control_group_draft_list -> JSON-RPC error -32602 "Unknown tool"; custom_control_create -> -32602; wcb_status -> isError=false; response_body_contained_token=False. Session saved as s0 (len 64).
+Click McpDraftToggle -> toggle reverts Off, ContentDialog opens [v4-p4-draft-confirm-dialog.png]:
+  UIA text: title '允许 Agent 写入待审草稿？'; body contains 不会执行草稿，也不会安装、启用或更改任何设备。 / 开启会使当前已连接的 Agent 断开… / 关闭 MCP、在此关闭开关或重启 App 后，会恢复为只读。
+  Buttons UIA: '允许写入待审草稿' rect=490,494,245x32; '取消' rect=743,494,244x32 (Cancel is default/focused, blue).
+  While dialog open: McpDraftToggle visually Off; McpEnableToggle still On; underlying summary still 只读.
+Click 取消 (865,510) [v4-p4-draft-cancelled-readonly.png]:
+  summary=当前权限：只读（Read only）; detail=仅可读取：Agent 不能写入控件，也不能更改设备。; McpDraftToggle toggle=Off; port open; draftRootExists=False.
+Click 复制含密钥的配置 -> clipboard (read & cleared by guest probe; token never printed).
+Click McpDraftToggle again -> dialog (Primary rect 490,494,245x32) -> click 允许写入待审草稿 (612,510) [v4-p4-mcp-draft-on.png]:
+  toggle=On; summary=当前权限：待审草稿写入（Draft authoring）; status detail=允许写入待审草稿；不会执行、安装或更改设备。
+  detail=已允许 Agent 写入待审草稿：只保存草稿供你预览，不能执行、安装或更改设备。权限已变更，Agent 需要重新连接。
+  Draft toggle=On; config preview still masked (Bearer ••••••••••••••••); hint '已复制，含真实连接密钥…'.
+
+== 5. REAL HTTP MCP E2E WHILE DRAFT AUTHORING ON ==
+Method: host clicks App 'Copy config with key' -> guest PowerShell C:\WCB\p4_mcp_probe.ps1 reads clipboard JSON, immediately Set-Clipboard ' ', uses real HTTP (Invoke-WebRequest POST http://127.0.0.1:47893/mcp); never prints token. Probe clears token from memory after run. Output C:\WCB\p4_out\*.json.
+NOTE (test-harness bug, fixed): first draft_on attempt sent PUA glyph chars in an ISO-8859-1 body and got invalid_glyph at $.items[0].props.glyph. Fixed by escaping U+E000–U+F8FF as \uXXXX and sending UTF-8 bytes with Content-Type charset=utf-8; second run passed all creations. Not a product defect.
+pre_enable_session (s0) after permission change: tools/list -> HTTP 404, error -32600 "Unknown or expired session", rejected=True.
+New initialize 200, session_id_len=64; tools/list count=9, all_schemas_closed=True:
+  wcb_status:[]                               wcb_catalog_describe:[]              wcb_snapshot_read:[]
+  control_group_draft_list:[]                 control_group_draft_read:[id]        control_group_draft_create:[envelope]
+  control_group_draft_update:[id,envelope,baseSha256]  control_group_draft_validate:[id]   control_group_draft_request_review:[id,baseSha256]
+Draft lifecycle (all via tools/call, real HTTP):
+  night_shift (v4.action_tile) create -> isError=false, status=draft, base=611ead1d…3571, items=3 [icon,text,button], no stateRev/ack/pending.
+  update (title -> "Night shift (updated)", caption -> "Updated via MCP; preview only") -> status=draft, base=da4ed672a9e75e6859cb9968a1df86bb5996786c1c080de6a64902ac9187b33a.
+  validate -> status=draft, validation.ok=true. request_review -> status=ready_for_review, validation.ok=true.
+  read back -> ready_for_review. update with stale base=611e… after review -> isError=true code=base_sha_mismatch.
+  fan_preview (v4.slider_row; items icon,slider,trailing,text) create/validate ok/request_review -> ready_for_review.
+  power_preview (v4.slider_with_state; items icon,slider,state_button) -> validate ok, request_review -> ready_for_review.
+  wifi_preview (v4.split_tile; items split_state_button,text) -> validate ok, request_review -> ready_for_review.
+  tools/call control_group_draft_list -> isError=false, count=4: fan_preview, night_shift, power_preview, wifi_preview, all ready_for_review.
+  Rejected as unknown tool (-32602): control_group_approve, control_group_install, control_group_run, custom_control_create.
+  response_body_contained_token=False for all probes.
+
+== 6. CONTROLS PAGE PREVIEW (drafts persisted) ==
+Navigate 控件组 (auto reload), then click 刷新 (SaDraftsRefreshButton) [v4-p4-controls-drafts-top.png after refresh]:
+  4 cards: 'Fan preview 待审' (ID fan_preview · v4.slider_row · 验证：通过), 'Night shift (updated) 待审' (night_shift · v4.action_tile · 通过), 'Power preview 待审' (power_preview · v4.slider_with_state · 通过), 'Wi-Fi quick toggle 待审' (wifi_preview · v4.split_tile · 通过).
+  Clickable buttons in page UIA = only SaDraftsRefreshButton '刷新'. No approve/install/run/edit/delete buttons.
+  Card rendering observed (v4-p4-controls-drafts-top.png, v4-p4-controls-drafts-mid.png):
+    slider_row: fan icon, 40% text, ProgressBar, trailing search-glyph button, 40% text.
+    action_tile: lightning icon, 'Updated via MCP; preview only', accent static button 'Start night shift' (power glyph).
+    slider_with_state: lightning icon, '7', ProgressBar, accent static '✓ Power' button.
+    split_tile: accent static '✓ Wi-Fi' + more glyph button, caption 'Tap chevron for more'.
+  All 7 primitives represented: v4.button, v4.state_button, v4.split_state_button, v4.icon, v4.text, v4.slider, v4.slider_trailing_button.
+  Preview click test: clicked 'Start night shift' static preview at 545,287 -> UIA content identical=True; no dialog/new window (top-level windows: WinControlBar, Shell_TrayWnd, Program Manager); cards unchanged [v4-p4-controls-preview-click-noop.png].
+Draft store root audit (while Draft on):
+  ROOT=C:\Users\pc\AppData\Local\WinControlBarDeck\control-group-drafts-v4
+  dirs=6: \drafts, \tmp, \drafts\{fan_preview,night_shift,power_preview,wifi_preview}
+  files=8 (all .json): each draft dir has envelope.json (467–643 B) + meta.json (218–220 B); non_json_files=0; exe_or_script_files=0.
+  Stored night_shift/envelope.json keys: draftSchemaVersion,id,title,template,items[{id,slot,kind,props}]; no stateRev/ackOpId. meta.json: state=ready_for_review, validation.ok=true, baseSha256=da4ed672…b33a, updatedAt=2026-12-27T16:54:28.1966107Z.
+
+== 7. TURN DRAFT OFF / TURN MCP OFF / RESTART ==
+On MCP page (still Draft authoring), click McpDraftToggle -> off (no dialog) [v4-p4-mcp-draft-off.png]:
+  summary=当前权限：只读（Read only）; detail=仅可读取：Agent 不能写入控件，也不能更改设备。; draft toggle Off; port47893=True; draft root still exists files=8.
+  HTTP probe "after_off" (uses s1 Draft session + fresh copied config):
+    old s1 tools/list -> HTTP 404, -32600 Unknown or expired session, rejected=True.
+    new initialize 200; tools/list count=3 [wcb_status,wcb_catalog_describe,wcb_snapshot_read], all_closed=True.
+    control_group_draft_list -> -32602 Unknown tool. response_body_contained_token=False. New session saved s2.
+  Navigate 控件组 -> 4 cards still visible (persisted) [v4-p4-controls-after-draft-off.png].
+  Back to MCP page, click McpEnableToggle -> off [v4-p4-mcp-stopped.png]:
+    McpEnableToggle toggle=Off; summary=当前权限：无（MCP 未运行）; draft toggle Off; connection config hidden; port47893=False; draft root files=8.
+Restart App: Stop-Process pid 2664; explorer.exe launch -> new pid 3040 start 00:57:11 [v4-p4-after-restart.png].
+  Overview zh normal; StatusText=已连接 ShellHost.exe (PID 1852).
+  Open MCP page before enabling [v4-p4-mcp-after-restart-off.png]: toggle=Off; summary=当前权限：无（MCP 未运行）; draft toggle Off; port47893=False; draft root files=8.
+  Enable MCP [v4-p4-mcp-after-restart-readonly.png]: toggle=On; summary=当前权限：只读（Read only）; draft toggle Off; port47893=True; draft root files=8.
+  HTTP probe "after_restart": old s2 tools/list -> HTTP 404 -32600 rejected=True; new initialize 200; tools/list count=3 (wcb only, all closed); control_group_draft_list -> -32602; response_body_contained_token=False.
+  Controls page after restart: 4 cards still visible; only button 刷新 [v4-p4-controls-after-restart.png].
+  Hook after restart: hook.log "[00:57:12.116] v4_poll_connected seq=18 providers=1 groups=5 items=14 pending=0"; opened Control Center: P3 v4 rows Fan/Fan state/Action/WiFi/All systems ready visible [v4-p4-after-restart-control-center.png]; closed with Escape.
+
+== 8. FINAL RESTORED STATE ==
+MCP toggled off on MCP page; navigate 总览与预览; final screenshot [v4-p4-final-restored-zh.png].
+App pid 3040, responding=True, title=WinControlBar, start 00:57:11; Overview zh-CN; StatusText=已连接 ShellHost.exe (PID 1852); MasterToggle=On.
+port47893=False. Final direct UIA on MCP page: McpEnableToggle enabled=True toggle=Off; McpDraftToggle enabled=False toggle=Off; permission text 当前权限：无（MCP 未运行）. Returned to Overview.
+Config: language=zh-CN; titles=screenshot=截屏[screenshot]; lock=锁屏[lock]; screenoff=熄屏[screenoff]; taskmgr=任务管理器[taskmgr].
+Final installed hashes: exe B0851904..., dll 51E81AF7..., hook B5EFEE6E..., catalog 42FC1B1F... (unchanged since deploy).
+Draft root exists=True; files=8 all .json; dirs=6. Clipboard empty (len=0).
+Hub/provider processes still running: python 6916 (deckhub2), python 4168 (v4_demo_all.py).
+Old Hook backups still byte-identical (official.bak 08BE8362..., pre-p3v4 266295A2..., v2 63762A85...).
+
+== 9. EVIDENCE FILES ==
+Screenshots (26): artifacts/e2e/v4-p4-*.png (manifest with sha256 in artifacts/e2e/v4-p4-draft-e2e.json -> screenshots).
+Sanitized summary JSON: artifacts/e2e/v4-p4-draft-e2e.json (60,269 bytes; 0 Authorization/Bearer strings).
+Build log: artifacts/build/v4-p4-live-publish.log
+Deploy zip (host temp): artifacts/test-exchange/v4-p4-live-app.zip; guest C:\WCB\p4-live-app.zip, stage C:\WCB\p4-live-stage, backup C:\WCB\p4-live-backup.
+Guest probe scripts/inputs: C:\WCB\p4_mcp_probe.ps1, C:\WCB\p4_uia.ps1; outputs C:\WCB\p4_out\*.json, state C:\WCB\p4_state\s*.txt (session ids only).
