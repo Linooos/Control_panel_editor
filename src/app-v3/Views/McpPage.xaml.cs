@@ -8,6 +8,7 @@ namespace WinControlBar.App.Views;
 public sealed partial class McpPage : Page
 {
     private bool _loaded, _syncing, _busy, _revealed;
+    private string? _clipboardExport;
     public McpPage()
     {
         InitializeComponent();
@@ -21,10 +22,11 @@ public sealed partial class McpPage : Page
         App.Mcp.StateChanged += OnServiceChanged;
         ApplyLanguage(); Sync();
     }
-    private void OnUnloaded(object sender, RoutedEventArgs e)
+    private async void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _loaded = false; _revealed = false;
         App.Mcp.StateChanged -= OnServiceChanged;
+        await ClearOwnedClipboardAsync();
     }
     private void OnServiceChanged()
     {
@@ -62,7 +64,12 @@ public sealed partial class McpPage : Page
         McpStatusDetailText.Text = on ? L("mcp_status_on_detail") : L("mcp_status_off_detail");
         McpConnectionOffText.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         McpConnectionContent.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        if (!on) { _revealed = false; McpCopyHintText.Text = ""; return; }
+        if (!on)
+        {
+            _revealed = false; McpCopyHintText.Text = "";
+            _ = ClearOwnedClipboardAsync();
+            return;
+        }
         string json = App.Mcp.BuildClientConfigJson(includeToken: _revealed) ?? "";
         if (!_revealed) json = json.Replace("<redacted-token>", "••••••••••••••••", StringComparison.Ordinal);
         McpConfigPreviewText.Text = json;
@@ -108,6 +115,7 @@ public sealed partial class McpPage : Page
         var json = App.Mcp.BuildClientConfigJson(includeToken: true);
         if (json == null) return;
         var dp = new DataPackage(); dp.SetText(json); Clipboard.SetContent(dp);
+        _clipboardExport = json;
         McpCopyHintText.Text = L("mcp_copied_config");
     }
     private async void Rotate_Click(object sender, RoutedEventArgs e)
@@ -126,6 +134,7 @@ public sealed partial class McpPage : Page
         _busy = true; Sync();
         try
         {
+            await ClearOwnedClipboardAsync();
             _revealed = false;
             if (!App.Mcp.TryRotateToken(out var code)) ShowError(code);
             else
@@ -136,5 +145,18 @@ public sealed partial class McpPage : Page
             }
         }
         finally { _busy = false; Sync(); }
+    }
+    private async Task ClearOwnedClipboardAsync()
+    {
+        string? owned = _clipboardExport;
+        _clipboardExport = null;
+        if (owned == null) return;
+        try
+        {
+            var content = Clipboard.GetContent();
+            if (content.Contains(StandardDataFormats.Text) && await content.GetTextAsync() == owned)
+                Clipboard.Clear();
+        }
+        catch { /* clipboard may be locked by another process; never block lifecycle */ }
     }
 }
