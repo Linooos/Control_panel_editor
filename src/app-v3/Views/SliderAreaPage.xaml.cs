@@ -4,7 +4,9 @@ using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using WinControlBar.App.Drafting;
 using WinControlBar.App.Services;
+using WinControlBar.App.Validation;
 
 namespace WinControlBar.App.Views;
 
@@ -22,6 +24,11 @@ public sealed partial class SliderAreaPage : Page
     private string _lastSignature = "";
     private V2AppSnapshotView? _lastSnapshot;
     private bool _hasError;
+    private bool _draftsRefreshing;
+    private int _draftsGeneration;
+    private string? _draftSignature;
+    private ControlDraftLoadState _draftState = ControlDraftLoadState.Empty;
+    private IReadOnlyList<ControlDraftPreviewItem> _draftItems = Array.Empty<ControlDraftPreviewItem>();
 
     public SliderAreaPage()
     {
@@ -46,25 +53,34 @@ public sealed partial class SliderAreaPage : Page
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _loaded = true; _generation++; _failCount = 0; _nextPoll = DateTimeOffset.MinValue; _lastSignature = "";
+        _draftsGeneration++; _draftsRefreshing = false; _draftSignature = null;
+        _draftState = ControlDraftLoadState.Loading; _draftItems = Array.Empty<ControlDraftPreviewItem>();
         ApplyLanguage();
         ShowLoading();
         _timer.Start();
         _ = RefreshAsync();
+        _ = RefreshDraftsAsync(force: true);
     }
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        _loaded = false; _generation++; _timer.Stop();
+        _loaded = false; _generation++; _draftsGeneration++; _timer.Stop();
     }
     private async void OnTick(object? sender, object e)
     {
         if (!_loaded || _refreshing || DateTimeOffset.UtcNow < _nextPoll) return;
         await RefreshAsync();
+        if (_loaded) await RefreshDraftsAsync(force: false);
     }
     private async void Retry_Click(object sender, RoutedEventArgs e)
     {
         _failCount = 0; _nextPoll = DateTimeOffset.MinValue;
         ShowLoading();
         await RefreshAsync();
+        await RefreshDraftsAsync(force: true);
+    }
+    private async void DraftsRefresh_Click(object sender, RoutedEventArgs e)
+    {
+        await RefreshDraftsAsync(force: true);
     }
     private void ApplyLanguage()
     {
@@ -73,9 +89,13 @@ public sealed partial class SliderAreaPage : Page
         SaRetryButton.Content = L("cg_retry");
         SaTruncatedText.Text = L("cg_truncated");
         SaPreviewNote.Text = L("cg_preview_note");
+        SaDraftsTitle.Text = L("cg_drafts_title");
+        SaDraftsNote.Text = L("cg_drafts_note");
+        SaDraftsRefreshButton.Content = L("cg_drafts_refresh");
         if (!_loaded && !_hasError) ShowLoading();
         else if (_hasError) ShowError();
         else if (_lastSnapshot != null) RenderSnapshot(_lastSnapshot);
+        RenderDraftsState();
     }
     private void ShowLoading()
     {
@@ -268,5 +288,320 @@ public sealed partial class SliderAreaPage : Page
             BorderBrush = ThemeBrush(tile.Active == true ? "AccentFillColorDefaultBrush" : "CardStrokeColorDefaultBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray)),
             Background = ThemeBrush("CardBackgroundFillColorSecondaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Transparent)), Child = panel
         };
+    }
+
+    // ---------- Review drafts (read-only preview) ----------
+
+    private async Task RefreshDraftsAsync(bool force)
+    {
+        if (!_loaded || _draftsRefreshing) return;
+        _draftsRefreshing = true;
+        int gen = _draftsGeneration;
+        if (force && _draftState != ControlDraftLoadState.Loading)
+        {
+            _draftState = ControlDraftLoadState.Loading;
+            _draftItems = Array.Empty<ControlDraftPreviewItem>();
+            RenderDraftsState();
+        }
+        try
+        {
+            string? previous = force ? null : _draftSignature;
+            ControlDraftLoadResult result = await Task.Run(() => ControlDraftPreviewLoader.Load(previous));
+            if (!_loaded || gen != _draftsGeneration) return;
+            if (!result.Changed) return;
+            _draftSignature = result.Signature;
+            _draftState = result.State;
+            _draftItems = result.Drafts;
+            RenderDraftsState();
+        }
+        catch
+        {
+            if (_loaded && gen == _draftsGeneration)
+            {
+                _draftSignature = null;
+                _draftState = ControlDraftLoadState.Error;
+                _draftItems = Array.Empty<ControlDraftPreviewItem>();
+                RenderDraftsState();
+            }
+        }
+        finally { _draftsRefreshing = false; }
+    }
+
+    private void RenderDraftsState()
+    {
+        SaDraftsRefreshButton.IsEnabled = _draftState != ControlDraftLoadState.Loading;
+        switch (_draftState)
+        {
+            case ControlDraftLoadState.Loading:
+                SaDraftsStateText.Text = L("cg_drafts_loading");
+                SaDraftsStateText.Visibility = Visibility.Visible;
+                break;
+            case ControlDraftLoadState.Empty:
+                SaDraftsStateText.Text = L("cg_drafts_empty");
+                SaDraftsStateText.Visibility = Visibility.Visible;
+                break;
+            case ControlDraftLoadState.Error:
+                SaDraftsStateText.Text = L("cg_drafts_error");
+                SaDraftsStateText.Visibility = Visibility.Visible;
+                break;
+            default:
+                SaDraftsStateText.Text = "";
+                SaDraftsStateText.Visibility = Visibility.Collapsed;
+                break;
+        }
+        SaDraftsPanel.Children.Clear();
+        if (_draftState != ControlDraftLoadState.Loaded) return;
+        foreach (ControlDraftPreviewItem draft in _draftItems)
+            SaDraftsPanel.Children.Add(BuildDraftCard(draft));
+    }
+
+    private string DraftStatusText(string status) => status switch
+    {
+        ControlDraftStatus.Draft => L("cg_draft_status_draft"),
+        ControlDraftStatus.ReadyForReview => L("cg_draft_status_ready"),
+        _ => L("cg_draft_status_unknown")
+    };
+
+    private Border BuildDraftCard(ControlDraftPreviewItem draft)
+    {
+        string title = string.IsNullOrWhiteSpace(draft.Title) ? L("cg_draft_untitled") : draft.Title;
+        string statusText = DraftStatusText(draft.Status);
+        var root = new StackPanel { Spacing = 8 };
+
+        var header = new Grid { ColumnSpacing = 10 };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var titleBlock = new TextBlock
+        {
+            Text = title,
+            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+            TextWrapping = TextWrapping.Wrap
+        };
+        header.Children.Add(titleBlock);
+        Border badge = BuildDraftBadge(statusText, draft.Status == ControlDraftStatus.ReadyForReview);
+        Grid.SetColumn(badge, 1);
+        header.Children.Add(badge);
+        root.Children.Add(header);
+
+        Brush secondary = ThemeBrush("TextFillColorSecondaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray));
+        root.Children.Add(new TextBlock
+        {
+            Text = string.Format(CultureInfo.CurrentCulture, L("cg_draft_meta_fmt"), draft.Id, draft.Template),
+            FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = secondary
+        });
+        string validation = draft.ValidationOk == null
+            ? L("cg_draft_validation_none")
+            : draft.ValidationOk.Value ? L("cg_draft_validation_ok") : L("cg_draft_validation_failed");
+        root.Children.Add(new TextBlock
+        {
+            Text = string.Format(CultureInfo.CurrentCulture, L("cg_draft_validation_fmt"), validation),
+            FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = secondary
+        });
+
+        var preview = new StackPanel { Spacing = 8, IsHitTestVisible = false, IsTabStop = false };
+        foreach (ControlDraftItem item in draft.Items)
+        {
+            FrameworkElement? element = BuildDraftItem(item);
+            if (element != null) preview.Children.Add(element);
+        }
+        if (preview.Children.Count == 0)
+        {
+            preview.Children.Add(new TextBlock
+            {
+                Text = L("cg_draft_no_visible_items"), FontSize = 12, Opacity = 0.7,
+                IsHitTestVisible = false, IsTabStop = false
+            });
+        }
+        root.Children.Add(new Border
+        {
+            Background = ThemeBrush("CardBackgroundFillColorSecondaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Transparent)),
+            CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 10, 12, 10),
+            IsHitTestVisible = false, IsTabStop = false, Child = preview
+        });
+
+        var card = new Border
+        {
+            Background = ThemeBrush("CardBackgroundFillColorDefaultBrush", new SolidColorBrush(Microsoft.UI.Colors.Transparent)),
+            BorderBrush = ThemeBrush("CardStrokeColorDefaultBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray)),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(18, 14, 18, 14), Child = root
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(card, title + " " + statusText);
+        return card;
+    }
+
+    private static Border BuildDraftBadge(string text, bool accent)
+    {
+        Brush fg = accent
+            ? ThemeBrush("TextOnAccentFillColorPrimaryBrush", new SolidColorBrush(Microsoft.UI.Colors.White))
+            : ThemeBrush("TextFillColorPrimaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray));
+        return new Border
+        {
+            Background = ThemeBrush(accent ? "AccentFillColorDefaultBrush" : "SubtleFillColorSecondaryBrush",
+                new SolidColorBrush(Microsoft.UI.Colors.Transparent)),
+            BorderBrush = ThemeBrush(accent ? "AccentFillColorDefaultBrush" : "CardStrokeColorDefaultBrush",
+                new SolidColorBrush(Microsoft.UI.Colors.Gray)),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 2, 8, 2),
+            VerticalAlignment = VerticalAlignment.Top,
+            Child = new TextBlock { Text = text, FontSize = 12, Foreground = fg, IsHitTestVisible = false, IsTabStop = false }
+        };
+    }
+
+    private FrameworkElement? BuildDraftItem(ControlDraftItem item)
+    {
+        ControlPropsV4 p = item.Props;
+        if (!p.EffectiveVisible) return null;
+        switch (item.Kind)
+        {
+            case "v4.slider": return BuildDraftSlider(p);
+            case "v4.icon": return BuildDraftIcon(p);
+            case "v4.text": return BuildDraftText(p);
+            case "v4.button":
+            case "v4.state_button":
+            case "v4.split_state_button":
+                return BuildDraftButton(item.Kind, p);
+            case "v4.slider_trailing_button":
+                return BuildDraftTrailingButton(p);
+            default:
+                return new TextBlock
+                {
+                    Text = L("cg_draft_unsupported"), FontSize = 12, Opacity = 0.7,
+                    IsHitTestVisible = false, IsTabStop = false
+                };
+        }
+    }
+
+    private FrameworkElement BuildDraftSlider(ControlPropsV4 p)
+    {
+        double min = p.Min ?? 0, max = p.Max ?? 100;
+        if (!double.IsFinite(min) || !double.IsFinite(max) || max <= min) { min = 0; max = 100; }
+        double value = p.Value ?? min;
+        if (!double.IsFinite(value)) value = min;
+        double clamped = Math.Clamp(value, min, max);
+        var panel = new StackPanel { Spacing = 4, IsHitTestVisible = false, IsTabStop = false };
+        if (p.EffectiveShowValue)
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = Number(clamped) + (p.Unit ?? ""), FontSize = 12,
+                IsHitTestVisible = false, IsTabStop = false
+            });
+        }
+        panel.Children.Add(new ProgressBar
+        {
+            Minimum = min, Maximum = max, Value = clamped,
+            IsHitTestVisible = false, IsTabStop = false
+        });
+        if (!p.EffectiveEnabled || p.EffectiveBusy) panel.Opacity = 0.55;
+        return panel;
+    }
+
+    private FrameworkElement BuildDraftIcon(ControlPropsV4 p)
+    {
+        double size = p.Size switch { "small" => 14, "large" => 24, _ => 18 };
+        return new FontIcon
+        {
+            Glyph = string.IsNullOrEmpty(p.Glyph) ? "\uE9CA" : p.Glyph,
+            FontSize = size, Foreground = DraftToneBrush(p.Tone),
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false, IsTabStop = false
+        };
+    }
+
+    private FrameworkElement BuildDraftText(ControlPropsV4 p)
+    {
+        double size = p.Typography switch { "title" => 16, "caption" => 12, "value" => 14, _ => 14 };
+        var text = new TextBlock
+        {
+            Text = p.Text ?? "", FontSize = size, TextWrapping = TextWrapping.Wrap,
+            Foreground = DraftToneBrush(p.Tone), IsHitTestVisible = false, IsTabStop = false
+        };
+        if (p.MaxLines is int maxLines && maxLines > 0) text.MaxLines = maxLines;
+        return text;
+    }
+
+    private FrameworkElement BuildDraftButton(string kind, ControlPropsV4 p)
+    {
+        bool accent = p.Variant == "accent" ||
+            ((kind == "v4.state_button" || kind == "v4.split_state_button") && p.Checked == true);
+        bool subtle = p.Variant == "subtle";
+        Brush bg = accent
+            ? ThemeBrush("AccentFillColorDefaultBrush", new SolidColorBrush(Microsoft.UI.Colors.SteelBlue))
+            : subtle
+                ? ThemeBrush("SubtleFillColorSecondaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Transparent))
+                : ThemeBrush("ControlFillColorDefaultBrush", new SolidColorBrush(Microsoft.UI.Colors.Transparent));
+        Brush fg = accent
+            ? ThemeBrush("TextOnAccentFillColorPrimaryBrush", new SolidColorBrush(Microsoft.UI.Colors.White))
+            : p.Variant == "danger"
+                ? ThemeBrush("SystemFillColorCriticalBrush", new SolidColorBrush(Microsoft.UI.Colors.IndianRed))
+                : ThemeBrush("TextFillColorPrimaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray));
+        Brush stroke = accent
+            ? bg
+            : ThemeBrush("ControlStrokeColorDefaultBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray));
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, IsHitTestVisible = false, IsTabStop = false };
+        if ((kind == "v4.state_button" || kind == "v4.split_state_button") && p.Checked == true)
+            content.Children.Add(new FontIcon { Glyph = "\uE73E", FontSize = 11, Foreground = fg, IsHitTestVisible = false, IsTabStop = false });
+        if (!string.IsNullOrEmpty(p.Glyph))
+            content.Children.Add(new FontIcon { Glyph = p.Glyph, FontSize = 14, Foreground = fg, IsHitTestVisible = false, IsTabStop = false });
+        if (!string.IsNullOrEmpty(p.Label))
+            content.Children.Add(new TextBlock
+            {
+                Text = p.Label, Foreground = fg, VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false, IsTabStop = false
+            });
+        if (kind == "v4.split_state_button")
+        {
+            content.Children.Add(new Border { Width = 1, Height = 16, Background = stroke, Opacity = 0.6, IsHitTestVisible = false });
+            content.Children.Add(new FontIcon
+            {
+                Glyph = string.IsNullOrEmpty(p.MoreGlyph) ? "\uE70D" : p.MoreGlyph, FontSize = 11, Foreground = fg,
+                Opacity = p.EffectiveMoreEnabled ? 1.0 : 0.45, IsHitTestVisible = false, IsTabStop = false
+            });
+        }
+        return new Border
+        {
+            Background = bg, BorderBrush = stroke, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(10, 6, 10, 6), HorizontalAlignment = HorizontalAlignment.Left,
+            Opacity = p.EffectiveEnabled && !p.EffectiveBusy ? 1.0 : 0.55,
+            IsHitTestVisible = false, IsTabStop = false, Child = content
+        };
+    }
+
+    private FrameworkElement BuildDraftTrailingButton(ControlPropsV4 p)
+    {
+        bool toggled = p.Mode == "toggle" && p.Checked == true;
+        Brush bg = toggled
+            ? ThemeBrush("AccentFillColorDefaultBrush", new SolidColorBrush(Microsoft.UI.Colors.SteelBlue))
+            : ThemeBrush("SubtleFillColorSecondaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Transparent));
+        Brush fg = toggled
+            ? ThemeBrush("TextOnAccentFillColorPrimaryBrush", new SolidColorBrush(Microsoft.UI.Colors.White))
+            : ThemeBrush("TextFillColorPrimaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray));
+        return new Border
+        {
+            Background = bg,
+            BorderBrush = ThemeBrush("ControlStrokeColorDefaultBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray)),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 6, 8, 6),
+            HorizontalAlignment = HorizontalAlignment.Left, Opacity = p.EffectiveEnabled ? 1.0 : 0.55,
+            IsHitTestVisible = false, IsTabStop = false,
+            Child = new FontIcon
+            {
+                Glyph = string.IsNullOrEmpty(p.Glyph) ? "\uE768" : p.Glyph, FontSize = 14, Foreground = fg,
+                IsHitTestVisible = false, IsTabStop = false
+            }
+        };
+    }
+
+    private static Brush DraftToneBrush(string? tone)
+    {
+        string key = tone switch
+        {
+            "secondary" => "TextFillColorSecondaryBrush",
+            "accent" => "AccentTextFillColorPrimaryBrush",
+            "success" => "SystemFillColorSuccessBrush",
+            "warning" => "SystemFillColorCautionBrush",
+            "danger" => "SystemFillColorCriticalBrush",
+            _ => "TextFillColorPrimaryBrush"
+        };
+        return ThemeBrush(key, ThemeBrush("TextFillColorPrimaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray)));
     }
 }

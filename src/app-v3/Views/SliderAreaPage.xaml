@@ -24,6 +24,23 @@
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <TextBlock x:Name="SaPreviewNote" TextWrapping="Wrap" FontSize="12"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+            <StackPanel x:Name="SaDraftsSection" Spacing="10" Margin="0,12,0,0">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="SaDraftsTitle" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <Button x:Name="SaDraftsRefreshButton" Grid.Column="1" Click="DraftsRefresh_Click"
+                            VerticalAlignment="Center" />
+                </Grid>
+                <TextBlock x:Name="SaDraftsNote" FontSize="12" TextWrapping="Wrap"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock x:Name="SaDraftsStateText" TextWrapping="Wrap"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <StackPanel x:Name="SaDraftsPanel" Spacing="10" />
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </Page>

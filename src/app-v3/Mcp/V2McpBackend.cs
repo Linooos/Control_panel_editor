@@ -1,21 +1,45 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Text.Json.Nodes;
+using WinControlBar.App.Drafting;
 using WinControlBar.App.Services;
+using WinControlBar.App.Validation;
 
 namespace WinControlBar.App.Mcp;
 
 /// <summary>
-/// v4 P1 read-only backend. Only three no-argument wcb_* tools exist. Outputs
-/// are explicit whitelisted DTOs capped at 64 KiB by deterministic tail
-/// truncation; no Python/custom-control store or draft tools are reachable.
+/// v4 MCP backend. Read-only tools return explicit whitelisted DTOs capped at
+/// 64 KiB by deterministic tail truncation. When a ControlGroupDraftStore is
+/// injected, the six declarative control_group_draft_* tools map onto that
+/// store only; no approval, install, execution, launch, stop, backend binding
+/// or device tool exists. Draft errors are closed to code/path/validation
+/// codes so absolute paths and secrets never cross the MCP boundary.
 /// </summary>
 public sealed class V2McpReadBackend : IMcpToolBackend
 {
     public const int MaxDtoBytes = 64 * 1024;
     private readonly V2HubClient _hub;
+    private ControlGroupDraftStore? _draftStore;
 
-    public V2McpReadBackend(V2HubClient hub) { _hub = hub; }
+    public V2McpReadBackend(V2HubClient hub, ControlGroupDraftStore? draftStore = null)
+    {
+        _hub = hub;
+        _draftStore = draftStore;
+    }
+
+    /// <summary>
+    /// Lazily attached draft store. The runtime sets this only after an explicit
+    /// current-session Draft permission gesture and clears it on disable/Stop.
+    /// While null, every control_group_draft_* tool is unknown.
+    /// </summary>
+    public ControlGroupDraftStore? DraftStore
+    {
+        get => Volatile.Read(ref _draftStore);
+        set => Volatile.Write(ref _draftStore, value);
+    }
+
     public string AppVersion => "11.26300.2612.2503-appv4";
 
     private static string StateName(V2HubViewState s) => s switch
@@ -29,6 +53,16 @@ public sealed class V2McpReadBackend : IMcpToolBackend
 
     public async Task<McpToolOutcome> InvokeAsync(string tool, JsonElement arguments, CancellationToken ct)
     {
+        if (ControlGroupDraftTools.IsDraftTool(tool))
+        {
+            // Snapshot the lazily attached store once per call: null means the
+            // operator has not granted (or has revoked) Draft permission.
+            var store = DraftStore;
+            if (store == null) return Err("unknown_tool");
+            if (!ControlGroupDraftTools.TryValidateArguments(tool, arguments, out var argCode, out var argPath))
+                return DraftError(argCode, argPath);
+            return InvokeDraft(tool, arguments, ct, store);
+        }
         switch (tool)
         {
             case "wcb_status":
@@ -201,5 +235,259 @@ public sealed class V2McpReadBackend : IMcpToolBackend
             break;
         }
         return root;
+    }
+
+    // ---------- v4 P4 declarative control-group draft tools ----------
+
+    private static string? SafeCodeOrNull(string? code)
+    {
+        if (string.IsNullOrEmpty(code) || code.Length > 64 || code[0] < 'a' || code[0] > 'z')
+            return null;
+        foreach (char c in code)
+        {
+            if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-'))
+                return null;
+        }
+        return code;
+    }
+
+    private static string? SafePath(string? path)
+    {
+        if (string.IsNullOrEmpty(path) || path.Length > 512 || path[0] != '$')
+            return null;
+        foreach (char c in path)
+        {
+            if (char.IsControl(c))
+                return null;
+        }
+        return path;
+    }
+
+    private static McpToolOutcome DraftError(
+        string code,
+        string? path = null,
+        string? validationCode = null,
+        string? validationPath = null)
+    {
+        string safeCode = SafeCodeOrNull(code) ?? "internal_error";
+        var error = new JsonObject { ["code"] = safeCode };
+        string? safePath = SafePath(path);
+        if (safePath != null) error["path"] = safePath;
+        string? safeValidationCode = SafeCodeOrNull(validationCode);
+        if (safeValidationCode != null) error["validationCode"] = safeValidationCode;
+        string? safeValidationPath = SafePath(validationPath);
+        if (safeValidationPath != null) error["validationPath"] = safeValidationPath;
+        string text = safeValidationCode == null ? safeCode : safeCode + ":" + safeValidationCode;
+        return new McpToolOutcome(new JsonObject { ["error"] = error }, true, text);
+    }
+
+    private static McpToolOutcome DraftOk(ControlDraftRecord record, string text)
+        => new(new JsonObject { ["draft"] = DraftNode(record) }, false, text);
+
+    /// <summary>
+    /// Closed list summary: never includes the envelope or its items. The
+    /// optional validation member is present only once validation has run.
+    /// </summary>
+    private static JsonObject DraftSummaryNode(ControlDraftRecord record)
+    {
+        var node = new JsonObject
+        {
+            ["id"] = record.Envelope.Id,
+            ["title"] = record.Envelope.Title,
+            ["template"] = record.Envelope.Template,
+            ["baseSha256"] = record.BaseSha256,
+            ["status"] = record.Status
+        };
+        if (record.Validation is not null)
+            node["validation"] = ValidationNode(record.Validation);
+        node["updatedAt"] = record.UpdatedAt.ToUniversalTime().UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+        return node;
+    }
+
+    private static JsonObject DraftNode(ControlDraftRecord record) => new()
+    {
+        ["envelope"] = EnvelopeNode(record.Envelope),
+        ["baseSha256"] = record.BaseSha256,
+        ["status"] = record.Status,
+        ["validation"] = record.Validation is null ? null : ValidationNode(record.Validation),
+        ["updatedAt"] = record.UpdatedAt.ToUniversalTime().UtcDateTime.ToString("O", CultureInfo.InvariantCulture)
+    };
+
+    private static JsonObject ValidationNode(ControlDraftValidation validation)
+    {
+        if (validation.Ok) return new JsonObject { ["ok"] = true };
+        var node = new JsonObject { ["ok"] = false };
+        if (validation.Code != null) node["code"] = validation.Code;
+        if (validation.Path != null) node["path"] = validation.Path;
+        return node;
+    }
+
+    private static JsonObject EnvelopeNode(ControlDraftEnvelope envelope)
+    {
+        var items = new JsonArray();
+        foreach (var item in envelope.Items)
+        {
+            items.Add(new JsonObject
+            {
+                ["id"] = item.Id,
+                ["slot"] = item.Slot,
+                ["kind"] = item.Kind,
+                ["props"] = PropsNode(item.Props)
+            });
+        }
+        return new JsonObject
+        {
+            ["draftSchemaVersion"] = envelope.DraftSchemaVersion,
+            ["id"] = envelope.Id,
+            ["title"] = envelope.Title,
+            ["template"] = envelope.Template,
+            ["items"] = items
+        };
+    }
+
+    private static JsonObject PropsNode(ControlPropsV4 p)
+    {
+        var node = new JsonObject();
+        AddBool(node, "visible", p.Visible);
+        AddBool(node, "enabled", p.Enabled);
+        AddBool(node, "busy", p.Busy);
+        AddString(node, "automationName", p.AutomationName);
+        AddString(node, "status", p.Status);
+        AddString(node, "statusText", p.StatusText);
+        AddString(node, "errorCode", p.ErrorCode);
+        AddString(node, "variant", p.Variant);
+        AddString(node, "glyph", p.Glyph);
+        AddString(node, "label", p.Label);
+        AddBool(node, "checked", p.Checked);
+        AddString(node, "moreGlyph", p.MoreGlyph);
+        AddBool(node, "moreEnabled", p.MoreEnabled);
+        AddString(node, "size", p.Size);
+        AddString(node, "tone", p.Tone);
+        AddString(node, "text", p.Text);
+        AddString(node, "typography", p.Typography);
+        if (p.MaxLines.HasValue) node["maxLines"] = p.MaxLines.Value;
+        if (p.Min.HasValue) node["min"] = p.Min.Value;
+        if (p.Max.HasValue) node["max"] = p.Max.Value;
+        if (p.Step.HasValue) node["step"] = p.Step.Value;
+        if (p.Value.HasValue) node["value"] = p.Value.Value;
+        AddString(node, "unit", p.Unit);
+        AddBool(node, "showValue", p.ShowValue);
+        AddString(node, "mode", p.Mode);
+        return node;
+    }
+
+    private static void AddBool(JsonObject node, string name, bool? value)
+    {
+        if (value.HasValue) node[name] = value.Value;
+    }
+
+    private static void AddString(JsonObject node, string name, string? value)
+    {
+        if (value != null) node[name] = value;
+    }
+
+    private static string GetString(JsonElement arguments, string name)
+        => arguments.ValueKind == JsonValueKind.Object &&
+           arguments.TryGetProperty(name, out var value) &&
+           value.ValueKind == JsonValueKind.String
+            ? value.GetString()!
+            : "";
+
+    private static string? TryGetString(JsonElement arguments, string name)
+        => arguments.ValueKind == JsonValueKind.Object &&
+           arguments.TryGetProperty(name, out var value) &&
+           value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private static byte[]? ReadEnvelopeBytes(JsonElement arguments, out McpToolOutcome? error)
+    {
+        error = null;
+        if (arguments.ValueKind != JsonValueKind.Object ||
+            !arguments.TryGetProperty("envelope", out var envelope) ||
+            envelope.ValueKind != JsonValueKind.Object)
+        {
+            error = DraftError("invalid_argument", "$.envelope");
+            return null;
+        }
+        string raw = envelope.GetRawText();
+        if (Encoding.UTF8.GetByteCount(raw) > ControlGroupDraftStore.MaxEnvelopeBytes)
+        {
+            error = DraftError("invalid_draft", "$", "draft_too_large", "$");
+            return null;
+        }
+        return Encoding.UTF8.GetBytes(raw);
+    }
+
+    private McpToolOutcome InvokeDraft(string tool, JsonElement arguments, CancellationToken ct, ControlGroupDraftStore store)
+    {
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            switch (tool)
+            {
+                case ControlGroupDraftTools.ListTool:
+                {
+                    var drafts = new JsonArray();
+                    foreach (var record in store.ListDrafts())
+                        drafts.Add(DraftSummaryNode(record));
+                    return new McpToolOutcome(new JsonObject { ["drafts"] = drafts }, false, "control_group_draft_list_ok");
+                }
+                case ControlGroupDraftTools.ReadTool:
+                {
+                    return DraftOk(store.ReadDraft(GetString(arguments, "id")), "control_group_draft_read_ok");
+                }
+                case ControlGroupDraftTools.CreateTool:
+                {
+                    byte[]? envelope = ReadEnvelopeBytes(arguments, out var sizeError);
+                    if (sizeError != null) return sizeError;
+                    return DraftOk(store.CreateDraft(envelope!), "control_group_draft_create_ok");
+                }
+                case ControlGroupDraftTools.UpdateTool:
+                {
+                    byte[]? envelope = ReadEnvelopeBytes(arguments, out var sizeError);
+                    if (sizeError != null) return sizeError;
+                    return DraftOk(
+                        store.UpdateDraft(GetString(arguments, "id"), envelope!, GetString(arguments, "baseSha256")),
+                        "control_group_draft_update_ok");
+                }
+                case ControlGroupDraftTools.ValidateTool:
+                {
+                    string id = GetString(arguments, "id");
+                    var validation = store.ValidateDraft(id, TryGetString(arguments, "baseSha256"));
+                    JsonObject draft;
+                    if (validation.Ok)
+                    {
+                        draft = DraftNode(store.ReadDraft(id));
+                    }
+                    else
+                    {
+                        // A stored envelope that fails validation is not readable as a record.
+                        draft = new JsonObject { ["validation"] = ValidationNode(validation) };
+                    }
+                    return new McpToolOutcome(new JsonObject { ["draft"] = draft }, false, "control_group_draft_validate_ok");
+                }
+                case ControlGroupDraftTools.RequestReviewTool:
+                {
+                    return DraftOk(
+                        store.RequestReview(GetString(arguments, "id"), GetString(arguments, "baseSha256")),
+                        "control_group_draft_request_review_ok");
+                }
+                default:
+                    return Err("unknown_tool");
+            }
+        }
+        catch (ControlDraftStoreException ex)
+        {
+            return DraftError(ex.Code, ex.Path, ex.ValidationCode, ex.ValidationPath);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return DraftError("internal_error");
+        }
     }
 }

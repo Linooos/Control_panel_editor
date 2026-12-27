@@ -3,6 +3,7 @@ using System.Security.Principal;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Encodings.Web;
+using WinControlBar.App.Drafting;
 using WinControlBar.App.Services;
 
 namespace WinControlBar.App.Mcp;
@@ -20,14 +21,20 @@ public sealed class McpRuntimeService
     private readonly string _secretPath;
     private readonly int _port;
     private readonly Func<bool> _elevatedCheck;
+    private readonly string? _draftRoot;
     private McpSecretStore? _store;
     private McpProtocolEngine? _engine;
+    private V2McpReadBackend? _backend;
     private LoopbackMcpServer? _server;
     private string _token = "";
 
     public event Action? StateChanged;
 
-    public McpRuntimeService(string? secretPath = null, int port = DefaultPort, Func<bool>? elevatedCheck = null)
+    public McpRuntimeService(
+        string? secretPath = null,
+        int port = DefaultPort,
+        Func<bool>? elevatedCheck = null,
+        string? draftRoot = null)
     {
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         _secretPath = secretPath ?? Path.Combine(
@@ -35,6 +42,7 @@ public sealed class McpRuntimeService
             "WinControlBar", "v3", "mcp-secret.json");
         _port = port;
         _elevatedCheck = elevatedCheck ?? IsProcessElevated;
+        _draftRoot = draftRoot;
     }
 
     public bool IsRunning { get { lock (_gate) return _server?.IsRunning == true; } }
@@ -78,6 +86,8 @@ public sealed class McpRuntimeService
                     return false;
                 }
             }
+            // Read-only start has no draft-store side effect: the store is
+            // constructed lazily only when the operator enables Draft below.
             var backend = new V2McpReadBackend(new V2HubClient());
             var engine = new McpProtocolEngine(token, backend, McpAccessLevel.ReadOnly);
             var server = new LoopbackMcpServer(engine, _port);
@@ -95,6 +105,7 @@ public sealed class McpRuntimeService
                 return false;
             }
             _engine = engine;
+            _backend = backend;
             _server = server;
             _token = token;
         }
@@ -105,13 +116,20 @@ public sealed class McpRuntimeService
     public async Task StopAsync()
     {
         LoopbackMcpServer? server;
+        McpProtocolEngine? engine;
+        V2McpReadBackend? backend;
         lock (_gate)
         {
             server = _server;
+            engine = _engine;
+            backend = _backend;
             _server = null;
             _engine = null;
+            _backend = null;
             _token = "";
         }
+        try { engine?.SetAccessLevel(McpAccessLevel.ReadOnly); } catch { }
+        if (backend != null) backend.DraftStore = null;
         if (server != null) await server.DisposeAsync();
         StateChanged?.Invoke();
     }
@@ -119,6 +137,50 @@ public sealed class McpRuntimeService
     public void Stop()
     {
         try { StopAsync().GetAwaiter().GetResult(); } catch { }
+    }
+
+    /// <summary>
+    /// Explicit current-session operator permission to expose the six
+    /// declarative control_group_draft_* tools. Drafts never carry approval,
+    /// install, execution, backend-binding or device authority. Permission is
+    /// memory-only: Stop and restart always return to read-only. The draft
+    /// store root is created lazily here on first enable, never by Start in
+    /// read-only mode. If the store cannot be constructed the service stays
+    /// read-only, keeps listening, and returns false with LastErrorCode.
+    /// Disabling clears the backend's store reference; Stop also resets it.
+    /// </summary>
+    public bool SetDraftAuthoringEnabled(bool enabled)
+    {
+        bool changed = false;
+        lock (_gate)
+        {
+            if (_server?.IsRunning != true || _engine == null || _backend == null) return false;
+            if (!enabled)
+            {
+                changed = _engine.Level != McpAccessLevel.ReadOnly;
+                if (changed) _engine.SetAccessLevel(McpAccessLevel.ReadOnly);
+                _backend.DraftStore = null;
+            }
+            else if (_engine.Level != McpAccessLevel.Draft)
+            {
+                ControlGroupDraftStore store;
+                try
+                {
+                    store = new ControlGroupDraftStore(_draftRoot ?? ControlGroupDraftStore.DefaultRoot);
+                }
+                catch
+                {
+                    LastErrorCode = "draft_store_unavailable";
+                    return false;
+                }
+                _backend.DraftStore = store;
+                _engine.SetAccessLevel(McpAccessLevel.Draft);
+                LastErrorCode = null;
+                changed = true;
+            }
+        }
+        if (changed) StateChanged?.Invoke();
+        return true;
     }
 
     public bool TryRotateToken(out string errorCode)

@@ -1,0 +1,133 @@
+using System.Globalization;
+using WinControlBar.App.Drafting;
+using WinControlBar.App.Validation;
+
+namespace WinControlBar.App.Views;
+
+/// <summary>Immutable, read-only view data for one stored v4 draft.</summary>
+internal sealed class ControlDraftPreviewItem
+{
+    public string Id { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string Template { get; init; } = "";
+    public string Status { get; init; } = "";
+    public bool? ValidationOk { get; init; }
+    public IReadOnlyList<ControlDraftItem> Items { get; init; } = Array.Empty<ControlDraftItem>();
+}
+
+internal enum ControlDraftLoadState
+{
+    Loading,
+    Empty,
+    Loaded,
+    Error
+}
+
+internal sealed class ControlDraftLoadResult
+{
+    public ControlDraftLoadState State { get; init; }
+    public bool Changed { get; init; } = true;
+    public string? Signature { get; init; }
+    public IReadOnlyList<ControlDraftPreviewItem> Drafts { get; init; } = Array.Empty<ControlDraftPreviewItem>();
+}
+
+/// <summary>
+/// Read-only loader for the control-group page's review-draft area. It only
+/// reads the default v4 draft store when the store already exists, never
+/// creates the root, never executes a draft, never touches the network or a
+/// device, and maps every failure to one generic state with no path or token.
+/// </summary>
+internal static class ControlDraftPreviewLoader
+{
+    private const string DraftsDirectoryName = "drafts";
+
+    public static ControlDraftLoadResult Load(string? previousSignature = null, string? rootOverride = null)
+    {
+        try
+        {
+            string root = rootOverride ?? ControlGroupDraftStore.DefaultRoot;
+            string draftsDir = Path.Combine(root, DraftsDirectoryName);
+            // The store constructor creates its layout. Do not even construct
+            // it unless the draft root and drafts folder already exist.
+            if (!Directory.Exists(root) || !Directory.Exists(draftsDir))
+            {
+                return new ControlDraftLoadResult
+                {
+                    State = ControlDraftLoadState.Empty,
+                    Changed = previousSignature != "",
+                    Signature = ""
+                };
+            }
+            string signature = ComputeSignature(draftsDir);
+            if (previousSignature != null && string.Equals(previousSignature, signature, StringComparison.Ordinal))
+            {
+                return new ControlDraftLoadResult
+                {
+                    State = ControlDraftLoadState.Loaded,
+                    Changed = false,
+                    Signature = signature
+                };
+            }
+            var store = new ControlGroupDraftStore(root);
+            IReadOnlyList<ControlDraftRecord> records = store.ListDrafts();
+            var drafts = new List<ControlDraftPreviewItem>(records.Count);
+            foreach (ControlDraftRecord listed in records)
+            {
+                // Re-read through the public store API so the card shows the
+                // committed envelope that passed the store's v4 validation.
+                ControlDraftRecord record = store.ReadDraft(listed.Envelope.Id);
+                ControlDraftEnvelope envelope = record.Envelope;
+                drafts.Add(new ControlDraftPreviewItem
+                {
+                    Id = envelope.Id,
+                    Title = envelope.Title,
+                    Template = envelope.Template,
+                    Status = record.Status,
+                    ValidationOk = record.Validation is null ? null : record.Validation.Ok,
+                    Items = envelope.Items
+                });
+            }
+            return new ControlDraftLoadResult
+            {
+                State = drafts.Count == 0 ? ControlDraftLoadState.Empty : ControlDraftLoadState.Loaded,
+                Changed = true,
+                Signature = signature,
+                Drafts = drafts
+            };
+        }
+        catch
+        {
+            // Never surface exception messages, file paths, draft contents or
+            // tokens to the UI. The caller shows one localized generic message.
+            return new ControlDraftLoadResult
+            {
+                State = ControlDraftLoadState.Error,
+                Changed = true,
+                Signature = null
+            };
+        }
+    }
+
+    private static string ComputeSignature(string draftsDir)
+    {
+        var parts = new List<string>();
+        foreach (string dir in Directory.GetDirectories(draftsDir))
+        {
+            string name = Path.GetFileName(dir);
+            parts.Add(name + "|" + Stamp(Path.Combine(dir, "envelope.json")) + "|" + Stamp(Path.Combine(dir, "meta.json")));
+        }
+        parts.Sort(StringComparer.Ordinal);
+        return string.Join(";", parts);
+    }
+
+    private static string Stamp(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists) return "missing";
+            return info.Length.ToString(CultureInfo.InvariantCulture) + ":" + info.LastWriteTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture);
+        }
+        catch { return "unreadable"; }
+    }
+}

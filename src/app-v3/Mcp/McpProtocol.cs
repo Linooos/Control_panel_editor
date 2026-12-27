@@ -11,7 +11,7 @@ public enum McpAccessLevel
     Draft = 1
 }
 
-public sealed record McpToolDefinition(string Name, string Description);
+public sealed record McpToolDefinition(string Name, string Description, JsonObject InputSchema);
 
 public sealed record McpToolOutcome(JsonNode StructuredContent, bool IsError, string Text);
 
@@ -109,12 +109,14 @@ public sealed class McpProtocolEngine
         lock (_gate) return _audit.ToArray();
     }
 
-    public IReadOnlyList<McpToolDefinition> ListTools(McpAccessLevel level) => new[]
-        {
-            new McpToolDefinition("wcb_status", "Read connection status."),
-            new McpToolDefinition("wcb_catalog_describe", "Read the allowed catalog summary."),
-            new McpToolDefinition("wcb_snapshot_read", "Read the whitelisted control snapshot.")
-        };
+    public IReadOnlyList<McpToolDefinition> ListTools(McpAccessLevel level)
+    {
+        var tools = new List<McpToolDefinition>(9);
+        tools.AddRange(ControlGroupDraftTools.ReadOnlyTools());
+        if (level == McpAccessLevel.Draft)
+            tools.AddRange(ControlGroupDraftTools.DraftTools());
+        return tools;
+    }
 
     private static string Fingerprint(string token)
     {
@@ -131,10 +133,15 @@ public sealed class McpProtocolEngine
 
     private static string Serialize(JsonNode node) => node.ToJsonString(new JsonSerializerOptions { WriteIndented = false });
 
-    private static string ErrorBody(JsonNode? id, int code, string message, string? dataCode = null)
+    private static string ErrorBody(JsonNode? id, int code, string message, string? dataCode = null, string? dataPath = null)
     {
         var err = new JsonObject { ["code"] = code, ["message"] = message };
-        if (dataCode != null) err["data"] = new JsonObject { ["code"] = dataCode };
+        if (dataCode != null)
+        {
+            var data = new JsonObject { ["code"] = dataCode };
+            if (dataPath != null) data["path"] = dataPath;
+            err["data"] = data;
+        }
         return Serialize(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id?.DeepClone() ?? null, ["error"] = err });
     }
 
@@ -271,19 +278,16 @@ public sealed class McpProtocolEngine
                 return new McpRpcResponse(200, Serialize(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = new JsonObject() }));
             if (method == "tools/list")
             {
+                IReadOnlyList<McpToolDefinition> tools;
+                lock (_gate) tools = ListTools(_level);
                 var arr = new JsonArray();
-                foreach (var t in ListTools(_level))
+                foreach (var t in tools)
                 {
                     arr.Add(new JsonObject
                     {
                         ["name"] = t.Name,
                         ["description"] = t.Description,
-                        ["inputSchema"] = new JsonObject
-                        {
-                            ["type"] = "object",
-                            ["properties"] = new JsonObject(),
-                            ["additionalProperties"] = false
-                        }
+                        ["inputSchema"] = t.InputSchema.DeepClone()
                     });
                 }
                 Audit(method, "ok", Environment.TickCount64 - started, fp);
@@ -298,8 +302,13 @@ public sealed class McpProtocolEngine
                     return new McpRpcResponse(200, ErrorBody(id, -32602, "Invalid params", "tool_name"));
                 string tool = nameEl.GetString()!;
                 int callGeneration;
-                lock (_gate) callGeneration = _tokenGeneration;
-                var allowed = ListTools(_level).Any(t => t.Name == tool);
+                McpAccessLevel callLevel;
+                lock (_gate)
+                {
+                    callGeneration = _tokenGeneration;
+                    callLevel = _level;
+                }
+                var allowed = ListTools(callLevel).Any(t => t.Name == tool);
                 if (!allowed)
                     return new McpRpcResponse(200, ErrorBody(id, -32602, "Unknown tool", "unknown_tool"));
                 JsonElement args = default;
@@ -308,11 +317,13 @@ public sealed class McpProtocolEngine
                 {
                     if (argsEl.ValueKind != JsonValueKind.Object)
                         return new McpRpcResponse(200, ErrorBody(id, -32602, "Invalid params", "arguments"));
-                    if (tool.StartsWith("wcb_", StringComparison.Ordinal) && argsEl.EnumerateObject().Any())
-                        return new McpRpcResponse(200, ErrorBody(id, -32602, "Invalid params", "unexpected_argument"));
                     args = argsEl;
                 }
-                else args = JsonDocument.Parse("{}").RootElement.Clone();
+                if (!ControlGroupDraftTools.TryValidateArguments(tool, args, out var argCode, out var argPath))
+                {
+                    Audit(tool, "invalid_params", Environment.TickCount64 - started, fp);
+                    return new McpRpcResponse(200, ErrorBody(id, -32602, "Invalid params", argCode, argPath));
+                }
                 McpToolOutcome outcome;
                 try { outcome = await _backend.InvokeAsync(tool, args, ct); }
                 catch (OperationCanceledException)

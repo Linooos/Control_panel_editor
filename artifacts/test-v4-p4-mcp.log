@@ -1,0 +1,30 @@
+﻿=== environment ===
+dotnet: 10.0.100
+
+=== build tests/app-v3-mcp (Release) ===
+cmd: .runtime\dotnet\dotnet.exe build tests\app-v3-mcp\McpTests.csproj -c Release --nologo
+  正在确定要还原的项目…
+  所有项目均是最新的，无法还原。
+  McpTests -> D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\app-v3-mcp\bin\Release\net10.0-windows\McpTests.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:00.48
+
+=== run tests/app-v3-mcp (real loopback HTTP + engine against temp draft root; list=summary, lazy draft store) ===
+v4 P1 MCP baseline (adapted): 55/55 checks passed
+v4 P4 MCP draft integration: 231/231 checks passed
+
+=== regression: tests/app-v4-draft (ControlGroupDraftStore, unchanged) ===
+SUMMARY: 54 passed, 0 failed, 54 total
+
+=== integration build: src/app-v3/WinControlBar.App.csproj (Release, x64, --no-restore) ===
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:00.87
+
+EXIT build=0 test=0 draft=0 appbuild=0

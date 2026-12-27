@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using WinControlBar.App.Mcp;
 using WinControlBar.App.Services;
 using Windows.ApplicationModel.DataTransfer;
 
@@ -44,7 +45,8 @@ public sealed partial class McpPage : Page
         McpStatusDetailText.Text = L("mcp_status_detail");
         AutomationProperties.SetName(McpEnableToggle, L("mcp_status_title"));
         McpPermissionTitleText.Text = L("mcp_permission_title");
-        McpPermissionDetailText.Text = L("mcp_permission_detail");
+        McpDraftToggleLabel.Text = L("mcp_draft_toggle");
+        AutomationProperties.SetName(McpDraftToggle, L("mcp_draft_toggle"));
         McpConnectionTitleText.Text = L("mcp_connection_title");
         McpConnectionOffText.Text = L("mcp_connection_off");
         McpCopyConfigButton.Content = L("mcp_copy_config");
@@ -62,13 +64,38 @@ public sealed partial class McpPage : Page
     private void Sync()
     {
         bool on = App.Mcp.IsRunning;
+        bool draft = on && App.Mcp.AccessLevel == McpAccessLevel.Draft;
         _syncing = true;
         // Keep the toggle enabled while a start/stop/rotate is in flight. Disabling
         // it moved keyboard focus to the NavigationView hamburger button; the
         // _busy guard in the Toggled handler ignores (and reverts) interim input.
-        try { McpEnableToggle.IsOn = on; }
+        try
+        {
+            McpEnableToggle.IsOn = on;
+            McpDraftToggle.IsOn = draft;
+        }
         finally { _syncing = false; }
-        McpStatusDetailText.Text = on ? L("mcp_status_on_detail") : L("mcp_status_off_detail");
+        McpDraftToggle.IsEnabled = on && !_busy;
+        McpStatusDetailText.Text = on
+            ? (draft ? L("mcp_status_on_draft_detail") : L("mcp_status_on_detail"))
+            : L("mcp_status_off_detail");
+        if (!on)
+        {
+            McpPermissionSummaryText.Text = L("mcp_access_off");
+            McpPermissionDetailText.Text = L("mcp_permission_off");
+        }
+        else if (draft)
+        {
+            McpPermissionSummaryText.Text = L("mcp_access_draft");
+            McpPermissionDetailText.Text = L("mcp_permission_draft");
+        }
+        else
+        {
+            McpPermissionSummaryText.Text = L("mcp_access_readonly");
+            McpPermissionDetailText.Text = L("mcp_permission_readonly");
+        }
+        McpPermissionIcon.Glyph = draft ? "\uE70F" : "\uE72E";
+        McpDraftToggleDetail.Text = on ? L("mcp_draft_toggle_desc") : L("mcp_draft_toggle_off_hint");
         McpConnectionOffText.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         McpConnectionContent.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         if (!on)
@@ -89,6 +116,12 @@ public sealed partial class McpPage : Page
     {
         McpErrorBar.Title = L("mcp_error_title");
         McpErrorBar.Message = UserError(code);
+        McpErrorBar.IsOpen = true;
+    }
+    private void ShowDraftError()
+    {
+        McpErrorBar.Title = L("mcp_error_title");
+        McpErrorBar.Message = L("mcp_draft_err");
         McpErrorBar.IsOpen = true;
     }
     private async void McpEnableToggle_Toggled(object sender, RoutedEventArgs e)
@@ -115,7 +148,96 @@ public sealed partial class McpPage : Page
         finally
         {
             _busy = false; Sync();
-            RestoreToggleFocusIfLost(priorFocus);
+            RestoreToggleFocusIfLost(priorFocus, McpEnableToggle);
+        }
+    }
+    private void SetDraftAuthoringOffBestEffort()
+    {
+        try
+        {
+            if (App.Mcp.IsRunning) App.Mcp.SetDraftAuthoringEnabled(false);
+        }
+        catch { /* keep the UI off; Sync() reflects the real service state */ }
+    }
+    private async void McpDraftToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_syncing || !_loaded) return;
+        if (_busy || !App.Mcp.IsRunning)
+        {
+            // Permission can only change while MCP is running and no other
+            // operation is in flight; revert the visual to the real state.
+            Sync();
+            return;
+        }
+        bool want = McpDraftToggle.IsOn;
+        FocusState priorFocus = McpDraftToggle.FocusState;
+
+        if (!want)
+        {
+            // Turning the permission off needs no confirmation.
+            _busy = true; Sync();
+            try
+            {
+                bool ok;
+                try { ok = App.Mcp.SetDraftAuthoringEnabled(false); }
+                catch { ok = false; }
+                if (ok) McpErrorBar.IsOpen = false;
+                else
+                {
+                    SetDraftAuthoringOffBestEffort();
+                    ShowDraftError();
+                }
+            }
+            finally
+            {
+                _busy = false; Sync();
+                RestoreToggleFocusIfLost(priorFocus, McpDraftToggle);
+            }
+            return;
+        }
+
+        // Turning the permission on is positive: keep the switch off until the
+        // operator confirms in the dialog.
+        _syncing = true;
+        try { McpDraftToggle.IsOn = false; }
+        finally { _syncing = false; }
+        _busy = true; Sync();
+        bool enabled = false;
+        try
+        {
+            if (XamlRoot == null) return;
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = L("mcp_draft_confirm_title"),
+                Content = L("mcp_draft_confirm_body"),
+                PrimaryButtonText = L("mcp_draft_confirm_yes"),
+                CloseButtonText = L("mcp_cancel"),
+                DefaultButton = ContentDialogButton.Close
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary || !_loaded) return;
+            if (!App.Mcp.IsRunning) return;
+            try
+            {
+                enabled = App.Mcp.SetDraftAuthoringEnabled(true)
+                    && App.Mcp.IsRunning
+                    && App.Mcp.AccessLevel == McpAccessLevel.Draft;
+            }
+            catch { enabled = false; }
+            if (enabled) McpErrorBar.IsOpen = false;
+            else ShowDraftError();
+        }
+        catch
+        {
+            enabled = false;
+            ShowDraftError();
+        }
+        finally
+        {
+            // Stopped or failed switch always falls back to read-only.
+            if (!enabled) SetDraftAuthoringOffBestEffort();
+            _busy = false; Sync();
+            RestoreToggleFocusIfLost(priorFocus, McpDraftToggle);
         }
     }
     private bool IsInsidePage(object? element)
@@ -128,17 +250,17 @@ public sealed partial class McpPage : Page
         }
         return false;
     }
-    private void RestoreToggleFocusIfLost(FocusState priorFocus)
+    private void RestoreToggleFocusIfLost(FocusState priorFocus, Control target)
     {
         // Recovery path only: with the toggle no longer disabled this normally
         // does nothing. Restore keyboard/programmatic focus only while this page
         // is still loaded, the user has not moved focus to another page control,
         // and focus fell out to navigation chrome (e.g. TogglePaneButton).
         if (priorFocus == FocusState.Unfocused || !_loaded || XamlRoot == null) return;
-        if (McpEnableToggle.FocusState != FocusState.Unfocused) return;
+        if (target.FocusState != FocusState.Unfocused) return;
         var focused = FocusManager.GetFocusedElement(XamlRoot);
         if (focused != null && IsInsidePage(focused)) return;
-        McpEnableToggle.Focus(priorFocus);
+        target.Focus(priorFocus);
     }
     private void Reveal_Click(object sender, RoutedEventArgs e)
     {

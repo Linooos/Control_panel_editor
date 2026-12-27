@@ -205,3 +205,18 @@
   - API：List/Read/Create/Update(CAS baseSha256)/Validate/RequestReview；state draft→validation失败记录→ready_for_review，任何更新回 draft 清验证；规范化字节 SHA，原子 WriteThrough+Flush/Move；损坏/非规范/meta不匹配 `draft_corrupt` fail-closed；id/保留名/ADS/尾点/大小写/reparse 路径检查；无 approve/install/run/enable/start/stop/device 方法。
 - 新增 `tests/app-v4-draft`：**54 passed / 0 failed**，[test-v4-draft-store.log](../artifacts/test-v4-draft-store.log)。Lead 独立重跑 54/54 且 App build 0 warnings/errors。
 - 未接：MCP `control_group_draft_*` 函数与闭集 inputSchema、Draft 权限正向前端开关、App 草稿预览/审阅 UI、跨进程文件锁（单实例锁内串行；多实例同时写可能后写覆盖，仍以 base hash 拒绝 stale 但无严格跨进程 CAS）；无真正草稿 E2E。P4 Gate 未过。
+
+### P4 续 — MCP 声明式草稿工具与 App UI 预览
+
+- **MCP 工具面**（`ControlGroupDraftTools.cs`、`McpProtocol.cs`、`V2McpBackend.cs`、`McpRuntimeService.cs`）：
+  - Read-only 仍恰为 3 个 `wcb_*` 空对象闭集 schema；Draft 档显式升档后为 9 工具：新增 `control_group_draft_list/read/create/update/validate/request_review`，全部带真实闭集 inputSchema（envelope/items/props anyOf 闭集、id/baseSha pattern/maxLength、required/additionalProperties:false）；引擎层先复验未知/缺失/类型/重复参数，后端/second validator 再验 envelope。
+  - `list` 返回 summary 闭集（id,title,template,baseSha256,status,updatedAt,validation?，无 envelope/items，<2KiB），`read`/write 返回 `{draft:{envelope,baseSha256,status,validation,updatedAt}}`；错误仅 code/path/validationCode/ValidationPath，无 token/绝对路径/原始异常。
+  - `McpRuntimeService.SetDraftAuthoringEnabled(bool)` 正向能力：仅运行中有效；首次 enable 才惰性创建独立 v4 `ControlGroupDraftStore`（只读启动零 draft 目录副作用）；失败 `draft_store_unavailable` 保持 ReadOnly/已有 session；关闭/Stop 清 store 并撤销 session；重启默认只读；无 `Process.Start`/命令执行/旧 M2 store/旧工具。
+  - Tests：P1 baseline **55/55** + P4 integration **231/231**；包括真实 HTTP create/list/read/update CAS/validate/request_review、未验证拒绝、update 回 draft、旧工具/approve/install/run/stop/device 拒绝、只读无目录/启用建目录/停后重建/伪造旧 authoring root fail-closed、输出扫描无路径/token、无执行产物。日志 [test-v4-p4-mcp.log](../artifacts/test-v4-p4-mcp.log)。
+- **App UI**（`McpPage`、`SliderAreaPage`、`ControlDraftPreviewLoader.cs`、`Loc.cs`）：
+  - MCP 页新增正向开关“允许 Agent 写入待审草稿 / Allow Agent to write review drafts”：默认关、仅运行时可用、开启前确认（说明仅写待审草稿、不执行/安装/改设备、当前 Agent 会断开需重连）、取消/失败/停止/卸载回 off，权限摘要真实显示 Read only/Draft authoring。
+  - 控件组页新增“待审草稿（仅预览）”区：仅在默认 draft root/drafts 存在时读取，不存在不创建目录；显示草稿标题/模板/状态/校验结果和 7 原语非交互只读示意；无编辑/批准/安装/运行；常驻“草稿仅预览，不会安装或运行”；损坏草稿 fail-closed 统一文案。
+  - Lead 修正 `SettingsPage` 高级诊断 MCP level 不再硬编码 read_only，Draft 时显示 `draft_authoring`。
+  - Agent 验证：App build 0 warnings/errors；P4 UI loader harness 21/21；source assertions 81/81；l10n 89/89；lead 重跑 App build 0 warnings/errors、MCP 55/55+231/231、draft 54/54、l10n 89/89、client 18/18。
+  - 报告 [v4-p4-ui.md](../docs/reviews/v4-p4-ui.md)；日志 `test-v4-p4-ui-loader.log`、`test-v4-p4-ui-source.log`、`test-v4-p4-ui-l10n.log`、`test-v4-p4-mcp.log`、`build/v4-p4-ui-build.log`。
+- **未实机**：P4 MCP 工具/权限 UI 与草稿预览尚未 publish/deploy clone、未做真实 Agent → 草稿 → App 截图 E2E；预览仅为示意不等同 P3 原生模板；无审批/安装/运行/后端绑定；list summary/只读零目录/权限会话重置已自动测试。P4 Gate 仍未完整关闭。

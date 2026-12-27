@@ -178,7 +178,9 @@ public sealed partial class SettingsPage : Page
             }
         }
         catch { sb.AppendLine("Hub: diagnostics_read_failed"); }
-        sb.AppendLine($"MCP: running={App.Mcp.IsRunning} endpoint={App.Mcp.Endpoint ?? "-"} level={(App.Mcp.IsRunning ? "read_only" : "-")} tools={App.Mcp.Tools().Count}");
+        string mcpLevel = !App.Mcp.IsRunning ? "-" :
+            App.Mcp.AccessLevel == Mcp.McpAccessLevel.Draft ? "draft_authoring" : "read_only";
+        sb.AppendLine($"MCP: running={App.Mcp.IsRunning} endpoint={App.Mcp.Endpoint ?? "-"} level={mcpLevel} tools={App.Mcp.Tools().Count}");
         if (App.Mcp.LastErrorCode != null) sb.AppendLine("MCP last error: " + App.Mcp.LastErrorCode);
         DiagStatusText.Text = sb.ToString();
         var audit = App.Mcp.Audit();

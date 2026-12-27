@@ -30,19 +30,36 @@
             <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1" CornerRadius="8" Padding="18,14">
-                <Grid ColumnSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Spacing="4">
-                        <TextBlock x:Name="McpPermissionTitleText" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                        <TextBlock x:Name="McpPermissionDetailText" FontSize="12" TextWrapping="Wrap"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-                    <FontIcon x:Name="McpPermissionIcon" Grid.Column="1" Glyph="&#xE72E;" FontSize="18" VerticalAlignment="Center"
-                              Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                </Grid>
+                <StackPanel Spacing="12">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Name="McpPermissionTitleText" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="McpPermissionSummaryText" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock x:Name="McpPermissionDetailText" FontSize="12" TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <FontIcon x:Name="McpPermissionIcon" Grid.Column="1" Glyph="&#xE72E;" FontSize="18" VerticalAlignment="Center"
+                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                    </Grid>
+                    <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+                    <Grid x:Name="McpDraftAuthoringRow" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <TextBlock x:Name="McpDraftToggleLabel" TextWrapping="Wrap" />
+                            <TextBlock x:Name="McpDraftToggleDetail" FontSize="12" TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <ToggleSwitch x:Name="McpDraftToggle" Grid.Column="1" MinWidth="0" OnContent="" OffContent=""
+                                      IsEnabled="False" Toggled="McpDraftToggle_Toggled" VerticalAlignment="Center" />
+                    </Grid>
+                </StackPanel>
             </Border>
 
             <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
