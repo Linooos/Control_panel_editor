@@ -143,3 +143,17 @@
   - 未做 legacy v2→v4 数据适配器，也未把 v4 接入现有 Hook/App 投影；C++ validator 未加入 Hook DLL；v4 API 正式 ADR/OpenAPI 尚未成文。
   - 事件队列满错误码/HTTP状态、queue 性能（每次 O(n) 统计）需后续规模化测试；无真实跨进程 v4 Provider/Hook E2E。
   - Gate P2 仍未通过。
+
+### P2 续 — wcb.v4 Provider SDK、C++ snapshot wire DTO、ADR 0005
+
+- 新增 `docs/adr/0005-v4-http-routes-and-legacy-isolation.md`，记录 `/v4/*` 路由、认证、错误状态映射、独立状态、队列上限与未决 lease/token 项。
+- 新增 Python SDK `src/sdk/wcb/v4/`（纯标准库 `http.client`，禁代理/重定向、无自动重试；`Hub.discover/connect/provider/register/publish_group/patch_item/poll_events/drain/online`；结构化 errors 含 status/code/path/limit；helpers 构造 item/group）与 `examples/v4_demo/provider.py`。
+  - `tests/test_v4_sdk.py` 使用临时 state 启动真实 deckhub2 Hub 随机端口：**13 tests OK**，[test-v4-sdk.log](../artifacts/test-v4-sdk.log)。覆盖 discovery、catalog、显式连接、代理绕过、register、dict/bytes publish、helpers、422校验、stale/conflict、toggle ack、commit/preview lane、drain/cursor、offline/online、replay、429 event_queue_full、401/404/422错误映射、重定向/严格JSON/超时/响应上限。
+  - 真实 Hub 示例冒烟：toggle ack true/stateRev2、commit ack true/value30、退出 online(false) 返回0。legacy 71 tests OK（agent 运行）。
+- 新增 C++ snapshot wire DTO `deck_snapshot_v4.h/.cpp` + `v4_snapshot_tests.cpp`：严格解析 `ControlV4Runtime.snapshot_v4` 白名单 DTO，复用 `deck_control_v4` 校验 group/item，pending 独立不入 props，失败 fail-closed。Zig C++17/C++20 零警告，**307 checks PASS**，并与真实 Python Hub snapshot（含 pending/truncated）交叉验证通过；日志 [v4-snapshot-native.log](../artifacts/build/v4-snapshot-native.log)。MSVC 未跑；未接 Hook DLL/桥/渲染。
+- 新增 P1 UI 矩阵报告 `docs/reviews/v4-p1-ui-matrix.md` 与 18 张 EN/Dark/640 截图、UIA/焦点/裁切日志。结果：
+  - PASS：English 主要页面、Dark（系统 App 主题）、Controls 空态/真实数据、MCP off/on 脱敏、UIA/键盘可达主控件、Controls 预览点击后 UIA 树不变（不可交互）。
+  - FAIL：640 DIP 汉堡按钮压住页面标题首字母；英文 Overview `Detach Takeover` 被裁切；EN 有既有中文残留（默认自定义按钮名/系统 UIA/tooltip）；部分 UIA Name 为空、MCP Space 关后焦点跳汉堡按钮。
+  - NOT-RUN：High Contrast、125/150% DPI（共享单屏需注销，不强行）、错误/加载/离线/截断、Show/Copy/Rotate 实际动作、语言持久化重启、zh-CN×Dark 等。
+  - 结束后已恢复 zh-CN/Light/1040×720/MCP off/端口 closed。证据索引见报告。
+- 上述 SDK/snapshot/UI 矩阵提交证据；P1 UI 修复在另一个 agent 进行中，P2 Gate 仍未关闭。

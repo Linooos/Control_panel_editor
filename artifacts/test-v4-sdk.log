@@ -1,0 +1,141 @@
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"hub_started","port":65120,"bridgePort":0,"hubInstanceId":"900440e43210f53b2c9633fe728d5eb2","leaseTtlSec":1.0,"providers":0,"catalogAvailable":true,"catalogVersion":"2026.12.26.2","catalogHash":"528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7","catalogError":null}
+test_01_discover_catalog_explicit_connect_and_proxy_bypass (tests.test_v4_sdk.V4SdkHubTests.test_01_discover_catalog_explicit_connect_and_proxy_bypass) ... WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/catalog","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/catalog","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.1}
+ok
+test_02_discovery_validation_errors (tests.test_v4_sdk.V4SdkHubTests.test_02_discovery_validation_errors) ... ok
+test_03_connection_and_argument_validation (tests.test_v4_sdk.V4SdkHubTests.test_03_connection_and_argument_validation) ... ok
+test_04_register_publish_dict_bytes_helpers_and_snapshot (tests.test_v4_sdk.V4SdkHubTests.test_04_register_publish_dict_bytes_helpers_and_snapshot) ... WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk1/register","status":201,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk1/register","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk1/register","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk1/publish","status":201,"ms":0.5}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk1/publish","status":201,"ms":0.4}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk1/publish","status":200,"ms":0.4}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.4}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk1/publish","status":200,"ms":0.4}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.3}
+ok
+test_05_publish_validation_and_revision_conflicts (tests.test_v4_sdk.V4SdkHubTests.test_05_publish_validation_and_revision_conflicts) ... WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk2/register","status":201,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk2/publish","status":201,"ms":0.4}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk2/publish","status":422,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk2/publish","status":422,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk2/publish","status":422,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk2/publish","status":409,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk2/publish","status":409,"ms":0.4}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk2/publish","status":200,"ms":0.4}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk2/publish","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.3}
+ok
+test_06_toggle_poll_ack_pending_and_revision_errors (tests.test_v4_sdk.V4SdkHubTests.test_06_toggle_poll_ack_pending_and_revision_errors) ... WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk3/register","status":201,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk3/publish","status":201,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk3/events","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/providers/sdk3/events","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/providers/sdk3/events","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk3/patch/fan","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk3/patch/fan","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk3/patch/fan","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk3/patch/fan","status":409,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/providers/sdk3/events","status":200,"ms":0.2}
+ok
+test_07_commit_change_preview_coalescing_and_ack (tests.test_v4_sdk.V4SdkHubTests.test_07_commit_change_preview_coalescing_and_ack) ... WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk4/register","status":201,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk4/publish","status":201,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk4/events","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk4/events","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk4/events","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk4/events","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk4/events","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/providers/sdk4/events","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/providers/sdk4/events","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk4/patch/fan","status":200,"ms":0.4}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk4/events","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/providers/sdk4/events","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk4/patch/fan","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk4/patch/fan","status":409,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.3}
+ok
+test_08_poll_cursor_after_and_drain (tests.test_v4_sdk.V4SdkHubTests.test_08_poll_cursor_after_and_drain) ... WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk5/register","status":201,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk5/publish","status":201,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk5/events","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/providers/sdk5/events","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk5/events","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk5/events","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk5/events","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/providers/sdk5/events","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/providers/sdk5/events","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk5/events","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk5/events","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/providers/sdk5/events","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/providers/sdk5/events","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk5/events","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk5/events","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/providers/sdk5/events","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/providers/sdk5/events","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/providers/sdk5/events","status":200,"ms":0.2}
+ok
+test_09_offline_online_queue_clear_errors_and_late_ack (tests.test_v4_sdk.V4SdkHubTests.test_09_offline_online_queue_clear_errors_and_late_ack) ... WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk6/register","status":201,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk6/publish","status":201,"ms":0.4}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk6/events","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk6/online","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/providers/sdk6/events","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk6/publish","status":409,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk6/patch/fan","status":409,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk6/online","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk6/online","status":200,"ms":0.4}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk6/patch/fan","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk6/events","status":409,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk6/events","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/providers/sdk6/events","status":200,"ms":0.2}
+ok
+test_10_event_queue_full_maps_to_queue_error (tests.test_v4_sdk.V4SdkHubTests.test_10_event_queue_full_maps_to_queue_error) ... WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk7/register","status":201,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk7/publish","status":201,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk7/events","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk7/events","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk7/events","status":429,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/providers/sdk7/events","status":200,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk7/events","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/sdk7/events","status":409,"ms":0.1}
+ok
+test_11_auth_validation_not_found_and_remote_error_mapping (tests.test_v4_sdk.V4SdkHubTests.test_11_auth_validation_not_found_and_remote_error_mapping) ... WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/snapshot","status":401,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"GET","path":"/v4/providers/ghost8/events","status":404,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/ghost8/register","status":422,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/ghost8/register","status":422,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/ghost8/register","status":201,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/ghost8/publish","status":201,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/ghost8/patch/ghost","status":404,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/ghost8/patch/fan","status":422,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/ghost8/patch/fan","status":422,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/ghost8/publish","status":422,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T12:26:13","event":"http","method":"POST","path":"/v4/providers/ghost8/online","status":422,"ms":0.2}
+ok
+test_12_transport_blocks_redirects_and_rejects_non_strict_json (tests.test_v4_sdk.V4SdkHubTests.test_12_transport_blocks_redirects_and_rejects_non_strict_json) ... ok
+test_13_transport_timeout_size_and_fallback_errors (tests.test_v4_sdk.V4SdkHubTests.test_13_transport_timeout_size_and_fallback_errors) ... ok
+WCB-HUB2 {"ts":"2026-12-27T12:26:14","event":"hub_stopped"}
+
+----------------------------------------------------------------------
+Ran 13 tests in 1.465s
+
+OK
