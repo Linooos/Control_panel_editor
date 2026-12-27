@@ -201,9 +201,11 @@ class V4CatalogRuntimeTests(unittest.TestCase):
 # --------------------------------------------------------------------------- runtime
 class RuntimeBase(unittest.TestCase):
     timeout_sec = 10.0
+    # Existing fake-clock event tests should not trip provider lease expiry.
+    lease_ttl = 1e12
 
     def setUp(self):
-        self.rt = ControlV4Runtime(timeout_sec=self.timeout_sec)
+        self.rt = ControlV4Runtime(timeout_sec=self.timeout_sec, lease_ttl=self.lease_ttl)
         self.rt.register_provider("fan", title="Fan", order=1)
 
     def assertRuntimeError(self, code, fn, *args, **kwargs):
@@ -960,7 +962,7 @@ class EventValidationAndQueueTests(RuntimeBase):
         wifi = self.item_dto(snap, "fan", "wifi")
         self.assertNotIn("pending", wifi)
         self.assertEqual(wifi["props"]["checked"], False)
-        self.assertEqual(self.rt.poll_provider_events("fan"), [])
+        self.assertRuntimeError("provider_offline", self.rt.poll_provider_events, "fan")
         # Offline rejects events, patches and publishes; snapshot/seq stay unchanged.
         frozen = self.rt.snapshot_v4()
         err = self.assertRuntimeError("provider_offline", self.rt.handle_event, "fan",
@@ -1009,6 +1011,179 @@ class EventValidationAndQueueTests(RuntimeBase):
         self.assertRuntimeError("invalid_after", self.rt.poll_provider_events, "fan", after=True)
         self.assertRuntimeError("unknown_provider", self.rt.poll_provider_events, "ghost")
         self.assertRuntimeError("invalid_type", self.rt.poll_provider_events, "fan", drain=1)
+
+
+class LeaseAndFencingTests(unittest.TestCase):
+    def setUp(self):
+        self.rt = ControlV4Runtime(lease_ttl=10.0)
+
+    def assertRuntimeError(self, code, fn, *args, **kwargs):
+        with self.assertRaises(V4RuntimeError) as cm:
+            fn(*args, **kwargs)
+        self.assertEqual(cm.exception.code, code, str(cm.exception))
+        return cm.exception
+
+    def test_default_ttl_and_register_grant_fields(self):
+        self.assertEqual(ControlV4Runtime().lease_ttl, 10.0)
+        for bad in (0, -1, float("nan"), float("inf"), True, "10"):
+            with self.assertRaises(ValueError):
+                ControlV4Runtime(lease_ttl=bad)
+        res = self.rt.register_provider("fan", title="Fan", order=3, now=100.0)
+        self.assertEqual((res["online"], res["created"], res["leaseEpoch"], res["leaseTtlSec"],
+                          res["leaseExpiresAt"]), (True, True, 1, 10.0, 110.0))
+        lease = self.rt.get_lease("fan", now=100.5)
+        self.assertEqual((lease["online"], lease["leaseEpoch"], lease["leaseTtlSec"], lease["leaseExpiresAt"]),
+                         (True, 1, 10.0, 110.0))
+        # Snapshot provider DTO stays whitelisted: only online, no lease internals.
+        snap = self.rt.snapshot_v4("fan")
+        self.assertEqual(set(snap["providers"][0]), {"id", "title", "order", "online", "groups"})
+        self.assertTrue(snap["providers"][0]["online"])
+        # Default Hub wiring passes its lease TTL through (covered again in HTTPV4Tests).
+        r2 = ControlV4Runtime(lease_ttl=2.5).register_provider("p", now=0.0)
+        self.assertEqual((r2["leaseTtlSec"], r2["leaseExpiresAt"]), (2.5, 2.5))
+
+    def test_provider_writes_refresh_last_seen_but_event_ingress_does_not(self):
+        self.rt.register_provider("fan", now=0.0)  # expires at 10.0
+        g = make_group(template="v4.slider_with_state",
+                       items=[slider_item(rev=1, value=40), state_item(rev=1)])
+        pub = self.rt.publish_group("fan", g, now=9.0)  # refresh -> 19.0
+        self.assertEqual((pub["leaseEpoch"], pub["leaseExpiresAt"]), (1, 19.0))
+        # Event ingress at 18.0 is allowed but must NOT refresh (expiry stays 19.0).
+        ev = self.rt.handle_event("fan", toggle_event(op_id="1:1", value=True), now=18.0)
+        self.assertEqual(ev["opId"], "1:1")
+        self.assertEqual(self.rt.get_lease("fan", now=18.1)["leaseExpiresAt"], 19.0)
+        # Patch at 18.5 refreshes -> 28.5 and acks the pending toggle.
+        patched = self.rt.patch_item("fan", "fan", state_item(rev=2, checked=True, ack="1:1"), now=18.5)
+        self.assertEqual((patched["result"], patched["leaseEpoch"], patched["leaseExpiresAt"]),
+                         ("acked", 1, 28.5))
+        # Preview at 28.4 is still inside the refreshed window; still no refresh on ingress.
+        self.rt.handle_event("fan", change_event("fan", "duty", "g1", 45), now=28.4)
+        self.assertEqual(self.rt.get_lease("fan", now=28.45)["leaseExpiresAt"], 28.5)
+        # Poll at 28.45 refreshes -> 38.45 and drains both queued envelopes.
+        events = self.rt.poll_provider_events("fan", now=28.45)
+        self.assertEqual([e["event"]["type"] for e in events], ["toggle", "change"])
+        self.assertEqual(self.rt.get_lease("fan", now=28.5)["leaseExpiresAt"], 38.45)
+        # Any successful publish refreshes the lease (here creating a second group).
+        pub2 = self.rt.publish_group("fan", make_group(gid="g2"), now=38.0)
+        self.assertEqual((pub2["result"], pub2["leaseEpoch"], pub2["leaseExpiresAt"]),
+                         ("created", 1, 48.0))
+        # Boundary: exactly at leaseExpiresAt is still alive; beyond it expiry is lazy on write.
+        self.rt.patch_item("fan", "fan", state_item(rev=3, checked=True), now=48.0)  # at boundary, refresh -> 58
+        self.assertEqual(self.rt.get_lease("fan", now=48.0)["online"], True)
+        err = self.assertRuntimeError("lease_expired", self.rt.patch_item, "fan", "fan",
+                                      state_item(rev=4, checked=True), now=58.01)
+        self.assertEqual((err.status, err.extra["leaseEpoch"]), (409, 1))
+        self.assertFalse(self.rt.snapshot_v4("fan")["providers"][0]["online"])
+
+    def test_expiry_clears_pending_lanes_events_and_fences_old_epoch(self):
+        self.rt.register_provider("fan", now=0.0)
+        g = make_group(template="v4.slider_with_state",
+                       items=[slider_item(rev=1, value=40), state_item(rev=1)])
+        self.rt.publish_group("fan", g, now=1.0)  # expires at 11.0
+        self.rt.handle_event("fan", toggle_event(op_id="1:1", value=True), now=2.0)
+        self.rt.handle_event("fan", change_event("fan", "duty", "g1", 45), now=2.1)
+        self.assertEqual(self.rt.get_lease("fan", now=11.0)["online"], True)
+        seq_before = self.rt.snapshot_v4()["seq"]
+        # Tick after expiry: online=false, pending/lane/queue cleared, snapshot seq bumped.
+        self.assertEqual(self.rt.tick(11.0001), [])
+        snap = self.rt.snapshot_v4("fan")
+        self.assertGreater(snap["seq"], seq_before)
+        self.assertFalse(snap["providers"][0]["online"])
+        items = {it["id"]: it for it in snap["providers"][0]["groups"][0]["items"]}
+        self.assertNotIn("pending", items["wifi"])
+        self.assertNotIn("pending", items["duty"])
+        # Offline/expired provider cannot publish, patch, poll or receive events.
+        self.assertRuntimeError("provider_offline", self.rt.publish_group, "fan", g, now=12.0)
+        self.assertRuntimeError("provider_offline", self.rt.patch_item, "fan", "fan", state_item(rev=2), now=12.0)
+        self.assertRuntimeError("provider_offline", self.rt.poll_provider_events, "fan", now=12.0)
+        self.assertRuntimeError("provider_offline", self.rt.handle_event, "fan",
+                                toggle_event(op_id="1:2", value=True), now=12.0)
+        # Granting a new lease bumps the epoch and fences the old one.
+        on = self.rt.set_provider_online("fan", True, now=13.0)
+        self.assertEqual((on["online"], on["changed"], on["leaseEpoch"], on["leaseExpiresAt"]),
+                         (True, True, 2, 23.0))
+        err = self.assertRuntimeError("superseded", self.rt.publish_group, "fan", g, now=14.0, epoch=1)
+        self.assertEqual((err.status, err.extra["leaseEpoch"]), (409, 2))
+        self.assertRuntimeError("superseded", self.rt.patch_item, "fan", "fan", state_item(rev=2),
+                                now=14.0, epoch=1)
+        self.assertRuntimeError("superseded", self.rt.poll_provider_events, "fan", now=14.0, epoch=1)
+        self.assertRuntimeError("superseded", self.rt.handle_event, "fan",
+                                toggle_event(op_id="1:2", value=True), now=14.0, epoch=1)
+        # Old pending/queue/predviews stayed cleared; the new epoch works normally.
+        self.assertEqual(self.rt.poll_provider_events("fan", now=14.1, epoch=2), [])
+        self.assertEqual(self.rt.publish_group("fan", g, now=14.2, epoch=2)["result"], "unchanged")
+        ev = self.rt.handle_event("fan", toggle_event(op_id="1:2", value=True), now=14.3, epoch=2)
+        self.assertEqual(ev["opId"], "1:2")
+        self.assertEqual(self.rt.poll_provider_events("fan", now=14.4, epoch=2)[0]["event"]["opId"], "1:2")
+
+    def test_lazy_expiry_on_event_ingress_and_reonline_recovery(self):
+        self.rt.register_provider("fan", now=50.0)  # expires 60.0
+        g = make_group(items=[slider_item(rev=1, value=40)])
+        self.rt.publish_group("fan", g, now=60.0)  # boundary allowed, refresh -> 70.0
+        self.rt.handle_event("fan", change_event("fan", "duty", "g1", 45), now=69.9)
+        self.assertTrue(self.rt.snapshot_v4("fan")["providers"][0]["online"])
+        err = self.assertRuntimeError("lease_expired", self.rt.handle_event, "fan",
+                                      change_event("fan", "duty", "g1", 50), now=70.1)
+        self.assertEqual((err.status, err.extra["leaseEpoch"]), (409, 1))
+        self.assertFalse(self.rt.snapshot_v4("fan")["providers"][0]["online"])
+        on = self.rt.set_provider_online("fan", True, now=71.0)
+        self.assertEqual((on["leaseEpoch"], on["leaseExpiresAt"]), (2, 81.0))
+        # The preview queued before expiry was cleared and is not delivered after recovery.
+        self.assertEqual(self.rt.poll_provider_events("fan", now=71.5), [])
+        self.assertEqual(self.rt.patch_item("fan", "fan", slider_item(rev=2, value=45), now=72.0)["result"],
+                         "accepted")
+
+    def test_lease_epoch_increments_refresh_and_tombstones(self):
+        r1 = self.rt.register_provider("fan", now=0.0)
+        self.assertEqual(r1["leaseEpoch"], 1)
+        # online=True on a live provider only refreshes; epoch unchanged.
+        r2 = self.rt.set_provider_online("fan", True, now=5.0)
+        self.assertEqual((r2["online"], r2["changed"], r2["leaseEpoch"], r2["leaseExpiresAt"]),
+                         (True, False, 1, 15.0))
+        off = self.rt.set_provider_online("fan", False, now=6.0)
+        self.assertEqual((off["online"], off["changed"], off["leaseEpoch"], off["leaseExpiresAt"]),
+                         (False, True, 1, None))
+        # online=False when already offline is a no-op.
+        again = self.rt.set_provider_online("fan", False, now=6.5)
+        self.assertEqual((again["changed"], again["online"]), (False, False))
+        on = self.rt.set_provider_online("fan", True, now=7.0, epoch=1)
+        self.assertEqual((on["online"], on["changed"], on["leaseEpoch"], on["leaseExpiresAt"]),
+                         (True, True, 2, 17.0))
+        # A stale epoch cannot refresh or change the live lease.
+        err = self.assertRuntimeError("superseded", self.rt.set_provider_online, "fan", True, now=8.0, epoch=1)
+        self.assertEqual(err.extra["leaseEpoch"], 2)
+        self.assertEqual(self.rt.get_lease("fan", now=8.0)["leaseEpoch"], 2)
+        # tick expiry followed by online=True bumps again.
+        self.assertEqual(self.rt.tick(17.0001), [])
+        self.assertFalse(self.rt.get_lease("fan", now=17.1)["online"])
+        on2 = self.rt.set_provider_online("fan", True, now=18.0)
+        self.assertEqual((on2["leaseEpoch"], on2["leaseExpiresAt"]), (3, 28.0))
+        # Re-registering a live provider refreshes the same epoch; after unregister the
+        # tombstone keeps epochs strictly increasing for a new registration.
+        live = self.rt.register_provider("fan", now=19.0)
+        self.assertEqual((live["created"], live["leaseEpoch"], live["leaseExpiresAt"]), (False, 3, 29.0))
+        self.rt.unregister_provider("fan")
+        reg = self.rt.register_provider("fan", now=20.0)
+        self.assertEqual((reg["created"], reg["leaseEpoch"], reg["leaseExpiresAt"]), (True, 4, 30.0))
+        # Offline/expired re-register re-leases with a new epoch too.
+        self.rt.set_provider_online("fan", False, now=21.0)
+        reg2 = self.rt.register_provider("fan", now=22.0)
+        self.assertEqual((reg2["online"], reg2["created"], reg2["leaseEpoch"], reg2["leaseExpiresAt"]),
+                         (True, False, 5, 32.0))
+        # Epoch arguments are validated.
+        self.assertRuntimeError("invalid_epoch", self.rt.set_provider_online, "fan", True, now=23.0, epoch=True)
+        self.assertRuntimeError("invalid_epoch", self.rt.set_provider_online, "fan", True, now=23.0, epoch=-1)
+        self.assertRuntimeError("invalid_epoch", self.rt.publish_group, "fan", make_group(gid="never"),
+                                now=23.0, epoch="1")
+        # Stale epochs are also fenced on register and unregister.
+        self.assertEqual(self.rt.register_provider("fan", now=23.1, epoch=5)["leaseEpoch"], 5)
+        self.assertRuntimeError("superseded", self.rt.register_provider, "fan", now=23.2, epoch=4)
+        self.assertRuntimeError("superseded", self.rt.unregister_provider, "fan", epoch=4)
+        self.assertTrue(self.rt.unregister_provider("fan", epoch=5)["retired"])
+        # A brand-new provider accepts epoch 0/absent only.
+        self.assertRuntimeError("superseded", self.rt.register_provider, "fresh", now=23.3, epoch=1)
+        fresh = self.rt.register_provider("fresh", now=23.4, epoch=0)
+        self.assertEqual((fresh["created"], fresh["leaseEpoch"]), (True, 1))
 
 
 class SnapshotTests(RuntimeBase):
@@ -1099,7 +1274,7 @@ class HTTPV4Tests(unittest.TestCase):
         self.state_dir = os.path.join(self.tmp, "state")
         self.catdir = os.path.join(self.tmp, "catalog")
         self.catpath, self.cathash = fx.write_catalog(self.catdir)
-        self.hub = Hub(self.state_dir, catalog_file=self.catpath, lease_ttl=1.0,
+        self.hub = Hub(self.state_dir, catalog_file=self.catpath, lease_ttl=30.0,
                        no_bridge=True, log_to_file=False)
         self.hub.start()
 
@@ -1270,6 +1445,64 @@ class HTTPV4Tests(unittest.TestCase):
         self.assertEqual((status, legacy_snap["providers"], legacy_snap["snapshot"]["rows"]), (200, [], []))
         self.assertEqual(self.hub.state.snapshot_seq, 0)
         self.assertGreater(self.hub.v4.snapshot_seq, 0)
+
+    def test_http_lease_fields_and_epoch_fencing(self):
+        self.assertEqual(self.hub.v4.lease_ttl, 30.0)
+        status, reg, _ = self.request("POST", "/v4/providers/fan/register", body={"title": "Fan", "order": 3})
+        self.assertEqual((status, reg["online"], reg["leaseEpoch"], reg["leaseTtlSec"]), (201, True, 1, 30.0))
+        self.assertIsInstance(reg["leaseExpiresAt"], float)
+        grp = make_group(template="v4.slider_with_state", items=[slider_item(rev=1), state_item(rev=1)])
+        raw = json.dumps(grp, ensure_ascii=False).encode("utf-8")
+        status, pub, _ = self.request("POST", "/v4/providers/fan/publish", raw_body=raw,
+                                      headers={"X-WCB-Epoch": "1"})
+        self.assertEqual((status, pub["result"], pub["leaseEpoch"]), (201, "created", 1))
+        status, err, _ = self.request("POST", "/v4/providers/fan/publish", raw_body=raw,
+                                      headers={"X-WCB-Epoch": "0"})
+        self.assertEqual((status, err["error"]["code"], err["error"]["leaseEpoch"]), (409, "superseded", 1))
+        status, err, _ = self.request("POST", "/v4/providers/fan/publish", raw_body=raw,
+                                      headers={"X-WCB-Epoch": "abc"})
+        self.assertEqual((status, err["error"]["code"]), (422, "invalid_epoch"))
+        # Patch with the current epoch works; offline then online grants epoch 2.
+        status, p1, _ = self.request("POST", "/v4/providers/fan/patch/fan",
+                                     body=state_item(rev=2, checked=True), headers={"X-WCB-Epoch": "1"})
+        self.assertEqual((status, p1["result"], p1["leaseEpoch"]), (200, "accepted", 1))
+        status, off, _ = self.request("POST", "/v4/providers/fan/online", body={"online": False},
+                                      headers={"X-WCB-Epoch": "1"})
+        self.assertEqual((status, off["online"], off["leaseEpoch"], off["leaseExpiresAt"]), (200, False, 1, None))
+        status, on, _ = self.request("POST", "/v4/providers/fan/online", body={"online": True})
+        self.assertEqual((status, on["online"], on["leaseEpoch"], on["changed"]), (200, True, 2, True))
+        status, err, _ = self.request("POST", "/v4/providers/fan/register", body={"title": "Stale"},
+                                      headers={"X-WCB-Epoch": "1"})
+        self.assertEqual((status, err["error"]["code"], err["error"]["leaseEpoch"]), (409, "superseded", 2))
+        status, reg2, _ = self.request("POST", "/v4/providers/fan/register", body={"title": "Fan"},
+                                       headers={"X-WCB-Epoch": "2"})
+        self.assertEqual((status, reg2["created"], reg2["leaseEpoch"]), (200, False, 2))
+        # Old epoch is fenced on patch, publish, event ingest and event poll.
+        status, err, _ = self.request("POST", "/v4/providers/fan/patch/fan",
+                                      body=state_item(rev=3, checked=False), headers={"X-WCB-Epoch": "1"})
+        self.assertEqual((status, err["error"]["code"], err["error"]["leaseEpoch"]), (409, "superseded", 2))
+        status, ok, _ = self.request("POST", "/v4/providers/fan/patch/fan",
+                                     body=state_item(rev=3, checked=False), headers={"X-WCB-Epoch": "2"})
+        self.assertEqual((status, ok["result"], ok["leaseEpoch"]), (200, "accepted", 2))
+        status, err, _ = self.request("POST", "/v4/providers/fan/events",
+                                      body=toggle_event("fan", "wifi", "5:1", True),
+                                      headers={"X-WCB-Epoch": "1"})
+        self.assertEqual((status, err["error"]["code"]), (409, "superseded"))
+        status, ev, _ = self.request("POST", "/v4/providers/fan/events",
+                                     body=toggle_event("fan", "wifi", "5:1", True),
+                                     headers={"X-WCB-Epoch": "2"})
+        self.assertEqual((status, ev["type"], ev["opId"]), (200, "toggle", "5:1"))
+        status, err, _ = self.request("GET", "/v4/providers/fan/events", headers={"X-WCB-Epoch": "1"})
+        self.assertEqual((status, err["error"]["code"]), (409, "superseded"))
+        status, poll, _ = self.request("GET", "/v4/providers/fan/events", headers={"X-WCB-Epoch": "2"})
+        self.assertEqual(status, 200)
+        self.assertEqual([e["event"]["opId"] for e in poll["events"]], ["5:1"])
+        self.assertEqual((poll["leaseEpoch"], poll["leaseTtlSec"]), (2, 30.0))
+        self.assertIsInstance(poll["leaseExpiresAt"], float)
+        # Snapshot provider DTO still exposes only online (no lease internals).
+        status, snap, _ = self.request("GET", "/v4/snapshot?provider=fan")
+        self.assertEqual(set(snap["providers"][0]), {"id", "title", "order", "online", "groups"})
+        self.assertTrue(snap["providers"][0]["online"])
 
 
 if __name__ == "__main__":

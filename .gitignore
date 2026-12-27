@@ -47,3 +47,5 @@ tests/app-v4-client/bin/
 tests/app-v4-client/obj/
 tests/app-v4-l10n/bin/
 tests/app-v4-l10n/obj/
+tests/app-v4-draft/bin/
+tests/app-v4-draft/obj/

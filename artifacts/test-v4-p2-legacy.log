@@ -1,208 +1,208 @@
-WCB-HUB2 {"ts":"2026-12-27T11:58:38","event":"hub_started","port":64006,"bridgePort":64005,"hubInstanceId":"121cf2c54d539b5325df647ab4225015","leaseTtlSec":1.0,"providers":0,"catalogAvailable":true,"catalogVersion":"2026.12.26.2","catalogHash":"528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7","catalogError":null}
-D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2354: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-ka93mo6e\\state\\bridge.json' mode='r' encoding='cp936'>
+WCB-HUB2 {"ts":"2026-12-27T13:28:32","event":"hub_started","port":62373,"bridgePort":62372,"hubInstanceId":"3f4d7dc42da751cd4af5ace86475a247","leaseTtlSec":1.0,"providers":0,"catalogAvailable":true,"catalogVersion":"2026.12.26.2","catalogHash":"528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7","catalogError":null}
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2354: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-pe6lkqsn\\state\\bridge.json' mode='r' encoding='cp936'>
   self.br = json.load(open(os.path.join(self.state_dir, "bridge.json")))
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
-WCB-HUB2 {"ts":"2026-12-27T11:58:38","event":"bridge_hello_rejected","suppressed":0,"code":"catalog_mismatch"}
-WCB-HUB2 {"ts":"2026-12-27T11:58:38","event":"bridge_hello_rejected","suppressed":0,"code":"unsupported_proto"}
-WCB-HUB2 {"ts":"2026-12-27T11:58:38","event":"bridge_hello_closed","suppressed":0}
-WCB-HUB2 {"ts":"2026-12-27T11:58:38","event":"http","method":"GET","path":"/v2/providers/local.br/events","status":200,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:38","event":"http","method":"GET","path":"/v2/providers/local.br/events","status":200,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:38","event":"hub_stopped"}
-.WCB-HUB2 {"ts":"2026-12-27T11:58:38","event":"hub_started","port":64051,"bridgePort":64050,"hubInstanceId":"69f9df8c6f1f22adc130b9860c0aee12","leaseTtlSec":1.0,"providers":0,"catalogAvailable":true,"catalogVersion":"2026.12.26.2","catalogHash":"528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7","catalogError":null}
-D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2354: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-1_xjo2yq\\state\\bridge.json' mode='r' encoding='cp936'>
+WCB-HUB2 {"ts":"2026-12-27T13:28:32","event":"bridge_hello_rejected","suppressed":0,"code":"catalog_mismatch"}
+WCB-HUB2 {"ts":"2026-12-27T13:28:32","event":"bridge_hello_rejected","suppressed":0,"code":"unsupported_proto"}
+WCB-HUB2 {"ts":"2026-12-27T13:28:32","event":"bridge_hello_closed","suppressed":0}
+WCB-HUB2 {"ts":"2026-12-27T13:28:32","event":"http","method":"GET","path":"/v2/providers/local.br/events","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:32","event":"http","method":"GET","path":"/v2/providers/local.br/events","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:32","event":"hub_stopped"}
+.WCB-HUB2 {"ts":"2026-12-27T13:28:32","event":"hub_started","port":62421,"bridgePort":62420,"hubInstanceId":"02bd07d9861ca8a2ed933e7aea7369fe","leaseTtlSec":1.0,"providers":0,"catalogAvailable":true,"catalogVersion":"2026.12.26.2","catalogHash":"528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7","catalogError":null}
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2354: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-x0pzx5cf\\state\\bridge.json' mode='r' encoding='cp936'>
   self.br = json.load(open(os.path.join(self.state_dir, "bridge.json")))
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
-WCB-HUB2 {"ts":"2026-12-27T11:58:38","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:38","event":"bridge_event_rejected","suppressed":0}
-WCB-HUB2 {"ts":"2026-12-27T11:58:38","event":"http","method":"GET","path":"/v2/providers/local.br/events","status":200,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:38","event":"http","method":"GET","path":"/v2/providers/local.br/events","status":200,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:38","event":"http","method":"GET","path":"/v2/providers/local.br/events","status":200,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:38","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:38","event":"hub_stopped"}
-.D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2606: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-cli-4cdeal95\\state\\hub.json' mode='r' encoding='cp936'>
+WCB-HUB2 {"ts":"2026-12-27T13:28:32","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:32","event":"bridge_event_rejected","suppressed":0}
+WCB-HUB2 {"ts":"2026-12-27T13:28:32","event":"http","method":"GET","path":"/v2/providers/local.br/events","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:32","event":"http","method":"GET","path":"/v2/providers/local.br/events","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:32","event":"http","method":"GET","path":"/v2/providers/local.br/events","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:32","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:33","event":"hub_stopped"}
+.D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2606: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-cli-g39g3z2m\\state\\hub.json' mode='r' encoding='cp936'>
   d = json.load(open(hubfile))
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
-...........WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"hub_started","port":64063,"bridgePort":64062,"hubInstanceId":"02a25422ddec359caa003fab8e98d59f","leaseTtlSec":1.0,"providers":0,"catalogAvailable":false,"catalogVersion":null,"catalogHash":null,"catalogError":"catalog_invalid_json"}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"GET","path":"/v2/health","status":200,"ms":0.2}
-D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2178: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-ocrwg7g4\\state\\hub.json' mode='r' encoding='cp936'>
+...........WCB-HUB2 {"ts":"2026-12-27T13:28:33","event":"hub_started","port":62433,"bridgePort":62432,"hubInstanceId":"cd61dff2faadc9fc04751eee180b83b9","leaseTtlSec":1.0,"providers":0,"catalogAvailable":false,"catalogVersion":null,"catalogHash":null,"catalogError":"catalog_invalid_json"}
+WCB-HUB2 {"ts":"2026-12-27T13:28:33","event":"http","method":"GET","path":"/v2/health","status":200,"ms":0.1}
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2178: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-f20csrd8\\state\\hub.json' mode='r' encoding='cp936'>
   hub_json = json.load(open(os.path.join(self.state_dir, "hub.json")))
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
-D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2181: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-ocrwg7g4\\state\\bridge.json' mode='r' encoding='cp936'>
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2181: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-f20csrd8\\state\\bridge.json' mode='r' encoding='cp936'>
   br = json.load(open(os.path.join(self.state_dir, "bridge.json")))
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"GET","path":"/v2/catalog","status":503,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"POST","path":"/v2/providers/local.x/publish","status":503,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"POST","path":"/v2/providers/local.x/state","status":503,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"POST","path":"/v2/providers/local.x/heartbeat","status":404,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"bridge_hello_rejected","suppressed":0,"code":"catalog_unavailable"}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"GET","path":"/v2/health","status":200,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"POST","path":"/v2/providers/local.x/publish","status":503,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"hub_started","port":64073,"bridgePort":0,"hubInstanceId":"252f88a9aad13a8a3d437d3f34388805","leaseTtlSec":1.0,"providers":0,"catalogAvailable":false,"catalogVersion":null,"catalogHash":null,"catalogError":"catalog_missing"}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"hub_stopped"}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"hub_stopped"}
-.........WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"hub_started","port":64075,"bridgePort":64074,"hubInstanceId":"f2ef70d6d61f6b16948911801bfd4fc7","leaseTtlSec":1.0,"providers":0,"catalogAvailable":true,"catalogVersion":"2026.12.26.2","catalogHash":"528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7","catalogError":null}
-D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:1923: ResourceWarning: unclosed file <_io.BufferedReader name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-c3nxmcfl\\catalog\\catalog.json'>
+WCB-HUB2 {"ts":"2026-12-27T13:28:33","event":"http","method":"GET","path":"/v2/catalog","status":503,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:33","event":"http","method":"POST","path":"/v2/providers/local.x/publish","status":503,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:33","event":"http","method":"POST","path":"/v2/providers/local.x/state","status":503,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:33","event":"http","method":"POST","path":"/v2/providers/local.x/heartbeat","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:33","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:33","event":"bridge_hello_rejected","suppressed":0,"code":"catalog_unavailable"}
+WCB-HUB2 {"ts":"2026-12-27T13:28:33","event":"http","method":"GET","path":"/v2/health","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:33","event":"http","method":"POST","path":"/v2/providers/local.x/publish","status":503,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:33","event":"hub_started","port":62443,"bridgePort":0,"hubInstanceId":"d87c4669138f566826a37ae5f12182ed","leaseTtlSec":1.0,"providers":0,"catalogAvailable":false,"catalogVersion":null,"catalogHash":null,"catalogError":"catalog_missing"}
+WCB-HUB2 {"ts":"2026-12-27T13:28:33","event":"hub_stopped"}
+WCB-HUB2 {"ts":"2026-12-27T13:28:33","event":"hub_stopped"}
+.........WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"hub_started","port":62445,"bridgePort":62444,"hubInstanceId":"5b9126ddc53c3d02500e3e828614df95","leaseTtlSec":1.0,"providers":0,"catalogAvailable":true,"catalogVersion":"2026.12.26.2","catalogHash":"528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7","catalogError":null}
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:1923: ResourceWarning: unclosed file <_io.BufferedReader name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-vs4c9n2v\\catalog\\catalog.json'>
   original = open(path, "rb").read()
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"POST","path":"/v2/catalog","status":405,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"POST","path":"/v2/catalog","status":405,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"PUT","path":"/v2/catalog","status":405,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"PUT","path":"/v2/catalog","status":405,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"PATCH","path":"/v2/catalog","status":405,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"PATCH","path":"/v2/catalog","status":405,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"DELETE","path":"/v2/catalog","status":405,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"DELETE","path":"/v2/catalog","status":405,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"OPTIONS","path":"/v2/catalog","status":405,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"OPTIONS","path":"/v2/catalog","status":405,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"HEAD","path":"/v2/catalog","status":405,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"POST","path":"/v2/catalog/","status":404,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"PUT","path":"/v2/catalog.json","status":404,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"DELETE","path":"/v2/catalog/reload","status":404,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"PATCH","path":"/v2/Catalog","status":404,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"PUT","path":"/v2/%63atalog","status":404,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"POST","path":"/v2//catalog","status":404,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"PUT","path":"/v1/catalog","status":404,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"DELETE","path":"/v2/providers/local.x/catalog","status":404,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"POST","path":"/v2/providers/local.x/catalog/reload","status":404,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"PUT","path":"/v2/catalog","status":405,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"POST","path":"/v2/%2e%2e/catalog","status":404,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"POST","path":"/v2/catalog%2f","status":404,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"GET","path":"/v2/catalog/","status":404,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"GET","path":"/v2/catalog.json","status":404,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"GET","path":"/v2/catalog/reload","status":404,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"GET","path":"/v2/Catalog","status":404,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"GET","path":"/v2/%63atalog","status":404,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"GET","path":"/v1/catalog","status":404,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"GET","path":"/v2/catalog","status":200,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"POST","path":"/v2/providers/catalog/publish","status":201,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"GET","path":"/v2/catalog","status":200,"ms":0.1}
-D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:1965: ResourceWarning: unclosed file <_io.BufferedReader name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-c3nxmcfl\\catalog\\catalog.json'>
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/catalog","status":405,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/catalog","status":405,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"PUT","path":"/v2/catalog","status":405,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"PUT","path":"/v2/catalog","status":405,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"PATCH","path":"/v2/catalog","status":405,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"PATCH","path":"/v2/catalog","status":405,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"DELETE","path":"/v2/catalog","status":405,"ms":0.0}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"DELETE","path":"/v2/catalog","status":405,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"OPTIONS","path":"/v2/catalog","status":405,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"OPTIONS","path":"/v2/catalog","status":405,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"HEAD","path":"/v2/catalog","status":405,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/catalog/","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"PUT","path":"/v2/catalog.json","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"DELETE","path":"/v2/catalog/reload","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"PATCH","path":"/v2/Catalog","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"PUT","path":"/v2/%63atalog","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2//catalog","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"PUT","path":"/v1/catalog","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"DELETE","path":"/v2/providers/local.x/catalog","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.x/catalog/reload","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"PUT","path":"/v2/catalog","status":405,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/%2e%2e/catalog","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/catalog%2f","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/catalog/","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/catalog.json","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/catalog/reload","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/Catalog","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/%63atalog","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v1/catalog","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/catalog","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/catalog/publish","status":201,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/catalog","status":200,"ms":0.1}
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:1965: ResourceWarning: unclosed file <_io.BufferedReader name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-vs4c9n2v\\catalog\\catalog.json'>
   after = open(path, "rb").read()
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"GET","path":"/v2/nope","status":404,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"GET","path":"/v2/providers/local.x/publish","status":405,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:39","event":"http","method":"DELETE","path":"/v2/snapshot","status":405,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"hub_stopped"}
-.WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"hub_started","port":64112,"bridgePort":64111,"hubInstanceId":"f84d856332df33579c800e94b50b887a","leaseTtlSec":1.0,"providers":0,"catalogAvailable":true,"catalogVersion":"2026.12.26.2","catalogHash":"528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7","catalogError":null}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":422,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":415,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":400,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":422,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":422,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":422,"ms":0.3}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":201,"ms":0.3}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":200,"ms":0.3}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":409,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":409,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/heartbeat","status":200,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/heartbeat","status":200,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":200,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":422,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":422,"ms":0.0}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":422,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":409,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":422,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":422,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":422,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":400,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":400,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/events","status":405,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":200,"ms":0.3}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":200,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":409,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":409,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":200,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":409,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":422,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":422,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":404,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":429,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":200,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":200,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/retire","status":409,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/retire","status":200,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/retire","status":200,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.http/heartbeat","status":404,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":404,"ms":0.1}
-D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2160: ResourceWarning: unclosed file <_io.BufferedReader name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-6yfqx9ts\\catalog\\catalog.json'>
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/nope","status":404,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/providers/local.x/publish","status":405,"ms":0.0}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"DELETE","path":"/v2/snapshot","status":405,"ms":0.0}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"hub_stopped"}
+.WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"hub_started","port":62482,"bridgePort":62481,"hubInstanceId":"0e12f3f6dc371f18c5791ac927c1118b","leaseTtlSec":1.0,"providers":0,"catalogAvailable":true,"catalogVersion":"2026.12.26.2","catalogHash":"528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7","catalogError":null}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":415,"ms":0.0}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":400,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":422,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":201,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":409,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/publish","status":409,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/heartbeat","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/heartbeat","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":409,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":422,"ms":0.0}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":400,"ms":0.0}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":400,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/events","status":405,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":409,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":409,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":409,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":422,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/state","status":429,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/retire","status":409,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/retire","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/retire","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.http/heartbeat","status":404,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/providers/local.http/events","status":404,"ms":0.1}
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2160: ResourceWarning: unclosed file <_io.BufferedReader name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-abh0h82b\\catalog\\catalog.json'>
   self.assertEqual(hashlib.sha256(open(self.catpath, "rb").read()).hexdigest(), self.cathash)
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"hub_stopped"}
-.WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"hub_started","port":64158,"bridgePort":64157,"hubInstanceId":"71d0c0011abd3ebbbb5f858573618f07","leaseTtlSec":1.0,"providers":0,"catalogAvailable":true,"catalogVersion":"2026.12.26.2","catalogHash":"528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7","catalogError":null}
-D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:1863: ResourceWarning: unclosed file <_io.BufferedReader name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-9jmmng8e\\state\\hub.json'>
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"hub_stopped"}
+.WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"hub_started","port":62528,"bridgePort":62527,"hubInstanceId":"7170d3f9de7bd06a4ae78c8a7dbe4982","leaseTtlSec":1.0,"providers":0,"catalogAvailable":true,"catalogVersion":"2026.12.26.2","catalogHash":"528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7","catalogError":null}
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:1863: ResourceWarning: unclosed file <_io.BufferedReader name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-vvihb91o\\state\\hub.json'>
   hub_json_raw = open(os.path.join(self.state_dir, "hub.json"), "rb").read()
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
-D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:1864: ResourceWarning: unclosed file <_io.BufferedReader name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-9jmmng8e\\state\\bridge.json'>
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:1864: ResourceWarning: unclosed file <_io.BufferedReader name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-vvihb91o\\state\\bridge.json'>
   br_json_raw = open(os.path.join(self.state_dir, "bridge.json"), "rb").read()
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/health","status":200,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/health","status":405,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/catalog","status":401,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/catalog","status":401,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/snapshot","status":401,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/snapshot","status":401,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/providers/local.x/events","status":401,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/providers/local.x/events","status":401,"ms":0.3}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/nope","status":401,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/nope","status":401,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.x/publish","status":401,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/catalog","status":200,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"hub_stopped"}
-...WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"hub_started","port":64174,"bridgePort":64173,"hubInstanceId":"59748fd3ec904aef6513c78d8571828a","leaseTtlSec":1.0,"providers":0,"catalogAvailable":true,"catalogVersion":"2026.12.26.2","catalogHash":"528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7","catalogError":null}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/health","status":200,"ms":0.0}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/catalog","status":401,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/catalog","status":200,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/catalog","status":401,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.log/publish","status":201,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"POST","path":"/v2/providers/local.log/state","status":200,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"http","method":"GET","path":"/v2/providers/local.log/events","status":200,"ms":0.2}
-D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2262: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-g5aq336m\\state\\bridge.json' mode='r' encoding='cp936'>
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/health","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/health","status":405,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/catalog","status":401,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/catalog","status":401,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/snapshot","status":401,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/snapshot","status":401,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/providers/local.x/events","status":401,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/providers/local.x/events","status":401,"ms":0.0}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/nope","status":401,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/nope","status":401,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.x/publish","status":401,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/catalog","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"hub_stopped"}
+...WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"hub_started","port":62544,"bridgePort":62543,"hubInstanceId":"8e4713237e79883889268838013754cd","leaseTtlSec":1.0,"providers":0,"catalogAvailable":true,"catalogVersion":"2026.12.26.2","catalogHash":"528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7","catalogError":null}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/health","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/catalog","status":401,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/catalog","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/catalog","status":401,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.log/publish","status":201,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"POST","path":"/v2/providers/local.log/state","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"http","method":"GET","path":"/v2/providers/local.log/events","status":200,"ms":0.1}
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2262: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-lxpycrun\\state\\bridge.json' mode='r' encoding='cp936'>
   br = json.load(open(os.path.join(self.state_dir, "bridge.json")))
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"bridge_hello_closed","suppressed":0}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"bridge_hello_rejected","suppressed":0,"code":"catalog_mismatch"}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"bridge_hello_rejected","suppressed":0,"code":"unsupported_proto"}
-WCB-HUB2 {"ts":"2026-12-27T11:58:40","event":"hub_stopped"}
-D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2286: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-g5aq336m\\state\\hub.log' mode='r' encoding='utf-8'>
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"bridge_hello_closed","suppressed":0}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"bridge_hello_rejected","suppressed":0,"code":"catalog_mismatch"}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"bridge_hello_rejected","suppressed":0,"code":"unsupported_proto"}
+WCB-HUB2 {"ts":"2026-12-27T13:28:34","event":"hub_stopped"}
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2286: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-lxpycrun\\state\\hub.log' mode='r' encoding='utf-8'>
   text = open(log_path, "r", encoding="utf-8").read()
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
-D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2287: ResourceWarning: unclosed file <_io.BufferedReader name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-g5aq336m\\state\\hub.log'>
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2287: ResourceWarning: unclosed file <_io.BufferedReader name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-lxpycrun\\state\\hub.log'>
   raw_bytes = open(log_path, "rb").read()
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
-D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2313: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-g5aq336m\\catalog\\catalog.json' mode='r' encoding='utf-8'>
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\test_v2_hub.py:2313: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\Stainless_Kettle\\AppData\\Local\\Temp\\wcb2-live-lxpycrun\\catalog\\catalog.json' mode='r' encoding='utf-8'>
   self.assertNotIn(hub.http_token, open(self.catpath, "r", encoding="utf-8").read())
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
 ..........................wcb.v2 event callback error: isolated callback failure
-...............WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"hub_started","port":64267,"bridgePort":64266,"hubInstanceId":"6b6e139bc5a27d3f10933ade495ab95e","leaseTtlSec":6.0,"providers":0,"catalogAvailable":true,"catalogVersion":"2026.12.26.2","catalogHash":"528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7","catalogError":null}
-WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"http","method":"GET","path":"/v2/app/snapshot","status":401,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"http","method":"GET","path":"/v2/app/snapshot","status":401,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"http","method":"GET","path":"/v2/app/snapshot","status":401,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"http","method":"GET","path":"/v2/app/snapshot","status":401,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"http","method":"GET","path":"/v2/app/snapshot","status":200,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"http","method":"GET","path":"/v2/snapshot","status":401,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"http","method":"POST","path":"/v2/providers/local.fan/publish","status":401,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"http","method":"GET","path":"/v2/catalog","status":200,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"http","method":"GET","path":"/v2/catalog","status":200,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"http","method":"POST","path":"/v2/app/snapshot","status":405,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"http","method":"PUT","path":"/v2/app/snapshot","status":405,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"http","method":"DELETE","path":"/v2/app/snapshot","status":405,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"http","method":"PATCH","path":"/v2/app/snapshot","status":405,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"hub_stopped"}
-.WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"hub_started","port":64283,"bridgePort":64282,"hubInstanceId":"24aecedc34038ff4f4827473de155fa6","leaseTtlSec":6.0,"providers":0,"catalogAvailable":true,"catalogVersion":"2026.12.26.2","catalogHash":"528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7","catalogError":null}
-WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"hub_stopped"}
-.WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"hub_started","port":64285,"bridgePort":64284,"hubInstanceId":"57b53be0961933dfbda0c6d5aa13e463","leaseTtlSec":6.0,"providers":0,"catalogAvailable":true,"catalogVersion":"2026.12.26.2","catalogHash":"528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7","catalogError":null}
-WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"http","method":"GET","path":"/v2/app/snapshot","status":200,"ms":0.2}
-WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"http","method":"GET","path":"/v2/app/snapshot","status":200,"ms":0.1}
-WCB-HUB2 {"ts":"2026-12-27T11:58:51","event":"hub_stopped"}
+...............WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"hub_started","port":62635,"bridgePort":62634,"hubInstanceId":"e1322da067bf8ee39beeffd4d60ce262","leaseTtlSec":6.0,"providers":0,"catalogAvailable":true,"catalogVersion":"2026.12.26.2","catalogHash":"528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7","catalogError":null}
+WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"http","method":"GET","path":"/v2/app/snapshot","status":401,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"http","method":"GET","path":"/v2/app/snapshot","status":401,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"http","method":"GET","path":"/v2/app/snapshot","status":401,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"http","method":"GET","path":"/v2/app/snapshot","status":401,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"http","method":"GET","path":"/v2/app/snapshot","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"http","method":"GET","path":"/v2/snapshot","status":401,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"http","method":"POST","path":"/v2/providers/local.fan/publish","status":401,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"http","method":"GET","path":"/v2/catalog","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"http","method":"GET","path":"/v2/catalog","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"http","method":"GET","path":"/v2/snapshot","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"http","method":"POST","path":"/v2/app/snapshot","status":405,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"http","method":"PUT","path":"/v2/app/snapshot","status":405,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"http","method":"DELETE","path":"/v2/app/snapshot","status":405,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"http","method":"PATCH","path":"/v2/app/snapshot","status":405,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"hub_stopped"}
+.WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"hub_started","port":62651,"bridgePort":62650,"hubInstanceId":"5b4a10ff276b05ab5a1c4ec5b704a48a","leaseTtlSec":6.0,"providers":0,"catalogAvailable":true,"catalogVersion":"2026.12.26.2","catalogHash":"528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7","catalogError":null}
+WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"hub_stopped"}
+.WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"hub_started","port":62653,"bridgePort":62652,"hubInstanceId":"e69a1fb8d0b91a8bca958f46b52b7dba","leaseTtlSec":6.0,"providers":0,"catalogAvailable":true,"catalogVersion":"2026.12.26.2","catalogHash":"528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7","catalogError":null}
+WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"http","method":"GET","path":"/v2/app/snapshot","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"http","method":"GET","path":"/v2/app/snapshot","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T13:28:45","event":"hub_stopped"}
 .
 ----------------------------------------------------------------------
-Ran 71 tests in 12.793s
+Ran 71 tests in 12.830s
 
 OK

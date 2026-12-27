@@ -4,7 +4,9 @@ This module is the P2 Hub-side runtime for docs/spec/control-model-v4.md and
 ADR 0004. It owns only v4 objects and never reads or mutates ``HubState``:
 
 * a validated v4 catalog snapshot (built-in compiled default or caller bytes);
-* provider registry (id / title / order / online) with bounded groups;
+* provider registry (id / title / order / online) with bounded groups and
+  TTL leases (``leaseEpoch`` fencing, refresh on provider calls, expiry on tick
+  or lazily on the next call); snapshot providers expose only ``online``;
 * per-group ``AuthorityTracker`` instances for authoritative state, pending
   toggle/commit slots and ack clearing;
 * per-slider ``SliderEventLane`` outboxes so a later ``change`` preview can
@@ -38,7 +40,8 @@ __all__ = [
     "ControlV4Runtime", "V4RuntimeError", "V4CatalogSnapshot", "load_v4_catalog",
     "compiled_default_catalog", "SCHEMA_VERSION", "MAX_PROVIDERS",
     "MAX_GROUPS_PER_PROVIDER", "MAX_GROUPS_TOTAL", "MAX_ITEMS_PER_GROUP",
-    "MAX_FRAME_BYTES", "MAX_QUEUED_EVENTS", "DEFAULT_TIMEOUT_SEC", "DEFAULT_CATALOG_VERSION",
+    "MAX_FRAME_BYTES", "MAX_QUEUED_EVENTS", "DEFAULT_TIMEOUT_SEC", "DEFAULT_LEASE_TTL",
+    "DEFAULT_CATALOG_VERSION",
 ]
 
 SCHEMA_VERSION = 4
@@ -50,6 +53,7 @@ MAX_FRAME_BYTES = v4.MAX_FRAME_BYTES
 MAX_QUEUED_EVENTS = 1024
 MAX_SEEN_OP_IDS = 4096
 DEFAULT_TIMEOUT_SEC = 10.0
+DEFAULT_LEASE_TTL = 10.0
 DEFAULT_ORDER = 100
 DEFAULT_CATALOG_VERSION = "2026.12.27.1"
 
@@ -243,6 +247,8 @@ class _ProviderState:
     title: str
     order: int
     online: bool = True
+    last_seen: float = 0.0
+    lease_epoch: int = 1
     groups: "OrderedDict[str, _GroupState]" = field(default_factory=OrderedDict)
     events: list[dict[str, Any]] = field(default_factory=list)
     seen_op_ids: "OrderedDict[str, None]" = field(default_factory=OrderedDict)
@@ -283,14 +289,20 @@ def _queued_event_count(provider: _ProviderState) -> int:
 class ControlV4Runtime:
     """Thread-safe v4 authority runtime. Independent from legacy v2 ``HubState``."""
 
-    def __init__(self, catalog: Any = None, *, timeout_sec: float = DEFAULT_TIMEOUT_SEC):
+    def __init__(self, catalog: Any = None, *, timeout_sec: float = DEFAULT_TIMEOUT_SEC,
+                 lease_ttl: float = DEFAULT_LEASE_TTL):
         if (isinstance(timeout_sec, bool) or not isinstance(timeout_sec, (int, float))
                 or not math.isfinite(timeout_sec) or timeout_sec <= 0):
             raise ValueError("timeout_sec must be a positive finite number")
+        if (isinstance(lease_ttl, bool) or not isinstance(lease_ttl, (int, float))
+                or not math.isfinite(lease_ttl) or lease_ttl <= 0):
+            raise ValueError("lease_ttl must be a positive finite number")
         self.lock = threading.RLock()
         self.catalog = load_v4_catalog(catalog)
         self.timeout_sec = float(timeout_sec)
+        self.lease_ttl = float(lease_ttl)
         self.providers: "OrderedDict[str, _ProviderState]" = OrderedDict()
+        self._retired_epochs: "OrderedDict[str, int]" = OrderedDict()
         self.snapshot_seq = 0
         self.event_seq = 0
 
@@ -326,44 +338,144 @@ class ControlV4Runtime:
             raise V4RuntimeError("unknown_provider", f"unknown provider: {provider_id!r}", status=404)
         return provider
 
+    # ------------------------------------------------------------------ leases / fencing
+    @staticmethod
+    def _validate_epoch_arg(epoch: Any) -> None:
+        if epoch is not None and (isinstance(epoch, bool) or not isinstance(epoch, int) or epoch < 0):
+            raise V4RuntimeError("invalid_epoch", "lease epoch must be a non-negative integer", status=422)
+
+    def _lease_fields(self, provider: _ProviderState) -> dict[str, Any]:
+        return {
+            "leaseEpoch": provider.lease_epoch,
+            "leaseTtlSec": self.lease_ttl,
+            "leaseExpiresAt": (provider.last_seen + self.lease_ttl) if provider.online else None,
+        }
+
+    def _drop_provider_online_locked(self, provider: _ProviderState) -> None:
+        """Mark offline (explicit or lease expiry), clearing pending, previews and queue."""
+        provider.online = False
+        for group in provider.groups.values():
+            for item_id in group.item_ids:
+                group.tracker.set_offline(item_id, True)
+            for lane in group.lanes.values():
+                lane.clear()
+            group.lanes.clear()
+        provider.events.clear()
+
+    def _grant_provider_lease_locked(self, provider: _ProviderState, ts: float,
+                                     *, bump_epoch: bool) -> None:
+        """Bring a provider online for a fresh lease window (new epoch when fencing)."""
+        if bump_epoch:
+            provider.lease_epoch += 1
+        provider.online = True
+        provider.last_seen = ts
+        for group in provider.groups.values():
+            for item_id in group.item_ids:
+                group.tracker.set_offline(item_id, False)
+            for lane in group.lanes.values():
+                lane.clear()
+            group.lanes.clear()
+        provider.events.clear()
+
+    def _expire_if_needed_locked(self, provider: _ProviderState, ts: float) -> bool:
+        if provider.online and ts > provider.last_seen + self.lease_ttl:
+            self._drop_provider_online_locked(provider)
+            return True
+        return False
+
+    def _authorize_provider_locked(self, provider_id: Any, *, now: Any = None, epoch: Any = None,
+                                   refresh: bool) -> tuple[_ProviderState, float]:
+        provider = self._require_provider(provider_id)
+        ts = _coerce_now(now)
+        self._validate_epoch_arg(epoch)
+        just_expired = self._expire_if_needed_locked(provider, ts)
+        if just_expired:
+            self._changed()
+        if epoch is not None and epoch != provider.lease_epoch:
+            raise V4RuntimeError("superseded", "lease epoch is not current", status=409,
+                                 extra={"leaseEpoch": provider.lease_epoch})
+        if not provider.online:
+            if just_expired:
+                raise V4RuntimeError("lease_expired", "provider lease expired", status=409,
+                                     extra={"leaseEpoch": provider.lease_epoch})
+            raise V4RuntimeError("provider_offline", "provider is offline", status=409,
+                                 extra={"leaseEpoch": provider.lease_epoch})
+        if refresh:
+            provider.last_seen = ts
+        return provider, ts
+
     def register_provider(self, provider_id: str, *, title: str | None = None,
-                          order: int | None = None) -> dict[str, Any]:
-        """Register a provider or update its title/order (idempotent)."""
+                          order: int | None = None, now: float | None = None,
+                          epoch: int | None = None) -> dict[str, Any]:
+        """Register a provider, updating title/order and granting/refreshing its lease.
+
+        New providers get ``leaseEpoch=1``. Re-registering an existing offline or
+        expired provider re-leases it with a strictly higher epoch (fencing);
+        re-registering an online provider only refreshes ``last_seen``.
+        Optional ``epoch`` fences stale instances: it must be 0/absent for a
+        brand-new provider or equal to the current lease epoch otherwise.
+        """
         pid = self._validate_provider_id(provider_id)
+        ts = _coerce_now(now)
+        self._validate_epoch_arg(epoch)
+        checked_title = None if title is None else _plain_text(title, 64, "title")
+        checked_order = None if order is None else _validate_order(order)
         with self.lock:
             provider = self.providers.get(pid)
             if provider is None:
+                if epoch not in (None, 0):
+                    raise V4RuntimeError("superseded", "no provider exists for this lease epoch",
+                                         status=409, extra={"leaseEpoch": self._retired_epochs.get(pid, 0)})
                 if len(self.providers) >= MAX_PROVIDERS:
                     raise V4RuntimeError("provider_limit", f"at most {MAX_PROVIDERS} providers",
                                          status=422, extra={"limit": MAX_PROVIDERS})
-                new_title = pid if title is None else _plain_text(title, 64, "title")
-                new_order = DEFAULT_ORDER if order is None else _validate_order(order)
-                provider = _ProviderState(id=pid, title=new_title, order=new_order)
+                new_title = pid if checked_title is None else checked_title
+                new_order = DEFAULT_ORDER if checked_order is None else checked_order
+                initial_epoch = self._retired_epochs.pop(pid, 0) + 1
+                provider = _ProviderState(id=pid, title=new_title, order=new_order,
+                                          online=True, last_seen=ts, lease_epoch=initial_epoch)
                 self.providers[pid] = provider
                 self._changed()
                 created = True
             else:
                 created = False
                 changed = False
-                if title is not None:
-                    checked = _plain_text(title, 64, "title")
-                    if checked != provider.title:
-                        provider.title = checked
-                        changed = True
-                if order is not None:
-                    checked_order = _validate_order(order)
-                    if checked_order != provider.order:
-                        provider.order = checked_order
-                        changed = True
+                if self._expire_if_needed_locked(provider, ts):
+                    changed = True
+                if epoch is not None and epoch != provider.lease_epoch:
+                    if changed:
+                        self._changed()
+                    raise V4RuntimeError("superseded", "lease epoch is not current", status=409,
+                                         extra={"leaseEpoch": provider.lease_epoch})
+                if checked_title is not None and checked_title != provider.title:
+                    provider.title = checked_title
+                    changed = True
+                if checked_order is not None and checked_order != provider.order:
+                    provider.order = checked_order
+                    changed = True
+                if not provider.online:
+                    self._grant_provider_lease_locked(provider, ts, bump_epoch=True)
+                    changed = True
+                else:
+                    provider.last_seen = ts
                 if changed:
                     self._changed()
-            return {"ok": True, "provider": provider.id, "title": provider.title,
-                    "order": provider.order, "online": bool(provider.online),
-                    "created": created, "snapshotSeq": self.snapshot_seq}
+            result = {"ok": True, "provider": provider.id, "title": provider.title,
+                      "order": provider.order, "online": bool(provider.online),
+                      "created": created, "snapshotSeq": self.snapshot_seq}
+            result.update(self._lease_fields(provider))
+            return result
 
-    def unregister_provider(self, provider_id: str) -> dict[str, Any]:
+    def unregister_provider(self, provider_id: str, *, epoch: int | None = None) -> dict[str, Any]:
         with self.lock:
             provider = self._require_provider(provider_id)
+            self._validate_epoch_arg(epoch)
+            if epoch is not None and epoch != provider.lease_epoch:
+                raise V4RuntimeError("superseded", "lease epoch is not current", status=409,
+                                     extra={"leaseEpoch": provider.lease_epoch})
+            self._retired_epochs[provider.id] = provider.lease_epoch
+            while len(self._retired_epochs) > 256:
+                self._retired_epochs.popitem(last=False)
             del self.providers[provider.id]
             self._changed()
             return {"ok": True, "provider": provider.id, "retired": True,
@@ -371,26 +483,55 @@ class ControlV4Runtime:
 
     retire_provider = unregister_provider
 
-    def set_provider_online(self, provider_id: str, online: bool = True) -> dict[str, Any]:
-        """Toggle provider availability. Going offline clears pending/previews/queue."""
+    def set_provider_online(self, provider_id: str, online: bool = True, *,
+                            now: float | None = None, epoch: int | None = None) -> dict[str, Any]:
+        """Toggle availability and manage the lease/fencing epoch.
+
+        ``online=True`` on a currently online, unexpired provider only refreshes
+        ``last_seen`` (same epoch). From explicit offline or lease expiry it
+        grants a new lease with ``leaseEpoch + 1``. ``online=False`` clears
+        pending/previews/queue. A supplied ``epoch`` must equal the current
+        lease epoch or the call is rejected as ``superseded``.
+        """
         if type(online) is not bool:
             raise V4RuntimeError("invalid_type", "online must be a boolean", status=422)
+        ts = _coerce_now(now)
         with self.lock:
             provider = self._require_provider(provider_id)
-            if provider.online == online:
-                return {"ok": True, "provider": provider.id, "online": online,
-                        "changed": False, "snapshotSeq": self.snapshot_seq}
-            provider.online = online
-            for group in provider.groups.values():
-                for item_id in group.item_ids:
-                    group.tracker.set_offline(item_id, not online)
-                for lane in group.lanes.values():
-                    lane.clear()
-                group.lanes.clear()
-            provider.events.clear()
-            self._changed()
-            return {"ok": True, "provider": provider.id, "online": online,
-                    "changed": True, "snapshotSeq": self.snapshot_seq}
+            self._validate_epoch_arg(epoch)
+            expired_now = self._expire_if_needed_locked(provider, ts)
+            if epoch is not None and epoch != provider.lease_epoch:
+                if expired_now:
+                    self._changed()
+                raise V4RuntimeError("superseded", "lease epoch is not current", status=409,
+                                     extra={"leaseEpoch": provider.lease_epoch})
+            changed = expired_now
+            if online:
+                if provider.online:
+                    provider.last_seen = ts
+                else:
+                    self._grant_provider_lease_locked(provider, ts, bump_epoch=True)
+                    changed = True
+            elif provider.online:
+                self._drop_provider_online_locked(provider)
+                changed = True
+            if changed:
+                self._changed()
+            result = {"ok": True, "provider": provider.id, "online": bool(provider.online),
+                      "changed": changed, "snapshotSeq": self.snapshot_seq}
+            result.update(self._lease_fields(provider))
+            return result
+
+    def get_lease(self, provider_id: str, *, now: float | None = None) -> dict[str, Any]:
+        """Provider-facing lease status. Lazily expires a lapsed lease."""
+        ts = _coerce_now(now)
+        with self.lock:
+            provider = self._require_provider(provider_id)
+            if self._expire_if_needed_locked(provider, ts):
+                self._changed()
+            result = {"provider": provider.id, "online": bool(provider.online)}
+            result.update(self._lease_fields(provider))
+            return result
 
     # ------------------------------------------------------------------ groups
     def _check_catalog_group(self, group: dict[str, Any]) -> None:
@@ -400,7 +541,8 @@ class ControlV4Runtime:
             if item["kind"] not in self.catalog.primitive_ids:
                 raise v4.ControlV4Error("unknown_primitive", f"$.items[{idx}].kind")
 
-    def publish_group(self, provider_id: str, group_payload: Any) -> dict[str, Any]:
+    def publish_group(self, provider_id: str, group_payload: Any, *,
+                      now: float | None = None, epoch: int | None = None) -> dict[str, Any]:
         """Validate and publish one group (full replacement by group id).
 
         The entire payload is validated before any state mutation. Republishing
@@ -409,11 +551,12 @@ class ControlV4Runtime:
         content, lower revisions are rejected as stale.
         Published groups use fresh trackers, so in-flight pending/preview from a
         prior group definition is discarded.
+
+        Requires a live lease (online and not expired); a successful call
+        refreshes ``last_seen``. Optional ``epoch`` fences stale providers.
         """
         with self.lock:
-            provider = self._require_provider(provider_id)
-            if not provider.online:
-                raise V4RuntimeError("provider_offline", "provider is offline", status=409)
+            provider, _ts = self._authorize_provider_locked(provider_id, now=now, epoch=epoch, refresh=True)
             if isinstance(group_payload, (bytes, bytearray)):
                 group = v4.parse_group(bytes(group_payload))
             elif isinstance(group_payload, dict):
@@ -436,9 +579,11 @@ class ControlV4Runtime:
                         status=422, extra={"limit": MAX_GROUPS_TOTAL})
             else:
                 if _same_group_content(existing, group):
-                    return {"ok": True, "result": "unchanged", "noop": True,
-                            "provider": provider.id, "groupId": gid, "template": template,
-                            "snapshotSeq": self.snapshot_seq, "group": deepcopy(group)}
+                    result = {"ok": True, "result": "unchanged", "noop": True,
+                              "provider": provider.id, "groupId": gid, "template": template,
+                              "snapshotSeq": self.snapshot_seq, "group": deepcopy(group)}
+                    result.update(self._lease_fields(provider))
+                    return result
                 old_items = {iid: existing.tracker.get_display(iid)["authoritative"]
                              for iid in existing.item_ids}
                 new_items = {item["id"]: item for item in group["items"]}
@@ -464,13 +609,16 @@ class ControlV4Runtime:
                                 tracker=tracker, lanes={})
             provider.groups[gid] = state
             self._changed()
-            return {"ok": True, "result": "replaced" if existing is not None else "created",
-                    "noop": False, "provider": provider.id, "groupId": gid,
-                    "template": template, "snapshotSeq": self.snapshot_seq,
-                    "group": deepcopy(group)}
+            result = {"ok": True, "result": "replaced" if existing is not None else "created",
+                      "noop": False, "provider": provider.id, "groupId": gid,
+                      "template": template, "snapshotSeq": self.snapshot_seq,
+                      "group": deepcopy(group)}
+            result.update(self._lease_fields(provider))
+            return result
 
     # ------------------------------------------------------------------ authoritative patches
-    def patch_item(self, provider_id: str, group_id: str, item_payload: Any) -> dict[str, Any]:
+    def patch_item(self, provider_id: str, group_id: str, item_payload: Any, *,
+                   now: float | None = None, epoch: int | None = None) -> dict[str, Any]:
         """Apply one Provider authoritative full item.
 
         The item must already exist in the group; id, slot and kind are
@@ -483,11 +631,12 @@ class ControlV4Runtime:
         ``invalidated`` (a newer model made the item non-interactive, clearing
         any pending op without a matching ack) counts as applied and also drops
         any queued preview/commit lane for that item.
+
+        Requires a live lease (online and not expired); a successful call
+        refreshes ``last_seen``. Optional ``epoch`` fences stale providers.
         """
         with self.lock:
-            provider = self._require_provider(provider_id)
-            if not provider.online:
-                raise V4RuntimeError("provider_offline", "provider is offline", status=409)
+            provider, _ts = self._authorize_provider_locked(provider_id, now=now, epoch=epoch, refresh=True)
             group = provider.groups.get(group_id)
             if group is None:
                 raise V4RuntimeError("unknown_group", f"unknown group: {group_id!r}", status=404)
@@ -515,17 +664,19 @@ class ControlV4Runtime:
                     lane.clear()
             if applied:
                 self._changed()
-            return {"ok": outcome != "stale", "applied": applied, "result": outcome,
-                    "provider": provider.id, "groupId": group.id, "itemId": item_id,
-                    "stateRev": display["authoritative"]["stateRev"],
-                    "acked": outcome == "acked",
-                    "item": deepcopy(display["authoritative"]),
-                    "pending": deepcopy(display["pending"]),
-                    "snapshotSeq": self.snapshot_seq}
+            result = {"ok": outcome != "stale", "applied": applied, "result": outcome,
+                      "provider": provider.id, "groupId": group.id, "itemId": item_id,
+                      "stateRev": display["authoritative"]["stateRev"],
+                      "acked": outcome == "acked",
+                      "item": deepcopy(display["authoritative"]),
+                      "pending": deepcopy(display["pending"]),
+                      "snapshotSeq": self.snapshot_seq}
+            result.update(self._lease_fields(provider))
+            return result
 
     # ------------------------------------------------------------------ events
     def handle_event(self, provider_id: str, event_payload: Any, *,
-                     now: float | None = None) -> dict[str, Any]:
+                     now: float | None = None, epoch: int | None = None) -> dict[str, Any]:
         """Validate one Hook/Renderer event and enqueue it for the provider.
 
         ``opId`` is unique per provider: once an event has been accepted its
@@ -537,6 +688,10 @@ class ControlV4Runtime:
         Each provider may hold at most ``MAX_QUEUED_EVENTS`` envelopes across
         its event queue and all slider lanes; a full queue rejects every event
         type with ``event_queue_full`` before mutating pending/opId/seq state.
+
+        Events are accepted only while the provider holds a live lease. Event
+        ingress does not refresh ``last_seen`` (only provider-originated calls
+        do); an optional ``epoch`` rejects frames from a fenced provider.
         """
         with self.lock:
             if isinstance(event_payload, (bytes, bytearray)):
@@ -545,9 +700,7 @@ class ControlV4Runtime:
                 ev = v4.validate_event(deepcopy(event_payload))
             else:
                 raise v4.ControlV4Error("invalid_type", "$")
-            provider = self._require_provider(provider_id)
-            if not provider.online:
-                raise V4RuntimeError("provider_offline", "provider is offline", status=409)
+            provider, ts = self._authorize_provider_locked(provider_id, now=now, epoch=epoch, refresh=False)
             group = provider.groups.get(ev["groupId"])
             if group is None:
                 raise V4RuntimeError("unknown_group", f"unknown group: {ev['groupId']!r}", status=404)
@@ -558,7 +711,6 @@ class ControlV4Runtime:
             if op_id is not None and op_id in provider.seen_op_ids:
                 raise V4RuntimeError("replay", f"opId {op_id!r} was already accepted",
                                      status=409, extra={"opId": op_id})
-            ts = _coerce_now(now)
             if _queued_event_count(provider) >= MAX_QUEUED_EVENTS:
                 raise V4RuntimeError(
                     "event_queue_full",
@@ -602,20 +754,24 @@ class ControlV4Runtime:
             return result
 
     def poll_provider_events(self, provider_id: str, *, after: int | None = None,
-                             drain: bool = True) -> list[dict[str, Any]]:
+                             drain: bool = True, now: float | None = None,
+                             epoch: int | None = None) -> list[dict[str, Any]]:
         """Return queued events in global seq order.
 
         ``after`` keeps only envelopes with ``seq > after``; with ``drain=True``
         every queued envelope (acknowledged by ``after`` or returned) is
         removed. ``drain=False`` is a pure peek. Each envelope is
         ``{"seq", "provider", "ts", "event"}``.
+
+        Requires a live lease and refreshes ``last_seen``; optional ``epoch``
+        fences stale providers.
         """
         if type(drain) is not bool:
             raise V4RuntimeError("invalid_type", "drain must be a boolean", status=422)
         if after is not None and (isinstance(after, bool) or not isinstance(after, int) or after < 0):
             raise V4RuntimeError("invalid_after", "after must be a non-negative integer", status=422)
         with self.lock:
-            provider = self._require_provider(provider_id)
+            provider, _ts = self._authorize_provider_locked(provider_id, now=now, epoch=epoch, refresh=True)
             pending: list[dict[str, Any]] = list(provider.events)
             for group in provider.groups.values():
                 for lane in group.lanes.values():
@@ -633,15 +789,26 @@ class ControlV4Runtime:
 
     # ------------------------------------------------------------------ pending timeout
     def tick(self, now: float | None = None) -> list[dict[str, str]]:
-        """Expire timed-out pending toggle/commit slots. Never retries events."""
+        """Expire lapsed provider leases and timed-out pending toggle/commit slots.
+
+        Lease expiry behaves like going offline: snapshot ``online=false``,
+        pending/previews/events cleared. No event is retried. Returns the
+        expired pending item descriptors (lease expiry is reflected in snapshot).
+        """
         ts = _coerce_now(now)
         with self.lock:
+            changed = False
+            for provider in self.providers.values():
+                if self._expire_if_needed_locked(provider, ts):
+                    changed = True
             expired: list[dict[str, str]] = []
             for provider in sorted(self.providers.values(), key=lambda p: (p.order, p.id)):
                 for group in provider.groups.values():
                     for item_id in group.tracker.tick(ts):
                         expired.append({"provider": provider.id, "groupId": group.id, "itemId": item_id})
             if expired:
+                changed = True
+            if changed:
                 self._changed()
             return expired
 

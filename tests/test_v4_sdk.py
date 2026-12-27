@@ -844,7 +844,9 @@ class V4SdkHubTests(unittest.TestCase):
         wifi = find_item(snap, "fan", "wifi")
         self.assertNotIn("pending", wifi)
         self.assertEqual(wifi["props"]["checked"], False)
-        self.assertEqual(provider.drain(), [])
+        with self.assertRaises(ConflictError) as cm:
+            provider.drain()
+        self.assertEqual((cm.exception.status, cm.exception.code), (409, "provider_offline"))
 
         with self.assertRaises(ConflictError) as cm:
             provider.publish_group(group)

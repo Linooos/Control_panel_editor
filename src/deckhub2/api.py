@@ -238,12 +238,13 @@ class DeckHandler(BaseHTTPRequestHandler):
         patch_match = V4_PATCH_ROUTE_RE.match(path) if match is None else None
         if match is None and patch_match is None:
             raise ApiError(404, "not_found", "no such route")
+        epoch = self._epoch()
 
         if patch_match is not None:
             if method != "POST":
                 raise ApiError(405, "method_not_allowed", "POST only", allow="POST")
             pid, gid = patch_match.group(1), patch_match.group(2)
-            res = call(runtime.patch_item, pid, gid, self._v4_raw_body())
+            res = call(runtime.patch_item, pid, gid, self._v4_raw_body(), epoch=epoch)
             status = 200 if res.get("ok") else 409
             self._send_json(status, res)
             return status
@@ -259,12 +260,16 @@ class DeckHandler(BaseHTTPRequestHandler):
                     if len(q["after"]) != 1 or not q["after"][0].isdigit():
                         raise ApiError(422, "invalid_after", "after must be a non-negative integer")
                     after = int(q["after"][0], 10)
-                events = call(runtime.poll_provider_events, pid, after=after)
+                events = call(runtime.poll_provider_events, pid, after=after, epoch=epoch)
+                lease = call(runtime.get_lease, pid)
                 cursor = events[-1]["seq"] if events else after
-                self._send_json(200, {"events": events, "cursor": cursor})
+                self._send_json(200, {"events": events, "cursor": cursor,
+                                      "leaseEpoch": lease["leaseEpoch"],
+                                      "leaseTtlSec": lease["leaseTtlSec"],
+                                      "leaseExpiresAt": lease["leaseExpiresAt"]})
                 return 200
             if method == "POST":
-                res = call(runtime.handle_event, pid, self._v4_raw_body())
+                res = call(runtime.handle_event, pid, self._v4_raw_body(), epoch=epoch)
                 self._send_json(200, res)
                 return 200
             raise ApiError(405, "method_not_allowed", "GET or POST only", allow="GET, POST")
@@ -281,7 +286,8 @@ class DeckHandler(BaseHTTPRequestHandler):
                 for key in body:
                     if key not in ("title", "order"):
                         raise ApiError(422, "unknown_field", f"unknown field: {key!r}")
-            res = call(runtime.register_provider, pid, title=body.get("title"), order=body.get("order"))
+            res = call(runtime.register_provider, pid, title=body.get("title"), order=body.get("order"),
+                       epoch=epoch)
             status = 201 if res.get("created") else 200
             self._send_json(status, res)
             return status
@@ -294,11 +300,11 @@ class DeckHandler(BaseHTTPRequestHandler):
                     raise ApiError(422, "unknown_field", f"unknown field: {key!r}")
             if "online" not in body:
                 raise ApiError(422, "missing_field", "$.online")
-            res = call(runtime.set_provider_online, pid, body["online"])
+            res = call(runtime.set_provider_online, pid, body["online"], epoch=epoch)
             self._send_json(200, res)
             return 200
         if action == "publish":
-            res = call(runtime.publish_group, pid, self._v4_raw_body())
+            res = call(runtime.publish_group, pid, self._v4_raw_body(), epoch=epoch)
             status = 201 if res.get("result") == "created" else 200
             self._send_json(status, res)
             return status
@@ -463,7 +469,7 @@ class Hub:
             self.catalog_error = e.to_dict()
         self.state = HubState(self.hub_instance_id, lease_ttl, notify=self._state_changed, catalog=self.catalog)
         # P2 v4 runtime: separate object and state, never reads or mutates legacy v2 state.
-        self.v4 = ControlV4Runtime()
+        self.v4 = ControlV4Runtime(lease_ttl=self.state.ttl)
         self.bridge = None
         self._sweeper = None
         self._stop = threading.Event()

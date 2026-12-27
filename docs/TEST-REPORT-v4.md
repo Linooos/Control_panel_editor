@@ -184,3 +184,24 @@
 - `tests/app-v4-client/live_hub_check.py` 真实 Python Hub + wcb.v4 SDK 发布 group 并产生 toggle/commit pending，C# 客户端 readToken 读取 catalog/snapshot 成功；日志确认仅 GET catalog/snapshot；[test-v4-csharp-client-live.log](../artifacts/test-v4-csharp-client-live.log)。
 - 未接 App 页面渲染（P1 App 仍读取 legacy v2 投影，不显示 v4 groups）；只读客户端已准备供 P3/v4 UI 使用。当前客户端只接受全局 snapshot，不带 `?provider=` 过滤。
 - 本轮结束前 P2 Gate 仍差：legacy v2→v4 适配策略实施、v4 lease/TTL/fencing（当前仅 online 布尔）、Hook v4 snapshot 实际接入 DLL/bridge/渲染、真实 App v4 展示与 P3 原语。不得宣称 Gate P2 完成。
+
+### P2 收尾续 — Provider TTL/leaseEpoch fencing + legacy→v4 适配器
+
+- `ControlV4Runtime` 增加默认 10s TTL（Hub 传入 legacy `lease_ttl` 实际默认6s），`leaseEpoch` 单调/tombstone 保持；register/online/有效 publish/patch/poll 续租；显式 offline/过期递增 epoch；`tick`/懒过期清 pending/lane/events 并 online=false；可选 `epoch`/HTTP `X-WCB-Epoch` fencing，不匹配 `superseded` 409；过期首写 `lease_expired`，随后 `provider_offline`。snapshot provider 仍仅 `{id,title,order,online,groups}`，不暴露租约内部字段；HTTP 响应带 leaseEpoch/TTL/expiresAt。无效 epoch 参数、边界时刻、旧 epoch 各方法均测。
+- 新增 `control_v4_adapter.py`：`legacy_snapshot_to_v4(v2_snapshot)->(v4_snapshot, diagnostics)` 纯函数：
+  - `inline-slider`→`v4.slider_row`；`flex-left` 单 slider 且≤1 icon/≤1 button/≤1 text→`v4.slider_row`（button→trailing click）；无 slider 单 button→`v4.action_tile`、icon+text→`v4.info_row`；tiles action/toggle/toggle-split→对应 v4 button/state/split。
+  - 2 buttons/2 icons 等不可表达 flex 整组跳过 `unsupported_flex_shape`，不半渲染；glyph 不在白名单回退并 warning；stateRev 由 layoutRev+规范化内容 CRC32 生成投影指纹，不伪造 ack/pending；输出白名单并256KiB裁剪。
+  - 真实 fan 样例：auto/boost/quiet 可映射，fan row 双按钮被明确跳过（现有五模板无对应双按钮槽，保留 legacy 路径；是否新增模板待后续）。
+- Lead 修正 SDK 测试以匹配新租约语义：offline 后 `drain()` 应抛 provider_offline（之前期望空列表是旧行为）。
+- 验证（lead 重跑）：
+  - `tests.test_v4_hub_runtime + test_v4_adapter + control_model + authority + test_v4_sdk` → **78 tests OK**，[test-v4-p2-closure-all.log](../artifacts/test-v4-p2-closure-all.log)。
+  - legacy 71 tests OK，[test-v4-p2-legacy.log](../artifacts/test-v4-p2-legacy.log)。
+- 风险：过期后首个 online/register 谁先到谁取得新 epoch（同用户 bearer token 下非强身份）；不带 epoch 的写不做比较；纯 snapshot 读不懒过期依赖 sweeper；适配器仅 snapshot 投影，未做 v4→legacy 事件路由；双按钮 legacy row 在 v4 模板缺失。
+
+### P4 前半 — 声明式控件组草稿纯存储
+
+- 新增 `src/app-v3/Drafting/ControlGroupDraftStore.cs`（namespace `WinControlBar.App.Drafting`），独立根 `%LOCALAPPDATA%\WinControlBarDeck\control-group-drafts-v4`，与冻结旧 authoring 完全隔离。
+  - Envelope 闭集：`draftSchemaVersion:1,id,title,template,items[{id,slot,kind,props}]`，复用 ControlV4Validator，不受理 stateRev/ack/pending/脚本/样式/URL/事件绑定；envelope≤64KiB、草稿≤64、meta≤16KiB。
+  - API：List/Read/Create/Update(CAS baseSha256)/Validate/RequestReview；state draft→validation失败记录→ready_for_review，任何更新回 draft 清验证；规范化字节 SHA，原子 WriteThrough+Flush/Move；损坏/非规范/meta不匹配 `draft_corrupt` fail-closed；id/保留名/ADS/尾点/大小写/reparse 路径检查；无 approve/install/run/enable/start/stop/device 方法。
+- 新增 `tests/app-v4-draft`：**54 passed / 0 failed**，[test-v4-draft-store.log](../artifacts/test-v4-draft-store.log)。Lead 独立重跑 54/54 且 App build 0 warnings/errors。
+- 未接：MCP `control_group_draft_*` 函数与闭集 inputSchema、Draft 权限正向前端开关、App 草稿预览/审阅 UI、跨进程文件锁（单实例锁内串行；多实例同时写可能后写覆盖，仍以 base hash 拒绝 stale 但无严格跨进程 CAS）；无真正草稿 E2E。P4 Gate 未过。
