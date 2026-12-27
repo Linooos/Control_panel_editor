@@ -1,0 +1,22 @@
+﻿[initial] FOCUSED type=Pane name="" aid="" enabled=True keyboardFocusable=False rect=226,54,1024x711 patterns=TransformPattern
+
+[tab 1] FOCUSED type=Button name="\u5173\u95ed\u5bfc\u822a" aid="TogglePaneButton" enabled=True keyboardFocusable=True rect=230,104,40x36 patterns=InvokePattern,ScrollItemPattern
+
+[tab 2] FOCUSED type=ListItem name="Connect Agent" aid="NavMcp" enabled=True keyboardFocusable=True rect=226,302,188x40 patterns=SelectionItemPattern,ScrollItemPattern
+
+[tab 3] FOCUSED type=ListItem name="\u8bbe\u7f6e" aid="SettingsItem" enabled=True keyboardFocusable=True rect=226,721,188x40 patterns=SelectionItemPattern,ScrollItemPattern
+
+[tab 4] FOCUSED type=Button name="" aid="McpEnableToggle" enabled=True keyboardFocusable=True rect=1155,225,52x40 patterns=TogglePattern,ScrollItemPattern
+
+[tab 5] FOCUSED type=Button name="Show key" aid="McpRevealButton" enabled=True keyboardFocusable=True rect=458,606,83x32 patterns=InvokePattern,ScrollItemPattern
+
+[tab 6] FOCUSED type=Button name="Copy config with key" aid="McpCopyConfigButton" enabled=True keyboardFocusable=True rect=549,606,154x32 patterns=InvokePattern,ScrollItemPattern
+
+[tab 7] FOCUSED type=Button name="Regenerate key" aid="McpRotateButton" enabled=True keyboardFocusable=True rect=711,606,120x32 patterns=InvokePattern,ScrollItemPattern
+
+[tab 8] FOCUSED type=Button name="\u5173\u95ed\u5bfc\u822a" aid="TogglePaneButton" enabled=True keyboardFocusable=True rect=230,104,40x36 patterns=InvokePattern,ScrollItemPattern
+
+[tab 9] FOCUSED type=ListItem name="Connect Agent" aid="NavMcp" enabled=True keyboardFocusable=True rect=226,302,188x40 patterns=SelectionItemPattern,ScrollItemPattern
+
+[tab 10] FOCUSED type=ListItem name="\u8bbe\u7f6e" aid="SettingsItem" enabled=True keyboardFocusable=True rect=226,721,188x40 patterns=SelectionItemPattern,ScrollItemPattern
+
