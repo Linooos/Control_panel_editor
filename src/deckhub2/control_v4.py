@@ -182,9 +182,15 @@ def _int(value: Any, path: str, lo: int, hi: int) -> int:
 def _number(value: Any, path: str) -> float:
     if type(value) not in (int, float):
         _fail("invalid_number", path)
-    if not math.isfinite(value) or abs(value) > MAX_ABS_NUMBER:
+    if abs(value) > MAX_ABS_NUMBER:
         _fail("invalid_number", path)
-    return float(value)
+    try:
+        out = float(value)
+    except OverflowError:
+        _fail("invalid_number", path)
+    if not math.isfinite(out):
+        _fail("invalid_number", path)
+    return out
 
 
 def _text(value: Any, path: str, limit: int, *, allow_lf: bool = False, empty: bool = True) -> str:
@@ -357,7 +363,7 @@ def _validate_props(kind: str, props: Any, path: str) -> None:
         if not (mn <= value <= mx):
             _fail("value_out_of_range", path + ".value")
         ratio = (value - mn) / step
-        if abs(ratio - round(ratio)) > 1e-9:
+        if not math.isfinite(ratio) or abs(ratio - round(ratio)) > 1e-9:
             _fail("not_quantized", path + ".value")
         if "unit" in props:
             _text(props["unit"], path + ".unit", 32)

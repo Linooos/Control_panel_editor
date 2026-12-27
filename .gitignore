@@ -41,3 +41,5 @@ tests/app-v3-config/bin/
 tests/app-v3-config/obj/
 tests/app-v3-mcp/bin/
 tests/app-v3-mcp/obj/
+tests/app-v4-model/bin/
+tests/app-v4-model/obj/

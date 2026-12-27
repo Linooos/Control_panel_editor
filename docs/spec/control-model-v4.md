@@ -83,7 +83,7 @@
 字符串与 scalar：
 
 - 除 `v4.text.props.text` 外全部为单行：拒绝 TAB/CR/LF、C0/C1 控制符和 bidi 控制符 `U+061C,U+200E,U+200F,U+202A..U+202E,U+2066..U+2069`。
-- `v4.text.props.text` 允许 LF 分行并归一化 CRLF→LF，拒绝 CR/TAB/其它控制符/bidi；最大 512 个 Unicode scalar。
+- `v4.text.props.text` 允许 LF 分行，但拒绝 CR（包括 CRLF）、TAB、其它控制符/bidi；输入不做换行归一化；最大 512 个 Unicode scalar。
 - label/automationName≤128；unit/statusText≤32；纯文本，不解析 HTML/Markdown/模板表达式。
 - glyph：仅允许 catalog 编译图标表枚举的 PUA 图标字符串；初始内置允许集见 `control_v4.ALLOWED_GLYPHS`，不接受字体族/图片/路径/URL。
 - 数值：JSON number 必须是有限值（拒绝 NaN/Infinity），绝对值≤1e9；bool 不接受 0/1 冒充。

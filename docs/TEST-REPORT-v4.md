@@ -93,3 +93,32 @@
 - 新增 `tests/test_v4_control_model.py`，覆盖 5 个模板与 7 个 primitive 的合法样例、嵌套负例、超限、NaN/Inf/重复 key、文本控制符/bidi、glyph/枚举、Slider 范围/量化、模板槽位/数量/重复、trailing 条件、事件条件形状、catalog 编译表收窄。运行：
   - `python -m unittest tests.test_v4_control_model` → **10 test methods OK**（各 test 内含多组 subTest 向量），[test-v4-control-model.log](../artifacts/test-v4-control-model.log)。
 - 未完成：v4 API/catalog 读取/加载未接 Hub；legacy→v4适配未实现；C#（App）与 C++（Hook）尚未复现同一向量；pending/ack Slider outbox 状态机未实现；共享 fixture JSON 尚未抽出供三语言读取。因此 Gate P2 未通过，仅规范/Python 校验器里程碑。
+
+### P2 续 — 共享 fixture 与权威/pending 参考状态机
+
+- 新增 `tests/fixtures/control_v4_shared.json`：完整 7 primitive/5 template catalog、6 合法 group、29 非法 group、5 合法 event、8 非法 event。Python 测试直接加载它；C#/C++ 正在按同一 fixture 实现并对照。
+- Python 参考测试扩展到 11 test methods（含共享 fixture）；期间修正 fixture 两处：duplicate-slot 第二项 id 改 `duty2`，too-many-items 补到 5 项。最新日志 [test-v4-control-model.log](../artifacts/test-v4-control-model.log)。
+- 新增 `src/deckhub2/control_v4_authority.py` 纯参考状态机（无 I/O）：
+  - `AuthorityTracker`：按 item `stateRev` 接受/丢弃 stale/duplicate；权威 patch 带匹配 `ackOpId` 才清 pending，绝不从值相等伪造 ack；pending 与 provider `busy` 分离；toggle/commit 默认 10s 超时，超时回最后权威值且不自动重试；disabled/busy/offline/not-visible 拒事件；offline 清 pending；Button click/Split more 为无阻塞 ephemeral 请求，不阻塞 Split 主 pending；Slider 量化/边界校验；kind 变化拒绝。
+  - `SliderEventLane`：同手势连续 change 合并；commit 移除本手势未发 change 并被固定保留；后续手势 change 仅排队其后、不覆盖 commit；drain 后晚到 change 不重写已发 commit。
+- 新增 `tests/test_v4_control_authority.py`：**11 tests OK**，[test-v4-control-authority.log](../artifacts/test-v4-control-authority.log)。覆盖 toggle 非乐观/错 ack/匹配 ack/旧 ack、超时不重试、disabled/busy/offline/visible、Split more 独立、commit pending/量化/ack、stale patch、kind change，以及 Slider lane 合并/固定 commit/顺序 drain。
+- 仍未完成：Hub/Outbox 实际代码尚未用该参考状态机；C#/C++ 校验器尚在并行实现；v4 API/catalog 加载/legacy 适配未做。Gate P2 仍未通过。
+
+### P2 续 — C# / C++ 同源校验器与三语言共享向量
+
+- **C# 参考实现**：`src/app-v3/Validation/ControlV4Validator.cs`（纯 BCL，无 WinUI 依赖）+ `tests/app-v4-model/ControlV4ModelTests.csproj` / `Program.cs`。
+  - 提供 ParseGroup/ValidateGroup/ParseGroups/ValidateGroups/ParseCatalog/ValidateCatalog/ParseEvent/ValidateEvent/ValidateItem 与强类型模型。
+  - 严格 UTF-8 JSON、重复 key、NaN/Infinity、depth、字节上限、bool/int 区分、全部 props/模板/事件规则；113 项独立检查。
+  - 对共享 fixture（catalog/6 合法 group/29 非法 group/5 合法 event/8 非法 event）全量一致；对 Python 共 10,284 差分输入，10,283 同结果；唯一差异为超过 Python 4300 位上限的大整数分别被禁止但报 `invalid_json`/`invalid_number`，两边均拒绝。
+  - 运行结果：**113 passed, 0 failed**；日志 [test-v4-csharp-model.log](../artifacts/test-v4-csharp-model.log)。App 工程将 validator 编入并构建 **0 warnings/0 errors**。
+- **C++ 参考实现**：`src/renderer-v2/Hook/deck_control_v4.h/.cpp`（纯 C++17/20，无 WinRT/第三方依赖）+ `tests/native/v4_control_tests.cpp`。
+  - validate_group_json/validate_groups_json/validate_catalog_json/validate_event_json；严格 RFC8259 解析和与 Python/C# 相同闭集/边界规则。
+  - 455 assertions；共享 fixture 全项 mismatches=0；与 Python 对照 2,056 结构化/变异 + 6,400 随机/字节变异，接受/拒绝/错误码一致。
+  - 宿主机 Zig 0.17.1 C++17 零警告 PASS；VM MSVC C++20 `/W4 /O2` 零警告 PASS；日志 [v4-control-native.log](../artifacts/build/v4-control-native.log)。尚未把该 cpp 加入 Hook DLL 构建/渲染路径，仅验证纯校验模块。
+- **规范差异收敛**：CRLF 规范改为不归一化、直接拒绝（仅 LF 允许）；Python `_number` 对超大整数/非有限 ratio 补 fail-closed（invalid_number/not_quantized）；C++ 在超深且语法残缺时可能先报 too_deep 而 Python 先报 invalid_json（均拒绝）。
+- 最终本轮复盘：
+  - Python 模型+权威/滑块 lane：**22 tests OK**，[test-v4-p2-python.log](../artifacts/test-v4-p2-python.log)。
+  - C#：**113/113**。
+  - C++：Zig/VM MSVC 各 **455 checks PASS**。
+  - App 构建 0 warnings/0 errors。
+- **仍未完成**：v4 API/catalog 加载与 Hub 实际接入、legacy→v4 适配、v4 Hub/outbox 用参考状态机、C++ validator 接入 DLL/事件持久化、跨语言共享 fixture 的 CI 固定入口。Gate P2 未通过，下一步进入 Hub v4 adapter/加载与 authority 接线。

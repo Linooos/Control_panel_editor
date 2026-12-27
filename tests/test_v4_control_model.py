@@ -229,6 +229,23 @@ class V4ControlModelTests(unittest.TestCase):
                 self.assertCode(code, c.validate_catalog, doc)
         self.assertCode("frame_too_large", c.parse_catalog, b" " * (c.MAX_CATALOG_BYTES + 1))
 
+    def test_shared_cross_language_fixture(self):
+        path = os.path.join(ROOT, "tests", "fixtures", "control_v4_shared.json")
+        with open(path, "r", encoding="utf-8") as f:
+            fx = json.load(f)
+        self.assertEqual(fx["schemaVersion"], 1)
+        c.validate_catalog(fx["catalog"])
+        for g in fx["validGroups"]:
+            self.assertEqual(c.validate_group(g), g)
+        for case in fx["invalidGroups"]:
+            with self.subTest(invalid_group=case["name"]):
+                self.assertCode(case["code"], c.validate_group, case["group"])
+        for ev in fx["validEvents"]:
+            c.validate_event(ev)
+        for case in fx["invalidEvents"]:
+            with self.subTest(invalid_event=case["name"]):
+                self.assertCode(case["code"], c.validate_event, case["event"])
+
 
 if __name__ == "__main__":
     unittest.main()

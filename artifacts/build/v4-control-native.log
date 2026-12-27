@@ -1,0 +1,74 @@
+Control Model v4 native validator (C++17/20) build & test log
+================================================================
+Host workspace: D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor
+Date: 2026-12-27 (+08:00)
+
+Files added:
+  src/renderer-v2/Hook/deck_control_v4.h
+  src/renderer-v2/Hook/deck_control_v4.cpp
+  tests/native/v4_control_tests.cpp
+
+1. Host portable Zig C++17 build (no WinRT, no Win32, no third-party JSON)
+----------------------------------------------------------------
+Toolchain: .runtime\pytools\ziglang\zig.exe (zig 0.17.1)
+Command (run with temp cache/output outside the repo):
+  zig.exe c++ -std=c++17 -O2 -Wall -Wextra -Wpedantic ^
+    -I src\renderer-v2\Hook ^
+    src\renderer-v2\Hook\deck_control_v4.cpp ^
+    tests\native\v4_control_tests.cpp ^
+    -o %TEMP%\wcb-v4-native\v4_control_tests.exe
+Result: compile_exit=0 (no warnings)
+
+Run from repository root:
+  fixture: catalog=1 validGroups=6 invalidGroups=29 validEvents=5 invalidEvents=8 mismatches=0
+  v4_control_tests: PASS (455 checks)
+  test_exit=0
+
+2. Guest MSVC C++20 build (designated clone, via vmrun + vmtools)
+----------------------------------------------------------------
+VM: E:\VM\VMWARE\WCB-Eval-v2-20261226\WCB-Eval-v2-20261226.vmx
+Files copied byte-for-byte to C:\WCB\wcb with vm_write_file (header, cpp, test, shared fixture).
+Command inside guest:
+  call C:\BuildTools\Common7\Tools\VsDevCmd.bat -arch=amd64 -host_arch=amd64
+  cl /nologo /std:c++20 /utf-8 /EHsc /W4 /O2 ^
+     /Fe:C:\WCB\logs\v4_control_tests.exe ^
+     tests\native\v4_control_tests.cpp ^
+     src\renderer-v2\Hook\deck_control_v4.cpp
+Result: build_exit=0, no compiler warnings
+
+Run:
+  Set-Location C:\WCB\wcb
+  C:\WCB\logs\v4_control_tests.exe
+Output:
+  fixture: catalog=1 validGroups=6 invalidGroups=29 validEvents=5 invalidEvents=8 mismatches=0
+  v4_control_tests: PASS (455 checks)
+  test_exit=0
+
+3. Cross-check against Python reference (src/deckhub2/control_v4.py)
+----------------------------------------------------------------
+- Shared fixture: catalog valid; 6/6 validGroups accepted; 29/29 invalidGroups
+  returned the listed error code; 5/5 validEvents accepted; 8/8 invalidEvents
+  returned the listed error code.
+- Differential harness: 2,056 structured/mutation cases + 6,400 generated/mutated
+  cases (groups, groups arrays, catalog, events, raw JSON/UTF-8/depth/precedence).
+  Accept/reject result and error code matched the Python reference on every
+  case. 15 cases differed only in error path when several required fields were
+  missing simultaneously, because Python iterates a set(required) whose order
+  depends on hash randomization; C++ reports the first missing field in schema
+  order. Both still return missing_field.
+- python -m unittest tests.test_v4_control_model: 11 tests OK.
+
+4. Python differences / implementation notes
+----------------------------------------------------------------
+- Missing-field path selection is deterministic (schema order) in C++, whereas
+  Python's set iteration order under randomized hashing can select a different
+  missing required field when more than one required key is absent. Codes agree.
+- Python's _number can raise an uncaught OverflowError for integer tokens above
+  double range; C++ fails closed with invalid_number. Ratio non-finite handling
+  matches the updated Python guard (not_quantized).
+- Parser rejects >16 nesting as soon as depth 17 is reached, even if the
+  over-deep JSON is later malformed; Python's json.loads reports invalid_json
+  first for malformed over-deep text. Valid JSON uses the identical depth rule
+  (root container depth 0, leaf/container depth <=16).
+- CRLF is rejected, not normalized; this matches the updated spec/reference and
+  the shared fixture (v4.text allows LF only).
