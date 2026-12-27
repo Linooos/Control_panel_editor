@@ -29,6 +29,11 @@
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250205002" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.1742" />
   </ItemGroup>
+  <!-- Frozen M2 experimental page: keep source for traceability, never compile or route in v4 P1. -->
+  <ItemGroup>
+    <Page Remove="Views\CustomControlsPage.xaml" />
+    <Compile Remove="Views\CustomControlsPage.xaml.cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <None Include="..\WinControlBar\WinControlBar.ico">
@@ -37,16 +42,6 @@
     </None>
     <None Include="..\..\renderer\catalog\catalog.json">
       <Link>renderer\catalog.json</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </None>
-    <None Include="controls-launcher.py">
-      <Link>controls\launcher.py</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </None>
-    <None Include="controls-sdk\**\*">
-      <Link>controls\sdk\%(RecursiveDir)%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </None>

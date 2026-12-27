@@ -1,0 +1,19 @@
+﻿{
+    "endpoint":  "http://127.0.0.1:47893/mcp",
+    "initialize_status":  200,
+    "session_id_length":  64,
+    "server_name":  "wincontrolbar-v4",
+    "tools":  [
+                  "wcb_status",
+                  "wcb_catalog_describe",
+                  "wcb_snapshot_read"
+              ],
+    "empty_schemas":  [
+                          0,
+                          0,
+                          0
+                      ],
+    "legacy_rejected":  true,
+    "response_contains_key":  false,
+    "old_python_controls_dir":  false
+}

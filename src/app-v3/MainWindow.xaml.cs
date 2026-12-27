@@ -109,7 +109,6 @@ public sealed partial class MainWindow : Window
         NavActions.Content = Loc.T("nav_actions");
         NavSliderArea.Content = Loc.T("nav_slider_area");
         NavMcp.Content = Loc.T("nav_mcp");
-        NavCustomControls.Content = Loc.T("nav_customcontrols");
         if (NavView.SettingsItem is NavigationViewItem settingsItem)
         {
             settingsItem.Content = Loc.T("nav_settings");
@@ -121,6 +120,9 @@ public sealed partial class MainWindow : Window
         if (!_reallyExiting && App.Config.Current.MinimizeToTray)
         {
             args.Cancel = true;
+            // Never leave the MCP listener running without a visible window:
+            // hiding to tray stops it; showing again requires an explicit gesture.
+            App.Mcp.Stop();
             _appWindow.Hide();
             return;
         }
@@ -152,7 +154,6 @@ public sealed partial class MainWindow : Window
         _cleanedUp = true;
         // Stop MCP listener before the original injector/tray cleanup. This is
         // idempotent and runs only once even if Closing is raised twice.
-        App.Controls.Shutdown();
         App.Mcp.Stop();
         Loc.LanguageChanged -= OnLanguageChanged;
         App.Injector.NotificationRequested -= OnNotificationRequested;
@@ -178,7 +179,6 @@ public sealed partial class MainWindow : Window
                 case "actions": ContentFrame.Navigate(typeof(CustomActionsPage)); break;
                 case "sliderarea": ContentFrame.Navigate(typeof(SliderAreaPage)); break;
                 case "mcp": ContentFrame.Navigate(typeof(McpPage)); break;
-                case "customcontrols": ContentFrame.Navigate(typeof(CustomControlsPage)); break;
             }
         }
     }

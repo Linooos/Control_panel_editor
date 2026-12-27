@@ -13,6 +13,7 @@ public sealed class LoopbackMcpServer : IAsyncDisposable
 {
     private const int MaxHeaderBytes = 16 * 1024;
     private const int MaxBodyBytes = 256 * 1024;
+    private const int MaxConnections = 64;
     private readonly McpProtocolEngine _engine;
     private readonly int _requestedPort;
     private TcpListener? _listener;
@@ -20,6 +21,8 @@ public sealed class LoopbackMcpServer : IAsyncDisposable
     private Task? _acceptLoop;
     private readonly SemaphoreSlim _concurrency = new(4, 4);
     private readonly ConcurrentDictionary<Task, byte> _active = new();
+    private int _connectionCount;
+    private readonly Queue<long> _authFailures = new();
 
     public LoopbackMcpServer(McpProtocolEngine engine, int port = 47893)
     {
@@ -77,6 +80,12 @@ public sealed class LoopbackMcpServer : IAsyncDisposable
             catch (OperationCanceledException) { break; }
             catch (ObjectDisposedException) { break; }
             catch (SocketException) { if (ct.IsCancellationRequested) break; continue; }
+            if (Interlocked.Increment(ref _connectionCount) > MaxConnections)
+            {
+                Interlocked.Decrement(ref _connectionCount);
+                client.Dispose();
+                continue;
+            }
             var task = Task.Run(() => HandleClientAsync(client, ct));
             _active[task] = 0;
             _ = task.ContinueWith(t => _active.TryRemove(t, out _), TaskScheduler.Default);
@@ -87,6 +96,8 @@ public sealed class LoopbackMcpServer : IAsyncDisposable
     {
         using (client)
         {
+            try
+            {
             client.NoDelay = true;
             bool acquired = false;
             try
@@ -106,6 +117,7 @@ public sealed class LoopbackMcpServer : IAsyncDisposable
                 { await SendAsync(stream, 400, null, null, null, timeout.Token); return; }
                 string method = requestLine[0];
                 string target = requestLine[1];
+                if (target.Contains('?') || target.Contains('#')) { await SendAsync(stream, 400, null, null, null, timeout.Token); return; }
                 var headersMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 bool duplicateSecurityHeader = false;
                 for (int i = 1; i < lines.Length; i++)
@@ -134,6 +146,10 @@ public sealed class LoopbackMcpServer : IAsyncDisposable
                 if (path != "/mcp") { await SendAsync(stream, 404, null, null, null, timeout.Token); return; }
                 if (method != "POST") { await SendAsync(stream, 405, null, null, null, timeout.Token); return; }
                 if (headersMap.ContainsKey("Transfer-Encoding")) { await SendAsync(stream, 400, null, null, null, timeout.Token); return; }
+                if (!headersMap.TryGetValue("Accept", out var accept) ||
+                    !accept.Contains("application/json", StringComparison.OrdinalIgnoreCase) ||
+                    !accept.Contains("text/event-stream", StringComparison.OrdinalIgnoreCase))
+                { await SendAsync(stream, 406, null, null, null, timeout.Token); return; }
                 if (!headersMap.TryGetValue("Content-Type", out var ctype) ||
                     !string.Equals(ctype.Split(';', 2)[0].Trim(), "application/json", StringComparison.OrdinalIgnoreCase))
                 { await SendAsync(stream, 415, null, null, null, timeout.Token); return; }
@@ -156,13 +172,27 @@ public sealed class LoopbackMcpServer : IAsyncDisposable
                 headersMap.TryGetValue("Authorization", out var auth);
                 headersMap.TryGetValue("Mcp-Session-Id", out var sid);
                 headersMap.TryGetValue("MCP-Protocol-Version", out var proto);
+                bool limited;
+                lock (_authFailures)
+                {
+                    long cutoff = Environment.TickCount64 - 10000;
+                    while (_authFailures.Count > 0 && _authFailures.Peek() < cutoff) _authFailures.Dequeue();
+                    limited = _authFailures.Count >= 20;
+                }
+                if (limited) { await SendAsync(stream, 429, null, null, null, timeout.Token); return; }
                 var rpc = await _engine.ProcessAsync(auth, sid, proto, body, timeout.Token).ConfigureAwait(false);
+                if (rpc.HttpStatus == 401)
+                {
+                    lock (_authFailures) _authFailures.Enqueue(Environment.TickCount64);
+                }
                 await SendAsync(stream, rpc.HttpStatus, rpc.Body, rpc.NewSessionId, rpc.HttpStatus == 401 ? "Bearer" : null, timeout.Token);
             }
             catch (OperationCanceledException) { }
             catch (IOException) { }
             catch (SocketException) { }
             finally { if (acquired) _concurrency.Release(); }
+            }
+            finally { Interlocked.Decrement(ref _connectionCount); }
         }
     }
 
@@ -199,7 +229,7 @@ public sealed class LoopbackMcpServer : IAsyncDisposable
         string reason = status switch
         {
             200 => "OK", 202 => "Accepted", 400 => "Bad Request", 401 => "Unauthorized",
-            403 => "Forbidden", 404 => "Not Found", 405 => "Method Not Allowed",
+            403 => "Forbidden", 404 => "Not Found", 405 => "Method Not Allowed", 406 => "Not Acceptable",
             411 => "Length Required", 413 => "Payload Too Large", 415 => "Unsupported Media Type",
             429 => "Too Many Requests", 431 => "Request Header Fields Too Large", 500 => "Internal Server Error",
             _ => "Error"

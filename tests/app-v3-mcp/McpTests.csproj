@@ -7,19 +7,12 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
-    <None Include="..\..\src\app-v3\controls-sdk\**\*" Link="payload\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\src\app-v3\controls-launcher.py" Link="launcher.py" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="Program.cs" />
     <Compile Include="..\..\src\app-v3\Mcp\McpProtocol.cs" Link="Mcp\McpProtocol.cs" />
     <Compile Include="..\..\src\app-v3\Mcp\McpSecretStore.cs" Link="Mcp\McpSecretStore.cs" />
     <Compile Include="..\..\src\app-v3\Mcp\LoopbackMcpServer.cs" Link="Mcp\LoopbackMcpServer.cs" />
     <Compile Include="..\..\src\app-v3\Mcp\V2McpBackend.cs" Link="Mcp\V2McpBackend.cs" />
     <Compile Include="..\..\src\app-v3\Mcp\McpRuntimeService.cs" Link="Mcp\McpRuntimeService.cs" />
-    <Compile Include="..\..\src\app-v3\Controls\CustomControlStore.cs" Link="Controls\CustomControlStore.cs" />
-    <Compile Include="..\..\src\app-v3\Controls\ControlInstaller.cs" Link="Controls\ControlInstaller.cs" />
-    <Compile Include="..\..\src\app-v3\Controls\ControlRuntimeProbe.cs" Link="Controls\ControlRuntimeProbe.cs" />
-    <Compile Include="..\..\src\app-v3\Controls\ManagedControlRuntime.cs" Link="Controls\ManagedControlRuntime.cs" />
-    <Compile Include="..\..\src\app-v3\Controls\CustomControlRuntimeService.cs" Link="Controls\CustomControlRuntimeService.cs" />
     <Compile Include="..\..\src\app-v3\Services\V2HubClient.cs" Link="Services\V2HubClient.cs" />
   </ItemGroup>
 </Project>

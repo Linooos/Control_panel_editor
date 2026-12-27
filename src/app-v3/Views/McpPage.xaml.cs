@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using WinControlBar.App.Mcp;
 using WinControlBar.App.Services;
 using Windows.ApplicationModel.DataTransfer;
 
@@ -8,216 +7,134 @@ namespace WinControlBar.App.Views;
 
 public sealed partial class McpPage : Page
 {
-    private readonly DispatcherTimer _auditTimer = new() { Interval = TimeSpan.FromSeconds(2) };
-    private bool _loaded;
-    private bool _syncingToggle;
-    private bool _syncingDraft;
-    private bool _busy;
-    private bool _revealed;
-
+    private bool _loaded, _syncing, _busy, _revealed;
     public McpPage()
     {
         InitializeComponent();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
-        _auditTimer.Tick += (_, _) => RenderAudit();
     }
-
-    private static string L(string key) => Loc.T(key);
-
+    private static string L(string k) => Loc.T(k);
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        _loaded = true;
-        _revealed = false;
+        _loaded = true; _revealed = false;
         App.Mcp.StateChanged += OnServiceChanged;
-        ApplyLanguage();
-        SyncFromService();
-        RenderAudit();
-        _auditTimer.Start();
+        ApplyLanguage(); Sync();
     }
-
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        _loaded = false;
-        _auditTimer.Stop();
+        _loaded = false; _revealed = false;
         App.Mcp.StateChanged -= OnServiceChanged;
     }
-
     private void OnServiceChanged()
     {
         if (!_loaded) return;
-        DispatcherQueue.TryEnqueue(() => { SyncFromService(); RenderAudit(); });
+        DispatcherQueue.TryEnqueue(() => { Sync(); });
     }
-
     private void ApplyLanguage()
     {
         McpTitleText.Text = L("mcp_title");
         McpDescText.Text = L("mcp_desc");
-        McpTokenTitleText.Text = L("mcp_token_title");
-        McpTokenDescText.Text = L("mcp_token_desc");
-        McpToolsTitleText.Text = L("mcp_tools_title");
-        McpDraftUnavailableText.Text = L("mcp_tools_draft_unavailable");
+        McpStatusTitleText.Text = L("mcp_status_title");
+        McpStatusDetailText.Text = L("mcp_status_detail");
+        McpPermissionTitleText.Text = L("mcp_permission_title");
+        McpPermissionDetailText.Text = L("mcp_permission_detail");
+        McpConnectionTitleText.Text = L("mcp_connection_title");
+        McpConnectionOffText.Text = L("mcp_connection_off");
+        McpCopyConfigButton.Content = L("mcp_copy_config");
+        McpRotateButton.Content = L("mcp_rotate");
         McpFooterText.Text = L("mcp_footer");
-        SyncFromService();
+        Sync();
     }
-
-    private void SyncFromService()
+    private static string UserError(string? code) => code switch
     {
-        _syncingToggle = true;
-        try { McpEnableToggle.IsOn = App.Mcp.IsRunning; }
-        finally { _syncingToggle = false; }
+        "elevated_app_refused" => L("mcp_err_elevated"),
+        "port_unavailable" => L("mcp_err_port"),
+        "server_start_failed" => L("mcp_err_start"),
+        _ => code != null && code.StartsWith("secret_", StringComparison.Ordinal) ? L("mcp_err_secret") : L("mcp_err_generic")
+    };
+    private void Sync()
+    {
         bool on = App.Mcp.IsRunning;
-        McpStatusTitleText.Text = on ? L("mcp_status_on") : L("mcp_status_off");
+        _syncing = true;
+        try { McpEnableToggle.IsOn = on; McpEnableToggle.IsEnabled = !_busy; }
+        finally { _syncing = false; }
         McpStatusDetailText.Text = on ? L("mcp_status_on_detail") : L("mcp_status_off_detail");
-        McpEndpointText.Text = on ? (L("mcp_endpoint_fmt").Replace("{0}", App.Mcp.Endpoint ?? "")) : "";
-        McpLevelText.Text = on ? L("mcp_level_readonly") : "";
-        if (on && App.Mcp.AccessLevel == McpAccessLevel.Draft) McpLevelText.Text = L("mcp_level_draft");
-        _syncingDraft = true;
-        try
-        {
-            McpDraftToggle.IsOn = on && App.Mcp.AccessLevel == McpAccessLevel.Draft;
-            McpDraftToggle.IsEnabled = on && !_busy;
-        }
-        finally { _syncingDraft = false; }
-        McpDraftToggleLabel.Text = L("mcp_draft_toggle");
-        McpDraftToggleDesc.Text = L("mcp_draft_toggle_desc");
-        McpRevealButton.Content = _revealed ? L("mcp_hide") : L("mcp_show");
-        McpCopyTokenButton.IsEnabled = on;
-        McpRotateButton.IsEnabled = on && !_busy;
-        McpCopyConfigButton.IsEnabled = on;
-        McpEnableToggle.IsEnabled = !_busy;
-        McpTokenValueText.Text = on ? (_revealed && App.Mcp.TryCopyToken(out var tok) ? tok : "••••••••••••••••  ·  " + App.Mcp.TokenFingerprint) : "—";
-        McpCopyHintText.Text = "";
-        if (on)
-        {
-            var tools = App.Mcp.Tools();
-            McpToolsText.Text = string.Join("\n", tools.Select(t => t.Name + " — " + t.Description));
-        }
-        else McpToolsText.Text = "—";
+        McpConnectionOffText.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        McpConnectionContent.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        if (!on) { _revealed = false; McpCopyHintText.Text = ""; return; }
+        string json = App.Mcp.BuildClientConfigJson(includeToken: _revealed) ?? "";
+        if (!_revealed) json = json.Replace("<redacted-token>", "••••••••••••••••", StringComparison.Ordinal);
+        McpConfigPreviewText.Text = json;
+        McpRevealButton.Content = _revealed ? L("mcp_hide_key") : L("mcp_show_key");
+        McpCopyConfigButton.IsEnabled = !_busy;
+        McpRotateButton.IsEnabled = !_busy;
+        McpRevealButton.IsEnabled = !_busy;
     }
-
-    private void ShowError(string code)
+    private void ShowError(string? code)
     {
         McpErrorBar.Title = L("mcp_error_title");
-        McpErrorBar.Message = L("mcp_error_generic") + " [" + code + "]";
+        McpErrorBar.Message = UserError(code);
         McpErrorBar.IsOpen = true;
     }
-
     private async void McpEnableToggle_Toggled(object sender, RoutedEventArgs e)
     {
-        if (_syncingToggle || _busy) return;
+        if (_syncing || _busy) return;
         bool want = McpEnableToggle.IsOn;
-        _busy = true;
+        _busy = true; Sync();
         try
         {
             if (want)
             {
                 bool ok = await Task.Run(() => App.Mcp.Start());
-                if (!ok)
-                {
-                    ShowError(App.Mcp.LastErrorCode ?? "start_failed");
-                }
-                else
-                {
-                    McpErrorBar.IsOpen = false;
-                }
+                if (!ok) ShowError(App.Mcp.LastErrorCode);
+                else McpErrorBar.IsOpen = false;
             }
             else
             {
                 await App.Mcp.StopAsync();
-                McpErrorBar.IsOpen = false;
+                _revealed = false; McpErrorBar.IsOpen = false;
             }
         }
-        finally
-        {
-            _busy = false;
-            _revealed = false;
-            SyncFromService();
-            RenderAudit();
-        }
+        finally { _busy = false; Sync(); }
     }
-
     private void Reveal_Click(object sender, RoutedEventArgs e)
     {
         if (!App.Mcp.IsRunning) return;
-        _revealed = !_revealed;
-        SyncFromService();
+        _revealed = !_revealed; Sync();
     }
-
-    private void McpDraftToggle_Toggled(object sender, RoutedEventArgs e)
-    {
-        if (_syncingDraft || _busy || !App.Mcp.IsRunning) return;
-        bool want = McpDraftToggle.IsOn;
-        _busy = true;
-        try
-        {
-            if (!App.Mcp.SetDraftWritesEnabled(want))
-            {
-                ShowError("draft_level_unavailable");
-            }
-            else
-            {
-                McpErrorBar.IsOpen = false;
-            }
-        }
-        finally
-        {
-            _busy = false;
-            SyncFromService();
-        }
-    }
-
-    private void CopyText(string text, string okKey)
-    {
-        var dp = new DataPackage();
-        dp.SetText(text);
-        Clipboard.SetContent(dp);
-        McpCopyHintText.Text = L(okKey);
-    }
-
-    private void CopyToken_Click(object sender, RoutedEventArgs e)
-    {
-        if (App.Mcp.TryCopyToken(out var token)) CopyText(token, "mcp_copied_token");
-    }
-
     private void CopyConfig_Click(object sender, RoutedEventArgs e)
     {
         var json = App.Mcp.BuildClientConfigJson(includeToken: true);
-        if (json != null) CopyText(json, "mcp_copied_config");
+        if (json == null) return;
+        var dp = new DataPackage(); dp.SetText(json); Clipboard.SetContent(dp);
+        McpCopyHintText.Text = L("mcp_copied_config");
     }
-
-    private void Rotate_Click(object sender, RoutedEventArgs e)
+    private async void Rotate_Click(object sender, RoutedEventArgs e)
     {
-        _revealed = false;
-        if (!App.Mcp.TryRotateToken(out var code))
+        if (_busy || !App.Mcp.IsRunning) return;
+        var dialog = new ContentDialog
         {
-            ShowError(code);
-            return;
-        }
-        McpErrorBar.IsOpen = false;
-        McpCopyHintText.Text = L("mcp_rotated");
-        SyncFromService();
-        McpCopyHintText.Text = L("mcp_rotated");
-    }
-
-    private void RefreshAudit_Click(object sender, RoutedEventArgs e) => RenderAudit();
-
-    private void RenderAudit()
-    {
-        if (!_loaded) return;
-        var entries = App.Mcp.Audit();
-        McpAuditPanel.Children.Clear();
-        McpAuditEmptyText.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var a in entries.Reverse().Take(24))
+            XamlRoot = XamlRoot,
+            Title = L("mcp_rotate_confirm_title"),
+            Content = L("mcp_rotate_confirm_body"),
+            PrimaryButtonText = L("mcp_rotate_confirm_yes"),
+            CloseButtonText = L("mcp_cancel"),
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        _busy = true; Sync();
+        try
         {
-            McpAuditPanel.Children.Add(new TextBlock
+            _revealed = false;
+            if (!App.Mcp.TryRotateToken(out var code)) ShowError(code);
+            else
             {
-                Text = $"{a.At.ToLocalTime():HH:mm:ss}  {a.Tool} → {a.ResultCode}  ({a.ElapsedMs} ms, fp {a.TokenFingerprint})",
-                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
-                FontSize = 11,
-                TextWrapping = TextWrapping.Wrap,
-                IsTextSelectionEnabled = true
-            });
+                McpErrorBar.IsOpen = false;
+                Sync();
+                McpCopyHintText.Text = L("mcp_rotated");
+            }
         }
+        finally { _busy = false; Sync(); }
     }
 }

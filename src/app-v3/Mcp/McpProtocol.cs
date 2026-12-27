@@ -109,25 +109,12 @@ public sealed class McpProtocolEngine
         lock (_gate) return _audit.ToArray();
     }
 
-    public IReadOnlyList<McpToolDefinition> ListTools(McpAccessLevel level)
-    {
-        var read = new[]
+    public IReadOnlyList<McpToolDefinition> ListTools(McpAccessLevel level) => new[]
         {
-            new McpToolDefinition("wcb_status", "Read App/Hub/catalog connection status without credentials."),
-            new McpToolDefinition("wcb_catalog_describe", "Read the immutable v2 catalog document (read-only credential)."),
-            new McpToolDefinition("wcb_snapshot_read", "Read the whitelisted v2 Provider row/tile projection.")
+            new McpToolDefinition("wcb_status", "Read connection status."),
+            new McpToolDefinition("wcb_catalog_describe", "Read the allowed catalog summary."),
+            new McpToolDefinition("wcb_snapshot_read", "Read the whitelisted control snapshot.")
         };
-        if (level == McpAccessLevel.ReadOnly) return read;
-        return read.Concat(new[]
-        {
-            new McpToolDefinition("custom_control_list", "List staging custom-control drafts (no installed/approved actions)."),
-            new McpToolDefinition("custom_control_read", "Read a staging draft and one fixed slot text."),
-            new McpToolDefinition("custom_control_create", "Create a new staging draft revision; never approves or runs."),
-            new McpToolDefinition("custom_control_update_file", "CAS-update a fixed staging text slot; never approves or runs."),
-            new McpToolDefinition("custom_control_validate", "Validate manifest/path/quotas; never executes draft code."),
-            new McpToolDefinition("custom_control_request_review", "Submit a validated staging draft for Operator review.")
-        }).ToArray();
-    }
 
     private static string Fingerprint(string token)
     {
@@ -240,7 +227,7 @@ public sealed class McpProtocolEngine
                 {
                     ["protocolVersion"] = negotiated,
                     ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = false } },
-                    ["serverInfo"] = new JsonObject { ["name"] = "wincontrolbar-v3", ["version"] = _backend.AppVersion }
+                    ["serverInfo"] = new JsonObject { ["name"] = "wincontrolbar-v4", ["version"] = _backend.AppVersion }
                 };
                 Audit("initialize", "ok", Environment.TickCount64 - started, fp);
                 return new McpRpcResponse(200, Serialize(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = result }), session.Id);
@@ -310,6 +297,8 @@ public sealed class McpProtocolEngine
                 if (!hasParams || !parameters.TryGetProperty("name", out var nameEl) || nameEl.ValueKind != JsonValueKind.String)
                     return new McpRpcResponse(200, ErrorBody(id, -32602, "Invalid params", "tool_name"));
                 string tool = nameEl.GetString()!;
+                int callGeneration;
+                lock (_gate) callGeneration = _tokenGeneration;
                 var allowed = ListTools(_level).Any(t => t.Name == tool);
                 if (!allowed)
                     return new McpRpcResponse(200, ErrorBody(id, -32602, "Unknown tool", "unknown_tool"));
@@ -335,6 +324,14 @@ public sealed class McpProtocolEngine
                 {
                     Audit(tool, "internal_error", Environment.TickCount64 - started, fp);
                     outcome = new McpToolOutcome(new JsonObject { ["error"] = new JsonObject { ["code"] = "internal_error" } }, true, "internal_error");
+                }
+                lock (_gate)
+                {
+                    if (_tokenGeneration != callGeneration)
+                    {
+                        Audit(tool, "revoked", Environment.TickCount64 - started, fp);
+                        return new McpRpcResponse(404, ErrorBody(id, -32600, "Session revoked", "session_revoked"));
+                    }
                 }
                 Audit(tool, outcome.IsError ? "tool_error" : "ok", Environment.TickCount64 - started, fp);
                 var result = new JsonObject

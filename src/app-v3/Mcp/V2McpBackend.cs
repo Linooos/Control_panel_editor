@@ -1,116 +1,31 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using WinControlBar.App.Controls;
 using WinControlBar.App.Services;
 
 namespace WinControlBar.App.Mcp;
 
 /// <summary>
-/// Read-only MCP tool backend. Uses the same V2HubClient readToken projection
-/// as the App; never sends the write token or returns discovery/debug payloads.
-/// Draft authoring tools are intentionally absent until M2 gates pass.
+/// v4 P1 read-only backend. Only three no-argument wcb_* tools exist. Outputs
+/// are explicit whitelisted DTOs capped at 64 KiB by deterministic tail
+/// truncation; no Python/custom-control store or draft tools are reachable.
 /// </summary>
 public sealed class V2McpReadBackend : IMcpToolBackend
 {
+    public const int MaxDtoBytes = 64 * 1024;
     private readonly V2HubClient _hub;
-    private readonly Func<McpAccessLevel> _level;
-    private readonly CustomControlStore? _controls;
 
-    public V2McpReadBackend(V2HubClient hub, Func<McpAccessLevel> level, CustomControlStore? controls = null)
-    {
-        _hub = hub;
-        _level = level;
-        _controls = controls;
-    }
-
-    public string AppVersion => "11.26300.2612.2503-appv3";
+    public V2McpReadBackend(V2HubClient hub) { _hub = hub; }
+    public string AppVersion => "11.26300.2612.2503-appv4";
 
     private static string StateName(V2HubViewState s) => s switch
     {
-        V2HubViewState.Ok => "ok",
-        V2HubViewState.NoDiscovery => "no_discovery",
-        V2HubViewState.InvalidDiscovery => "invalid_discovery",
-        V2HubViewState.Unavailable => "unavailable",
-        V2HubViewState.Unauthorized => "unauthorized",
-        V2HubViewState.Incompatible => "incompatible",
-        _ => "unknown"
+        V2HubViewState.Ok => "ok", V2HubViewState.NoDiscovery => "no_discovery",
+        V2HubViewState.InvalidDiscovery => "invalid_discovery", V2HubViewState.Unavailable => "unavailable",
+        V2HubViewState.Unauthorized => "unauthorized", V2HubViewState.Incompatible => "incompatible", _ => "unknown"
     };
-
-    private static McpToolOutcome ToolError(string code) => new(
-        new JsonObject { ["error"] = new JsonObject { ["code"] = code } }, true, code);
-
-    private static string? OptString(JsonElement a, string name, bool required = false)
-    {
-        if (!a.TryGetProperty(name, out var v)) { if (required) throw new ControlStoreException("invalid_" + name); return null; }
-        if (v.ValueKind != JsonValueKind.String) throw new ControlStoreException("invalid_" + name);
-        return v.GetString()!;
-    }
-
-    private static JsonObject DraftNode(ControlDraftInfo d)
-    {
-        var files = new JsonArray();
-        foreach (var f in d.Files) files.Add(new JsonObject { ["slot"] = f.Slot, ["name"] = f.Name, ["size"] = f.Size, ["sha256"] = f.Sha256 });
-        var o = new JsonObject
-        {
-            ["id"] = d.Id, ["revision"] = d.Revision, ["state"] = d.State, ["baseSha256"] = d.BaseSha256,
-            ["files"] = files
-        };
-        if (d.ValidationOk != null) o["validation"] = new JsonObject { ["ok"] = d.ValidationOk, ["code"] = d.ValidationCode, ["syntaxCheck"] = d.SyntaxCheck };
-        return o;
-    }
-
-    private McpToolOutcome InvokeDraft(string tool, JsonElement a)
-    {
-        if (_controls == null) return ToolError("control_store_not_configured");
-        try
-        {
-            switch (tool)
-            {
-                case "custom_control_list":
-                {
-                    var arr = new JsonArray();
-                    foreach (var d in _controls.ListDrafts()) arr.Add(DraftNode(d));
-                    return new McpToolOutcome(new JsonObject { ["controls"] = arr }, false, "custom_control_list_ok");
-                }
-                case "custom_control_read":
-                {
-                    string id = OptString(a, "id", true)!;
-                    string? slot = OptString(a, "slot");
-                    var (info, text) = _controls.Read(id, slot);
-                    var root = new JsonObject { ["control"] = DraftNode(info), ["slot"] = slot };
-                    if (slot != null) root["content"] = text;
-                    return new McpToolOutcome(root, false, "custom_control_read_ok");
-                }
-                case "custom_control_create":
-                {
-                    var info = _controls.Create(OptString(a, "id", true)!, OptString(a, "name", true)!,
-                        OptString(a, "description"), OptString(a, "iconGlyph"));
-                    return new McpToolOutcome(DraftNode(info), false, "custom_control_draft_created");
-                }
-                case "custom_control_update_file":
-                {
-                    var info = _controls.UpdateFile(OptString(a, "id", true)!, OptString(a, "slot", true)!,
-                        OptString(a, "content", true)!, OptString(a, "baseSha256", true)!);
-                    return new McpToolOutcome(DraftNode(info), false, "custom_control_file_updated");
-                }
-                case "custom_control_validate":
-                {
-                    var info = _controls.Validate(OptString(a, "id", true)!, OptString(a, "baseSha256", true)!);
-                    return new McpToolOutcome(DraftNode(info), false, "custom_control_validation_recorded");
-                }
-                case "custom_control_request_review":
-                {
-                    var info = _controls.RequestReview(OptString(a, "id", true)!, OptString(a, "baseSha256", true)!);
-                    return new McpToolOutcome(DraftNode(info), false, "custom_control_ready_for_review");
-                }
-            }
-        }
-        catch (ControlStoreException ex)
-        {
-            return ToolError(ex.Code);
-        }
-        return ToolError("unknown_tool");
-    }
+    private static McpToolOutcome Err(string code) => new(new JsonObject { ["error"] = new JsonObject { ["code"] = code } }, true, code);
+    private static int Bytes(JsonNode n) => Encoding.UTF8.GetByteCount(n.ToJsonString());
 
     public async Task<McpToolOutcome> InvokeAsync(string tool, JsonElement arguments, CancellationToken ct)
     {
@@ -119,12 +34,7 @@ public sealed class V2McpReadBackend : IMcpToolBackend
             case "wcb_status":
             {
                 var res = await _hub.FetchAsync(ct);
-                var hub = new JsonObject
-                {
-                    ["state"] = StateName(res.State),
-                    ["apiVersion"] = "2",
-                    ["protocol"] = "2"
-                };
+                var hub = new JsonObject { ["state"] = StateName(res.State) };
                 if (res.ErrorCode != null) hub["errorCode"] = res.ErrorCode;
                 if (res.IsOk && res.Snapshot != null)
                 {
@@ -135,40 +45,161 @@ public sealed class V2McpReadBackend : IMcpToolBackend
                     hub["catalogHash"] = s.Catalog.Hash;
                     hub["leaseTtlSec"] = s.LeaseTtlSec;
                 }
-                var root = new JsonObject
+                return new(new JsonObject
                 {
-                    ["schemaVersion"] = 1,
-                    ["appVersion"] = AppVersion,
-                    ["mcp"] = new JsonObject { ["enabled"] = true, ["level"] = _level() == McpAccessLevel.ReadOnly ? "read_only" : "draft" },
+                    ["schemaVersion"] = 1, ["appVersion"] = AppVersion,
+                    ["mcp"] = new JsonObject { ["enabled"] = true, ["level"] = "read_only" },
                     ["hub"] = hub
-                };
-                return new McpToolOutcome(root, false, "wcb_status_ok");
+                }, false, "wcb_status_ok");
             }
             case "wcb_catalog_describe":
             {
                 var res = await _hub.FetchCatalogAsync(ct);
                 if (res.State != V2HubViewState.Ok || res.Document == null)
-                    return ToolError("catalog_" + StateName(res.State) + (res.ErrorCode != null ? ":" + res.ErrorCode : ""));
-                var node = JsonNode.Parse(res.Document.Value.GetRawText())!;
-                return new McpToolOutcome(node, false, "wcb_catalog_describe_ok");
+                    return Err("catalog_" + StateName(res.State));
+                return new(ProjectCatalog(res.Document.Value), false, "wcb_catalog_describe_ok");
             }
             case "wcb_snapshot_read":
             {
                 var res = await _hub.FetchAsync(ct);
-                if (!res.IsOk || res.Snapshot == null)
-                    return ToolError("snapshot_" + StateName(res.State) + (res.ErrorCode != null ? ":" + res.ErrorCode : ""));
-                var json = JsonSerializer.Serialize(res.Snapshot);
-                return new McpToolOutcome(JsonNode.Parse(json)!, false, "wcb_snapshot_read_ok");
+                if (!res.IsOk || res.Snapshot == null) return Err("snapshot_" + StateName(res.State));
+                return new(ProjectSnapshot(res.Snapshot), false, "wcb_snapshot_read_ok");
             }
-            case "custom_control_list":
-            case "custom_control_read":
-            case "custom_control_create":
-            case "custom_control_update_file":
-            case "custom_control_validate":
-            case "custom_control_request_review":
-                return InvokeDraft(tool, arguments);
-            default:
-                return ToolError("unknown_tool");
+            default: return Err("unknown_tool");
         }
+    }
+
+    private static JsonNode? ProjectLength(JsonElement p)
+    {
+        if (!p.TryGetProperty("length", out var l) || l.ValueKind != JsonValueKind.Object) return null;
+        var o = new JsonObject();
+        if (l.TryGetProperty("default", out var d) && d.ValueKind == JsonValueKind.String) o["default"] = d.GetString();
+        if (l.TryGetProperty("min", out var mn) && mn.ValueKind == JsonValueKind.Number && mn.TryGetDouble(out var md)) o["min"] = md;
+        if (l.TryGetProperty("max", out var mx) && mx.ValueKind == JsonValueKind.Number && mx.TryGetDouble(out var xd)) o["max"] = xd;
+        if (l.TryGetProperty("allowFixed", out var af) && af.ValueKind is JsonValueKind.True or JsonValueKind.False) o["allowFixed"] = af.GetBoolean();
+        return o;
+    }
+
+    internal static JsonObject ProjectCatalog(JsonElement doc)
+    {
+        var root = new JsonObject
+        {
+            ["schemaVersion"] = doc.TryGetProperty("schemaVersion", out var sv) && sv.TryGetInt32(out var svi) ? svi : 0,
+            ["catalogVersion"] = doc.TryGetProperty("catalogVersion", out var cv) && cv.ValueKind == JsonValueKind.String ? cv.GetString() : null,
+            ["catalogHash"] = doc.TryGetProperty("catalogHash", out var ch) && ch.ValueKind == JsonValueKind.String ? ch.GetString() : null,
+            ["primitives"] = new JsonArray(), ["templates"] = new JsonArray(), ["truncated"] = false
+        };
+        if (doc.TryGetProperty("primitives", out var ps) && ps.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var p in ps.EnumerateObject())
+            {
+                var item = new JsonObject { ["id"] = p.Name };
+                if (p.Value.ValueKind == JsonValueKind.Object)
+                {
+                    if (p.Value.TryGetProperty("kernel", out var k) && k.ValueKind == JsonValueKind.String) item["kernel"] = k.GetString();
+                    var len = ProjectLength(p.Value);
+                    if (len != null) item["length"] = len;
+                }
+                ((JsonArray)root["primitives"]!).Add(item);
+            }
+        }
+        if (doc.TryGetProperty("templates", out var ts) && ts.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var t in ts.EnumerateObject())
+            {
+                var item = new JsonObject { ["id"] = t.Name };
+                if (t.Value.ValueKind == JsonValueKind.Object)
+                {
+                    if (t.Value.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String) item["kind"] = k.GetString();
+                    if (t.Value.TryGetProperty("row", out var row) && row.ValueKind == JsonValueKind.Array)
+                    {
+                        var arr = new JsonArray();
+                        foreach (var s in row.EnumerateArray())
+                        {
+                            if (s.ValueKind != JsonValueKind.Object) continue;
+                            var slot = new JsonObject();
+                            if (s.TryGetProperty("slot", out var a) && a.ValueKind == JsonValueKind.String) slot["slot"] = a.GetString();
+                            if (s.TryGetProperty("primitive", out var b) && b.ValueKind == JsonValueKind.String) slot["primitive"] = b.GetString();
+                            if (s.TryGetProperty("required", out var c) && c.ValueKind is JsonValueKind.True or JsonValueKind.False) slot["required"] = c.GetBoolean();
+                            if (s.TryGetProperty("length", out var d) && d.ValueKind == JsonValueKind.String) slot["length"] = d.GetString();
+                            arr.Add(slot);
+                        }
+                        item["row"] = arr;
+                    }
+                    if (t.Value.TryGetProperty("allowed", out var al) && al.ValueKind == JsonValueKind.Array)
+                    {
+                        var arr = new JsonArray();
+                        foreach (var a in al.EnumerateArray()) if (a.ValueKind == JsonValueKind.String) arr.Add(a.GetString());
+                        item["allowed"] = arr;
+                    }
+                    if (t.Value.TryGetProperty("limits", out var lim) && lim.ValueKind == JsonValueKind.Object)
+                    {
+                        var lo = new JsonObject();
+                        foreach (var key in new[] { "minItems", "maxItems", "maxSlider", "maxButtons" })
+                            if (lim.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var iv)) lo[key] = iv;
+                        item["limits"] = lo;
+                    }
+                }
+                ((JsonArray)root["templates"]!).Add(item);
+            }
+        }
+        TrimCatalog(root);
+        return root;
+    }
+
+    private static void TrimCatalog(JsonObject root)
+    {
+        var t = (JsonArray)root["templates"]!; var p = (JsonArray)root["primitives"]!;
+        while (Bytes(root) > MaxDtoBytes)
+        {
+            root["truncated"] = true;
+            if (t.Count > 0) t.RemoveAt(t.Count - 1);
+            else if (p.Count > 0) p.RemoveAt(p.Count - 1);
+            else break;
+        }
+    }
+
+    internal static JsonObject ProjectSnapshot(V2AppSnapshotView s)
+    {
+        var root = new JsonObject
+        {
+            ["schemaVersion"] = 1, ["seq"] = s.Seq, ["capturedAt"] = s.CapturedAt, ["hookConnected"] = s.HookConnected,
+            ["catalog"] = new JsonObject { ["available"] = s.Catalog.Available, ["version"] = s.Catalog.Version, ["hash"] = s.Catalog.Hash },
+            ["leaseTtlSec"] = s.LeaseTtlSec, ["providers"] = new JsonArray(), ["rows"] = new JsonArray(), ["tiles"] = new JsonArray(),
+            ["truncated"] = s.Truncated
+        };
+        var pa = (JsonArray)root["providers"]!; var ra = (JsonArray)root["rows"]!; var ta = (JsonArray)root["tiles"]!;
+        foreach (var p in s.Providers) pa.Add(new JsonObject { ["provider"] = p.Provider, ["title"] = p.Title, ["online"] = p.Online });
+        foreach (var r in s.Rows)
+        {
+            var items = new JsonArray();
+            foreach (var i in r.Items)
+            {
+                var props = new JsonObject();
+                if (i.Props != null)
+                    foreach (var kv in i.Props)
+                    {
+                        if (props.Count >= 32) break;
+                        try { props[kv.Key] = JsonNode.Parse(kv.Value.GetRawText()); } catch { }
+                    }
+                items.Add(new JsonObject { ["slot"] = i.Slot, ["primitive"] = i.Primitive, ["props"] = props });
+            }
+            ra.Add(new JsonObject { ["provider"] = r.Provider, ["title"] = r.Title, ["online"] = r.Online, ["id"] = r.Id, ["template"] = r.Template, ["items"] = items });
+        }
+        foreach (var t in s.Tiles) ta.Add(new JsonObject { ["provider"] = t.Provider, ["title"] = t.Title, ["online"] = t.Online, ["id"] = t.Id, ["kind"] = t.Kind, ["glyph"] = t.Glyph, ["active"] = t.Active });
+        while (Bytes(root) > MaxDtoBytes)
+        {
+            root["truncated"] = true;
+            if (ta.Count > 0) { ta.RemoveAt(ta.Count - 1); continue; }
+            if (ra.Count > 0)
+            {
+                if (ra[^1] is JsonObject last && last["items"] is JsonArray its && its.Count > 1) its.RemoveAt(its.Count - 1);
+                else ra.RemoveAt(ra.Count - 1);
+                continue;
+            }
+            if (pa.Count > 0) { pa.RemoveAt(pa.Count - 1); continue; }
+            break;
+        }
+        return root;
     }
 }

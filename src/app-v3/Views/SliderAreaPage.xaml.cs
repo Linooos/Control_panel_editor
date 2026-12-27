@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -7,16 +8,20 @@ using WinControlBar.App.Services;
 
 namespace WinControlBar.App.Views;
 
+/// <summary>
+/// P1a user-facing control groups page. Read-only illustrative preview only;
+/// it is intentionally non-interactive and never drives a device or the Hook.
+/// </summary>
 public sealed partial class SliderAreaPage : Page
 {
     private readonly V2HubClient _hub = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private bool _loaded;
-    private bool _refreshing;
-    private bool _loadingToggles;
-    private int _generation;
-    private int _failCount;
+    private bool _loaded, _refreshing;
+    private int _generation, _failCount;
     private DateTimeOffset _nextPoll = DateTimeOffset.MinValue;
+    private string _lastSignature = "";
+    private V2AppSnapshotView? _lastSnapshot;
+    private bool _hasError;
 
     public SliderAreaPage()
     {
@@ -25,67 +30,78 @@ public sealed partial class SliderAreaPage : Page
         Unloaded += OnUnloaded;
         _timer.Tick += OnTick;
     }
-
-    private static string L(string key) => Loc.T(key);
-
+    private static string L(string k) => Loc.T(k);
     private static Brush ThemeBrush(string key, Brush fallback)
     {
-        try
-        {
-            if (Application.Current.Resources.TryGetValue(key, out var v) && v is Brush b) return b;
-        }
-        catch { }
+        try { if (Application.Current.Resources.TryGetValue(key, out var v) && v is Brush b) return b; } catch { }
         return fallback;
     }
-
     private static string Str(Dictionary<string, JsonElement>? p, string key, string fallback = "")
-    {
-        if (p != null && p.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.String) return v.GetString() ?? fallback;
-        return fallback;
-    }
-
+        => p != null && p.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? fallback : fallback;
     private static double Num(Dictionary<string, JsonElement>? p, string key, double fallback)
-    {
-        if (p != null && p.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) && double.IsFinite(d)) return d;
-        return fallback;
-    }
-
-    private static string FormatNumber(double value)
-    {
-        if (Math.Abs(value - Math.Round(value)) < 0.000001) return ((long)Math.Round(value)).ToString(CultureInfo.InvariantCulture);
-        return value.ToString("0.##", CultureInfo.InvariantCulture);
-    }
+        => p != null && p.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) && double.IsFinite(d) ? d : fallback;
+    private static string Number(double v) => Math.Abs(v - Math.Round(v)) < 0.000001
+        ? ((long)Math.Round(v)).ToString(CultureInfo.InvariantCulture) : v.ToString("0.##", CultureInfo.InvariantCulture);
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        _loaded = true;
-        _generation++;
-        _failCount = 0;
-        _nextPoll = DateTimeOffset.MinValue;
+        _loaded = true; _generation++; _failCount = 0; _nextPoll = DateTimeOffset.MinValue; _lastSignature = "";
         ApplyLanguage();
-        SyncOperatorToggles();
+        ShowLoading();
         _timer.Start();
         _ = RefreshAsync();
     }
-
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        _loaded = false;
-        _generation++;
-        _timer.Stop();
+        _loaded = false; _generation++; _timer.Stop();
     }
-
     private async void OnTick(object? sender, object e)
     {
         if (!_loaded || _refreshing || DateTimeOffset.UtcNow < _nextPoll) return;
         await RefreshAsync();
     }
-
-    private async void Refresh_Click(object sender, RoutedEventArgs e)
+    private async void Retry_Click(object sender, RoutedEventArgs e)
     {
-        _failCount = 0;
-        _nextPoll = DateTimeOffset.MinValue;
+        _failCount = 0; _nextPoll = DateTimeOffset.MinValue;
+        ShowLoading();
         await RefreshAsync();
+    }
+    private void ApplyLanguage()
+    {
+        SaTitleText.Text = L("cg_title");
+        SaDescText.Text = L("cg_desc");
+        SaRetryButton.Content = L("cg_retry");
+        SaTruncatedText.Text = L("cg_truncated");
+        SaPreviewNote.Text = L("cg_preview_note");
+        if (!_loaded && !_hasError) ShowLoading();
+        else if (_hasError) ShowError();
+        else if (_lastSnapshot != null) RenderSnapshot(_lastSnapshot);
+    }
+    private void ShowLoading()
+    {
+        _hasError = false;
+        SaStateCard.Visibility = Visibility.Visible; SaGroupsPanel.Visibility = Visibility.Collapsed;
+        SaStateTitle.Text = L("cg_loading_title"); SaStateDetail.Text = L("cg_loading_detail");
+        SaRetryButton.Visibility = Visibility.Collapsed;
+        SaTruncatedText.Visibility = Visibility.Collapsed;
+        SaPreviewNote.Visibility = Visibility.Collapsed;
+    }
+    private void ShowError()
+    {
+        _hasError = true;
+        SaStateCard.Visibility = Visibility.Visible; SaGroupsPanel.Visibility = Visibility.Collapsed;
+        SaStateTitle.Text = L("cg_error_title"); SaStateDetail.Text = L("cg_error_detail");
+        SaRetryButton.Visibility = Visibility.Visible;
+        SaTruncatedText.Visibility = Visibility.Collapsed; SaPreviewNote.Visibility = Visibility.Collapsed;
+        _lastSignature = "";
+    }
+    private void ShowEmpty()
+    {
+        _hasError = false;
+        SaStateCard.Visibility = Visibility.Visible; SaGroupsPanel.Visibility = Visibility.Collapsed;
+        SaStateTitle.Text = L("cg_empty_title"); SaStateDetail.Text = L("cg_empty_detail");
+        SaRetryButton.Visibility = Visibility.Collapsed;
+        SaTruncatedText.Visibility = Visibility.Collapsed; SaPreviewNote.Visibility = Visibility.Collapsed;
     }
 
     private async Task RefreshAsync()
@@ -97,286 +113,160 @@ public sealed partial class SliderAreaPage : Page
         {
             var res = await _hub.FetchAsync();
             if (!_loaded || gen != _generation) return;
-            ApplyResult(res);
-            if (res.IsOk)
+            if (res.IsOk && res.Snapshot != null)
             {
-                _failCount = 0;
-                _nextPoll = DateTimeOffset.UtcNow.AddSeconds(1);
+                _hasError = false; _failCount = 0; _nextPoll = DateTimeOffset.UtcNow.AddSeconds(2);
+                string sig = Signature(res.Snapshot);
+                if (sig != _lastSignature) { _lastSignature = sig; _lastSnapshot = res.Snapshot; RenderSnapshot(res.Snapshot); }
+                else if (_lastSnapshot != null) SaTruncatedText.Visibility = _lastSnapshot.Truncated ? Visibility.Visible : Visibility.Collapsed;
             }
             else
             {
                 _failCount++;
                 int delay = _failCount == 1 ? 2 : _failCount == 2 ? 5 : 15;
                 _nextPoll = DateTimeOffset.UtcNow.AddSeconds(delay);
+                if (_lastSnapshot == null) { _lastSnapshot = null; ShowError(); }
             }
         }
-        finally
-        {
-            _refreshing = false;
-        }
+        finally { _refreshing = false; }
     }
 
-    private void ApplyResult(V2HubPollResult res)
+    private static string Signature(V2AppSnapshotView s)
     {
-        switch (res.State)
+        var b = new StringBuilder(256);
+        foreach (var p in s.Providers) b.Append('P').Append(p.Provider).Append('|').Append(p.Title).Append('|').Append(p.Online).Append(';');
+        foreach (var r in s.Rows)
         {
-            case V2HubViewState.Ok when res.Snapshot != null:
-                StatusTitleText.Text = L("sa_status_ok_title");
-                StatusDetailText.Text = L("sa_status_ok_detail");
-                RenderSnapshot(res.Snapshot);
-                break;
-            case V2HubViewState.NoDiscovery:
-                SetUnavailable(L("sa_status_no_hub"), L("sa_status_no_hub_detail"));
-                break;
-            case V2HubViewState.InvalidDiscovery:
-                SetUnavailable(L("sa_status_bad_discovery"), L("sa_status_bad_discovery_detail"));
-                break;
-            case V2HubViewState.Unauthorized:
-                SetUnavailable(L("sa_status_unauthorized"), L("sa_status_unauthorized_detail"));
-                break;
-            case V2HubViewState.Incompatible:
-                SetUnavailable(L("sa_status_incompatible"), L("sa_status_incompatible_detail"));
-                break;
-            default:
-                SetUnavailable(L("sa_status_unavailable"), L("sa_status_unavailable_detail"));
-                break;
+            b.Append('R').Append(r.Provider).Append('|').Append(r.Title).Append('|').Append(r.Online).Append('|').Append(r.Id).Append('|').Append(r.Template);
+            foreach (var i in r.Items)
+            {
+                b.Append('[').Append(i.Slot).Append('|').Append(i.Primitive);
+                if (i.Props != null) foreach (var kv in i.Props) b.Append('|').Append(kv.Key).Append('=').Append(kv.Value.GetRawText());
+                b.Append(']');
+            }
+            b.Append(';');
         }
-    }
-
-    private void SetUnavailable(string title, string detail)
-    {
-        StatusTitleText.Text = title;
-        StatusDetailText.Text = detail;
-        CatalogText.Text = "";
-        HookStateText.Text = "";
-        SeqText.Text = "";
-        LeaseText.Text = "";
-        ProvidersText.Text = "-";
-        RowsPanel.Children.Clear();
-        TilesPanel.Children.Clear();
-        RowsPanel.Children.Add(PlaceholderText(L("sa_empty_unavailable")));
-        TilesPanel.Children.Add(PlaceholderText(L("sa_empty_unavailable")));
-        TruncatedText.Visibility = Visibility.Collapsed;
+        foreach (var t in s.Tiles) b.Append('T').Append(t.Provider).Append('|').Append(t.Title).Append('|').Append(t.Online).Append('|').Append(t.Id).Append('|').Append(t.Kind).Append('|').Append(t.Glyph).Append('|').Append(t.Active).Append(';');
+        b.Append("tr=").Append(s.Truncated);
+        return b.ToString();
     }
 
     private void RenderSnapshot(V2AppSnapshotView snap)
     {
-        var cat = snap.Catalog;
-        CatalogText.Text = string.Format(L("sa_catalog_fmt"), cat.Available ? (cat.Version ?? "-") : L("sa_catalog_bad"),
-            cat.Hash ?? "-");
-        HookStateText.Text = string.Format(L("sa_hook_fmt"), snap.HookConnected ? L("sa_yes") : L("sa_no_hook"));
-        SeqText.Text = string.Format(L("sa_seq_fmt"), snap.Seq);
-        LeaseText.Text = string.Format(L("sa_lease_fmt"), FormatNumber(snap.LeaseTtlSec));
-        TruncatedText.Visibility = snap.Truncated ? Visibility.Visible : Visibility.Collapsed;
-
-        if (snap.Providers.Count == 0)
+        _lastSnapshot = snap; _hasError = false;
+        SaGroupsPanel.Children.Clear();
+        if (snap.Providers.Count == 0 && snap.Rows.Count == 0 && snap.Tiles.Count == 0)
         {
-            ProvidersText.Text = L("sa_no_providers");
+            ShowEmpty();
+            return;
         }
-        else
+        SaStateCard.Visibility = Visibility.Collapsed; SaGroupsPanel.Visibility = Visibility.Visible;
+        SaPreviewNote.Visibility = Visibility.Visible;
+        SaTruncatedText.Visibility = snap.Truncated ? Visibility.Visible : Visibility.Collapsed;
+        var byProvider = new Dictionary<string, (string Title, bool Online, List<V2RowView> Rows, List<V2TileView> Tiles)>(StringComparer.Ordinal);
+        foreach (var p in snap.Providers) byProvider[p.Provider] = (p.Title, p.Online, new(), new());
+        foreach (var r in snap.Rows)
         {
-            ProvidersText.Text = string.Join("\n", snap.Providers.Select(p =>
-                string.Format(L("sa_provider_line_fmt"), p.Title, p.Provider, p.Online ? L("sa_online") : L("sa_offline"))));
+            if (!byProvider.ContainsKey(r.Provider)) byProvider[r.Provider] = (r.Title, r.Online, new(), new());
+            var g = byProvider[r.Provider]; g.Rows.Add(r); byProvider[r.Provider] = g;
         }
+        foreach (var t in snap.Tiles)
+        {
+            if (!byProvider.ContainsKey(t.Provider)) byProvider[t.Provider] = (t.Title, t.Online, new(), new());
+            var g = byProvider[t.Provider]; g.Tiles.Add(t); byProvider[t.Provider] = g;
+        }
+        foreach (var g in byProvider.Values.OrderBy(x => string.IsNullOrWhiteSpace(x.Title) ? L("cg_unnamed") : x.Title, StringComparer.CurrentCultureIgnoreCase))
+            SaGroupsPanel.Children.Add(BuildGroupCard(g.Title, g.Online, g.Rows, g.Tiles));
+    }
 
-        RowsPreviewTitleText.Text = App.Config.Current.V2ProviderRowsEnabled
-            ? L("sa_rows_preview") : L("sa_rows_preview_hidden");
-        TilesPreviewTitleText.Text = App.Config.Current.V2ProviderTilesEnabled
-            ? L("sa_tiles_preview") : L("sa_tiles_preview_hidden");
-
-        RowsPanel.Children.Clear();
-        if (snap.Rows.Count == 0) RowsPanel.Children.Add(PlaceholderText(L("sa_empty_rows")));
-        else foreach (var row in snap.Rows) RowsPanel.Children.Add(BuildRowPreview(row));
-
-        TilesPanel.Children.Clear();
-        if (snap.Tiles.Count == 0) TilesPanel.Children.Add(PlaceholderText(L("sa_empty_tiles")));
-        else
+    private Border BuildGroupCard(string title, bool online, List<V2RowView> rows, List<V2TileView> tiles)
+    {
+        var root = new StackPanel { Spacing = 10 };
+        var head = new Grid();
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var name = new TextBlock
+        {
+            Text = string.IsNullOrWhiteSpace(title) ? L("cg_unnamed") : title,
+            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"], TextWrapping = TextWrapping.Wrap
+        };
+        head.Children.Add(name);
+        var status = new TextBlock
+        {
+            Text = online ? L("cg_online") : L("cg_offline"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
+            Foreground = ThemeBrush("TextFillColorSecondaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray))
+        };
+        if (!online) status.Opacity = 0.9;
+        Grid.SetColumn(status, 1); head.Children.Add(status); root.Children.Add(head);
+        var preview = new StackPanel { Spacing = 8, IsHitTestVisible = false, Opacity = online ? 1.0 : 0.55 };
+        foreach (var r in rows) preview.Children.Add(BuildRow(r));
+        if (tiles.Count > 0)
         {
             var wrap = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            foreach (var t in snap.Tiles) wrap.Children.Add(BuildTilePreview(t));
-            TilesPanel.Children.Add(wrap);
+            foreach (var t in tiles) wrap.Children.Add(BuildTile(t));
+            preview.Children.Add(wrap);
         }
+        if (rows.Count == 0 && tiles.Count == 0)
+            preview.Children.Add(new TextBlock { Text = L("cg_group_empty"), Opacity = 0.7, FontSize = 12 });
+        root.Children.Add(preview);
+        var card = new Border
+        {
+            Background = ThemeBrush("CardBackgroundFillColorDefaultBrush", new SolidColorBrush(Microsoft.UI.Colors.Transparent)),
+            BorderBrush = ThemeBrush("CardStrokeColorDefaultBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray)),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(18, 14, 18, 14),
+            Child = root
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(card,
+            (string.IsNullOrWhiteSpace(title) ? L("cg_unnamed") : title) + " " + (online ? L("cg_online") : L("cg_offline")));
+        return card;
     }
 
-    private TextBlock PlaceholderText(string text) => new()
+    private FrameworkElement BuildRow(V2RowView row)
     {
-        Text = text,
-        TextWrapping = TextWrapping.Wrap,
-        Opacity = 0.72,
-        FontSize = 12
-    };
-
-    private Border BuildRowPreview(V2RowView row)
-    {
-        var secondary = ThemeBrush("CardBackgroundFillColorSecondaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Transparent));
-        var header = new TextBlock
-        {
-            Text = string.Format(L("sa_row_header_fmt"), row.Title, row.Id, row.Template,
-                row.Online ? L("sa_online") : L("sa_offline"), row.LayoutRev, row.LeaseEpoch),
-            FontSize = 11,
-            TextWrapping = TextWrapping.Wrap,
-            Opacity = 0.78
-        };
         var items = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        foreach (var item in row.Items) items.Children.Add(BuildItemPreview(item));
-        var body = new StackPanel { Spacing = 6 };
-        body.Children.Add(header);
-        body.Children.Add(items);
+        foreach (var item in row.Items) items.Children.Add(BuildItem(item));
         return new Border
         {
-            Background = secondary,
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(10, 8, 10, 8),
-            Opacity = row.Online ? 1.0 : 0.62,
-            Child = body
+            Background = ThemeBrush("CardBackgroundFillColorSecondaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Transparent)),
+            CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8, 10, 8), Child = items
         };
     }
-
-    private FrameworkElement BuildItemPreview(V2ItemView item)
+    private FrameworkElement BuildItem(V2ItemView item)
     {
-        var props = item.Props;
+        var p = item.Props;
         switch (item.Primitive)
         {
-            case "icon.lead":
-                return new FontIcon { Glyph = Str(props, "glyph", "\uE9CA"), FontSize = 18, VerticalAlignment = VerticalAlignment.Center };
-            case "text.detail":
-                return new TextBlock { Text = Str(props, "text", ""), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+            case "icon.lead": return new FontIcon { Glyph = Str(p, "glyph", "\uE9CA"), FontSize = 18, VerticalAlignment = VerticalAlignment.Center, IsTabStop = false };
+            case "text.detail": return new TextBlock { Text = Str(p, "text", ""), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
             case "button.icon":
             {
                 var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
-                panel.Children.Add(new FontIcon { Glyph = Str(props, "glyph", "\uE768"), FontSize = 14 });
-                var label = Str(props, "label");
-                if (!string.IsNullOrEmpty(label)) panel.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
-                return new Border
-                {
-                    Background = ThemeBrush("SubtleFillColorSecondaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Transparent)),
-                    CornerRadius = new CornerRadius(5),
-                    Padding = new Thickness(8, 5, 8, 5),
-                    Child = panel
-                };
+                panel.Children.Add(new FontIcon { Glyph = Str(p, "glyph", "\uE768"), FontSize = 14, IsTabStop = false });
+                string label = Str(p, "label"); if (label.Length > 0) panel.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+                return new Border { Background = ThemeBrush("SubtleFillColorSecondaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Transparent)), CornerRadius = new CornerRadius(5), Padding = new Thickness(8, 5, 8, 5), Child = panel };
             }
             case "slider.main":
             {
-                double min = Num(props, "min", 0), max = Num(props, "max", 100), val = Num(props, "value", min);
-                var panel = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center, MinWidth = 150 };
-                var label = Str(props, "label");
-                var unit = Str(props, "unit");
-                var head = new TextBlock { Text = (string.IsNullOrEmpty(label) ? "" : label + "  ") + FormatNumber(val) + unit, FontSize = 12 };
-                panel.Children.Add(head);
-                panel.Children.Add(new ProgressBar
-                {
-                    Minimum = min,
-                    Maximum = max > min ? max : min + 1,
-                    Value = val,
-                    Width = 150,
-                    IsHitTestVisible = false
-                });
+                double min = Num(p, "min", 0), max = Num(p, "max", 100), val = Num(p, "value", min), span = max > min ? max - min : 100;
+                double shown = Math.Clamp(val, Math.Min(min, max), Math.Max(min, max));
+                var panel = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center, MinWidth = 150 };
+                panel.Children.Add(new TextBlock { Text = (Str(p, "label") is string lab && lab.Length > 0 ? lab + "  " : "") + Number(shown) + Str(p, "unit"), FontSize = 12 });
+                panel.Children.Add(new ProgressBar { Minimum = 0, Maximum = span, Value = shown - min, Width = 150, IsHitTestVisible = false, IsTabStop = false });
                 return panel;
             }
-            default:
-                return new TextBlock { Text = "[" + item.Primitive + "]", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75 };
+            default: return new TextBlock { Text = Str(p, "text", "—"), VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7 };
         }
     }
-
-    private Border BuildTilePreview(V2TileView tile)
+    private FrameworkElement BuildTile(V2TileView tile)
     {
-        var secondary = ThemeBrush("CardBackgroundFillColorSecondaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Transparent));
-        var accent = ThemeBrush("AccentFillColorDefaultBrush", new SolidColorBrush(Microsoft.UI.Colors.SteelBlue));
         var panel = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center };
-        panel.Children.Add(new FontIcon { Glyph = string.IsNullOrEmpty(tile.Glyph) ? "\uE713" : tile.Glyph, FontSize = 18, HorizontalAlignment = HorizontalAlignment.Center });
+        panel.Children.Add(new FontIcon { Glyph = string.IsNullOrEmpty(tile.Glyph) ? "\uE713" : tile.Glyph, FontSize = 18, HorizontalAlignment = HorizontalAlignment.Center, IsTabStop = false });
         panel.Children.Add(new TextBlock { Text = tile.Title, FontSize = 12, TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 120 });
-        string state = tile.Kind == "action" ? "action" : (tile.Active == true ? L("sa_active") : L("sa_inactive"));
-        panel.Children.Add(new TextBlock { Text = tile.Kind + " · " + state, FontSize = 10, Opacity = 0.72, HorizontalAlignment = HorizontalAlignment.Center });
         return new Border
         {
-            Width = 138,
-            MinHeight = 82,
-            Padding = new Thickness(8, 8, 8, 8),
-            CornerRadius = new CornerRadius(6),
-            BorderThickness = new Thickness(1),
-            BorderBrush = tile.Active == true ? accent : ThemeBrush("CardStrokeColorDefaultBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray)),
-            Background = secondary,
-            Opacity = tile.Online ? 1.0 : 0.62,
-            Child = panel
+            Width = 120, MinHeight = 72, Padding = new Thickness(8), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1),
+            BorderBrush = ThemeBrush(tile.Active == true ? "AccentFillColorDefaultBrush" : "CardStrokeColorDefaultBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray)),
+            Background = ThemeBrush("CardBackgroundFillColorSecondaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Transparent)), Child = panel
         };
-    }
-
-    private void SyncOperatorToggles()
-    {
-        _loadingToggles = true;
-        try
-        {
-            RowsToggle.IsOn = App.Config.Current.V2ProviderRowsEnabled;
-            TilesToggle.IsOn = App.Config.Current.V2ProviderTilesEnabled;
-        }
-        finally { _loadingToggles = false; }
-        SaveErrorBar.IsOpen = false;
-    }
-
-    private void RowsToggle_Toggled(object sender, RoutedEventArgs e)
-    {
-        if (_loadingToggles) return;
-        bool desired = RowsToggle.IsOn;
-        bool old = App.Config.Current.V2ProviderRowsEnabled;
-        App.Config.Current.V2ProviderRowsEnabled = desired;
-        if (!App.Config.Save())
-        {
-            App.Config.Current.V2ProviderRowsEnabled = old;
-            _loadingToggles = true;
-            RowsToggle.IsOn = old;
-            _loadingToggles = false;
-            ShowSaveError();
-        }
-        else
-        {
-            SaveErrorBar.IsOpen = false;
-            RowsPreviewTitleText.Text = desired ? L("sa_rows_preview") : L("sa_rows_preview_hidden");
-        }
-    }
-
-    private void TilesToggle_Toggled(object sender, RoutedEventArgs e)
-    {
-        if (_loadingToggles) return;
-        bool desired = TilesToggle.IsOn;
-        bool old = App.Config.Current.V2ProviderTilesEnabled;
-        App.Config.Current.V2ProviderTilesEnabled = desired;
-        if (!App.Config.Save())
-        {
-            App.Config.Current.V2ProviderTilesEnabled = old;
-            _loadingToggles = true;
-            TilesToggle.IsOn = old;
-            _loadingToggles = false;
-            ShowSaveError();
-        }
-        else
-        {
-            SaveErrorBar.IsOpen = false;
-            TilesPreviewTitleText.Text = desired ? L("sa_tiles_preview") : L("sa_tiles_preview_hidden");
-        }
-    }
-
-    private void ShowSaveError()
-    {
-        SaveErrorBar.Title = L("sa_save_failed_title");
-        SaveErrorBar.Message = App.Config.LastSaveError ?? L("sa_save_failed_detail");
-        SaveErrorBar.IsOpen = true;
-    }
-
-    private void ApplyLanguage()
-    {
-        SaTitleText.Text = L("sa_title");
-        SaDescText.Text = L("sa_desc");
-        RefreshButton.Content = L("sa_refresh");
-        VisibilityTitleText.Text = L("sa_visibility_title");
-        RowsToggleLabel.Text = L("sa_rows_toggle");
-        RowsToggleDesc.Text = L("sa_rows_toggle_desc");
-        TilesToggleLabel.Text = L("sa_tiles_toggle");
-        TilesToggleDesc.Text = L("sa_tiles_toggle_desc");
-        ProvidersTitleText.Text = L("sa_providers_title");
-        RowsPreviewTitleText.Text = App.Config.Current.V2ProviderRowsEnabled ? L("sa_rows_preview") : L("sa_rows_preview_hidden");
-        TilesPreviewTitleText.Text = App.Config.Current.V2ProviderTilesEnabled ? L("sa_tiles_preview") : L("sa_tiles_preview_hidden");
-        PreviewHintText.Text = L("sa_preview_hint");
-        TruncatedText.Text = L("sa_truncated");
-        if (!_loaded) StatusTitleText.Text = L("sa_status_loading");
     }
 }

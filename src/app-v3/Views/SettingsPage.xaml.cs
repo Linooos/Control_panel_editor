@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WinControlBar.App.Services;
@@ -8,6 +9,7 @@ namespace WinControlBar.App.Views;
 public sealed partial class SettingsPage : Page
 {
     private bool _initializing;
+    private readonly V2HubClient _diagHub = new();
 
     public SettingsPage()
     {
@@ -25,6 +27,8 @@ public sealed partial class SettingsPage : Page
         TrayToggle.IsOn = App.Config.Current.MinimizeToTray;
         ShowTrayToggle.IsOn = App.Config.Current.ShowTrayIcon;
         RememberPosToggle.IsOn = App.Config.Current.RememberScrollPosition;
+        DiagRowsToggle.IsOn = App.Config.Current.V2ProviderRowsEnabled;
+        DiagTilesToggle.IsOn = App.Config.Current.V2ProviderTilesEnabled;
         _initializing = false;
         ApplyLanguage();
     }
@@ -56,6 +60,13 @@ public sealed partial class SettingsPage : Page
         ExitAppBtn.Content = Loc.T("st_exit");
         AboutTitleText.Text = Loc.T("st_about_title");
         AboutVerText.Text = Loc.T("st_about_ver");
+        AdvancedDiagTitle.Text = Loc.T("adv_title");
+        AdvancedDiagSubtitle.Text = Loc.T("adv_subtitle");
+        DiagRefreshButton.Content = Loc.T("adv_refresh");
+        DiagAuditTitle.Text = Loc.T("adv_audit_title");
+        DiagLegacyTitle.Text = Loc.T("adv_legacy_title");
+        DiagRowsToggle.Header = Loc.T("adv_legacy_rows");
+        DiagTilesToggle.Header = Loc.T("adv_legacy_tiles");
     }
 
     private void LangCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -112,6 +123,8 @@ public sealed partial class SettingsPage : Page
         TrayToggle.IsOn = App.Config.Current.MinimizeToTray;
         ShowTrayToggle.IsOn = App.Config.Current.ShowTrayIcon;
         RememberPosToggle.IsOn = App.Config.Current.RememberScrollPosition;
+        DiagRowsToggle.IsOn = App.Config.Current.V2ProviderRowsEnabled;
+        DiagTilesToggle.IsOn = App.Config.Current.V2ProviderTilesEnabled;
         App.MainWindowInstance?.SetTrayIconVisible(ShowTrayToggle.IsOn);
         _initializing = false;
         ApplyLanguage();
@@ -122,6 +135,59 @@ public sealed partial class SettingsPage : Page
         App.MainWindowInstance?.ExitApplication();
     }
 
+
+    private async void AdvancedDiagExpander_Expanding(Expander sender, ExpanderExpandingEventArgs args)
+        => await RefreshDiagnosticsAsync();
+    private async void DiagRefresh_Click(object sender, RoutedEventArgs e)
+        => await RefreshDiagnosticsAsync();
+
+    private async Task RefreshDiagnosticsAsync()
+    {
+        var sb = new StringBuilder();
+        try
+        {
+            var res = await _diagHub.FetchAsync();
+            sb.AppendLine("Hub: " + res.State + (res.ErrorCode != null ? " (" + res.ErrorCode + ")" : ""));
+            if (res.IsOk && res.Snapshot != null)
+            {
+                var s = res.Snapshot;
+                sb.AppendLine($"Catalog: available={s.Catalog.Available} version={s.Catalog.Version ?? "-"} hash={s.Catalog.Hash ?? "-"}");
+                sb.AppendLine($"HookConnected: {s.HookConnected}  seq: {s.Seq}  leaseTtlSec: {s.LeaseTtlSec}");
+                sb.AppendLine($"Providers: {s.Providers.Count}  Rows: {s.Rows.Count}  Tiles: {s.Tiles.Count}  truncated: {s.Truncated}");
+            }
+        }
+        catch { sb.AppendLine("Hub: diagnostics_read_failed"); }
+        sb.AppendLine($"MCP: running={App.Mcp.IsRunning} endpoint={App.Mcp.Endpoint ?? "-"} level={(App.Mcp.IsRunning ? "read_only" : "-")} tools={App.Mcp.Tools().Count}");
+        if (App.Mcp.LastErrorCode != null) sb.AppendLine("MCP last error: " + App.Mcp.LastErrorCode);
+        DiagStatusText.Text = sb.ToString();
+        var audit = App.Mcp.Audit();
+        DiagAuditText.Text = audit.Count == 0 ? Loc.T("adv_no_activity") :
+            string.Join("\n", audit.Reverse().Take(30).Select(a =>
+                $"{a.At.ToLocalTime():HH:mm:ss} {a.Tool} -> {a.ResultCode} ({a.ElapsedMs} ms, fp {a.TokenFingerprint})"));
+    }
+
+    private void DiagRowsToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_initializing) return;
+        bool old = App.Config.Current.V2ProviderRowsEnabled;
+        App.Config.Current.V2ProviderRowsEnabled = DiagRowsToggle.IsOn;
+        if (!App.Config.Save())
+        {
+            App.Config.Current.V2ProviderRowsEnabled = old;
+            _initializing = true; try { DiagRowsToggle.IsOn = old; } finally { _initializing = false; }
+        }
+    }
+    private void DiagTilesToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_initializing) return;
+        bool old = App.Config.Current.V2ProviderTilesEnabled;
+        App.Config.Current.V2ProviderTilesEnabled = DiagTilesToggle.IsOn;
+        if (!App.Config.Save())
+        {
+            App.Config.Current.V2ProviderTilesEnabled = old;
+            _initializing = true; try { DiagTilesToggle.IsOn = old; } finally { _initializing = false; }
+        }
+    }
 
 
 }
