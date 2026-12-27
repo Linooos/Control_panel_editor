@@ -157,3 +157,15 @@
   - NOT-RUN：High Contrast、125/150% DPI（共享单屏需注销，不强行）、错误/加载/离线/截断、Show/Copy/Rotate 实际动作、语言持久化重启、zh-CN×Dark 等。
   - 结束后已恢复 zh-CN/Light/1040×720/MCP off/端口 closed。证据索引见报告。
 - 上述 SDK/snapshot/UI 矩阵提交证据；P1 UI 修复在另一个 agent 进行中，P2 Gate 仍未关闭。
+
+### P1 复审缺陷修复（agent 实现，lead 复审构建/测试）
+
+- 修复 640 DIP 最小导航时标题与汉堡重叠：`MainWindow` 仅 `NavigationViewDisplayMode.Minimal` 给 `ContentFrame` 顶部加 48 DIP 安全区；Expanded/Compact 保持 0。
+- 修复英文 `Detach Takeover` 裁切：新增纯 Panel `src/app-v3/Controls/WrapPanel.cs`，Overview Engine 按钮改 WrapPanel；放不下整按钮换行，中文仍单行。
+- 补齐必填 UIA Name：`McpEnableToggle、MasterToggle、OpenControlCenterBtn、LangCombo、四个 Settings Toggle、Diagnostics两个 Toggle、Tiles/Custom 动态 Toggle、MaxRowsCombo、BrightnessModeCombo、Placement、Edit/Delete` 使用同一可见本地化标题。
+- 修复 MCP Space 关闭后焦点跳到汉堡：busy 时不再禁用 `McpEnableToggle`，Toggled _busy 只回显真实状态；页面仍加载且焦点跌出本页时保守恢复原 FocusState。
+- Lead 独立复跑：
+  - App build x64 Release **0 warnings/0 errors**，[v4-p1-fixes-build.log](../artifacts/build/v4-p1-fixes-build.log)。
+  - `tests/app-v3-mcp` **53/53 checks passed**，[test-v4-p1-mcp.log](../artifacts/test-v4-p1-mcp.log)。
+- 实机验证（agent）：640×720 四页标题在汉堡下方无重叠；EN Overview Detach 126×32 完整，两行；UIA 名称中英对应；Tab 聚焦 MCP Toggle，Space 连续两次 On→open / Off→closed 且焦点仍在开关；已恢复 zh-CN/Light/1040×720/MCP off/端口 closed，新二进制运行。截图证据 `artifacts/e2e/v4-p1-fix-*.png`（9 张），详细 [v4-p1-fixes.md](../docs/reviews/v4-p1-fixes.md)、[test-v4-p1-fixes.log](../artifacts/test-v4-p1-fixes.log)。
+- 未处理（记录已知）：EN 默认自定义按钮中文标题/EnergySaverAcOnly 英文回退、诊断 OnContent 中文、WinUI 系统中文 tooltip/UIA、High Contrast/DPI 缩放、完整矩阵重跑、兜底焦点恢复分支未单独造景。P1 Gate 仍有这些剩余项。

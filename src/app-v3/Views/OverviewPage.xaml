@@ -3,6 +3,7 @@
     x:Class="WinControlBar.App.Views.OverviewPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:WinControlBar.App.Controls"
     SizeChanged="Page_SizeChanged">
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -65,8 +66,8 @@
                             </StackPanel>
                         </Grid>
 
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button Style="{StaticResource AccentButtonStyle}" Click="OpenControlCenter_Click">
+                        <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
+                            <Button x:Name="OpenControlCenterBtn" Style="{StaticResource AccentButtonStyle}" Click="OpenControlCenter_Click">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <FontIcon Glyph="&#xE8A7;" FontSize="13" />
                                     <TextBlock x:Name="OvOpenCcText" Text="打开控制中心" />
@@ -74,7 +75,7 @@
                             </Button>
                             <Button x:Name="ResetHookBtn" Content="重置接管" Click="ResetHook_Click" />
                             <Button x:Name="DetachHookBtn" Content="退出接管" Click="DetachHook_Click" />
-                        </StackPanel>
+                        </controls:WrapPanel>
                     </StackPanel>
                 </Border>
             </StackPanel>

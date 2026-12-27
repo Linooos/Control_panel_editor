@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
@@ -159,6 +160,7 @@ public sealed partial class CustomActionsPage : Page
                 MinWidth = 0,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            AutomationProperties.SetName(sw, act.Title);
             bool revertingSw = false;
             sw.Toggled += async (_, _) =>
             {
@@ -183,6 +185,7 @@ public sealed partial class CustomActionsPage : Page
                 VerticalAlignment = VerticalAlignment.Center
             };
             ToolTipService.SetToolTip(editBtn, Loc.T("ca_edit"));
+            AutomationProperties.SetName(editBtn, Loc.T("ca_edit"));
             editBtn.Click += async (_, _) => await ShowActionEditorDialogAsync(act);
             Grid.SetColumn(editBtn, 3);
 
@@ -193,6 +196,7 @@ public sealed partial class CustomActionsPage : Page
                 VerticalAlignment = VerticalAlignment.Center
             };
             ToolTipService.SetToolTip(delBtn, Loc.T("ca_delete"));
+            AutomationProperties.SetName(delBtn, Loc.T("ca_delete"));
             delBtn.Click += (_, _) =>
             {
                 App.Config.Current.CustomActions.Remove(act);
@@ -217,6 +221,7 @@ public sealed partial class CustomActionsPage : Page
                 MinWidth = 96,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            AutomationProperties.SetName(placementCombo, Loc.T("ca_dlg_place"));
             placementCombo.Items.Add(Loc.T("ca_place_tile"));
             placementCombo.Items.Add(Loc.T("ca_place_footer"));
             placementCombo.SelectedIndex = act.Placement == "footer" ? 1 : 0;

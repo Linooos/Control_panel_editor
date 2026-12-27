@@ -14,6 +14,12 @@ namespace WinControlBar.App;
 
 public sealed partial class MainWindow : Window
 {
+    // In Minimal display mode (window narrower than CompactModeThresholdWidth) the
+    // NavigationView pane collapses into an overlay TogglePaneButton drawn at the
+    // top-left of the content area. Reserve that strip so page titles never sit
+    // underneath the hamburger button; Expanded/Compact layouts keep zero margin.
+    private const double MinimalNavigationSafeTop = 48;
+
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
 
@@ -84,7 +90,13 @@ public sealed partial class MainWindow : Window
 
         App.Injector.NotificationRequested += OnNotificationRequested;
         Loc.LanguageChanged += OnLanguageChanged;
-        NavView.Loaded += (_, _) => ApplyLanguage();
+        NavView.Loaded += (_, _) =>
+        {
+            ApplyLanguage();
+            ApplyNavigationSafeArea();
+        };
+        NavView.DisplayModeChanged += (_, _) => ApplyNavigationSafeArea();
+        NavView.SizeChanged += (_, _) => ApplyNavigationSafeArea();
         ApplyLanguage();
 
         if (startHidden)
@@ -93,6 +105,18 @@ public sealed partial class MainWindow : Window
         }
 
         ContentFrame.Navigate(typeof(OverviewPage));
+    }
+
+    private void ApplyNavigationSafeArea()
+    {
+        double top = NavView.DisplayMode == NavigationViewDisplayMode.Minimal
+            ? MinimalNavigationSafeTop
+            : 0;
+        var margin = new Thickness(0, top, 0, 0);
+        if (ContentFrame.Margin != margin)
+        {
+            ContentFrame.Margin = margin;
+        }
     }
 
     private void OnNotificationRequested(string title, string body) =>

@@ -1,5 +1,8 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using WinControlBar.App.Services;
 using Windows.ApplicationModel.DataTransfer;
 
@@ -39,6 +42,7 @@ public sealed partial class McpPage : Page
         McpDescText.Text = L("mcp_desc");
         McpStatusTitleText.Text = L("mcp_status_title");
         McpStatusDetailText.Text = L("mcp_status_detail");
+        AutomationProperties.SetName(McpEnableToggle, L("mcp_status_title"));
         McpPermissionTitleText.Text = L("mcp_permission_title");
         McpPermissionDetailText.Text = L("mcp_permission_detail");
         McpConnectionTitleText.Text = L("mcp_connection_title");
@@ -59,7 +63,10 @@ public sealed partial class McpPage : Page
     {
         bool on = App.Mcp.IsRunning;
         _syncing = true;
-        try { McpEnableToggle.IsOn = on; McpEnableToggle.IsEnabled = !_busy; }
+        // Keep the toggle enabled while a start/stop/rotate is in flight. Disabling
+        // it moved keyboard focus to the NavigationView hamburger button; the
+        // _busy guard in the Toggled handler ignores (and reverts) interim input.
+        try { McpEnableToggle.IsOn = on; }
         finally { _syncing = false; }
         McpStatusDetailText.Text = on ? L("mcp_status_on_detail") : L("mcp_status_off_detail");
         McpConnectionOffText.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
@@ -86,8 +93,10 @@ public sealed partial class McpPage : Page
     }
     private async void McpEnableToggle_Toggled(object sender, RoutedEventArgs e)
     {
-        if (_syncing || _busy) return;
+        if (_syncing) return;
+        if (_busy) { Sync(); return; }
         bool want = McpEnableToggle.IsOn;
+        FocusState priorFocus = McpEnableToggle.FocusState;
         _busy = true; Sync();
         try
         {
@@ -103,7 +112,33 @@ public sealed partial class McpPage : Page
                 _revealed = false; McpErrorBar.IsOpen = false;
             }
         }
-        finally { _busy = false; Sync(); }
+        finally
+        {
+            _busy = false; Sync();
+            RestoreToggleFocusIfLost(priorFocus);
+        }
+    }
+    private bool IsInsidePage(object? element)
+    {
+        if (element is not DependencyObject current) return false;
+        while (current != null)
+        {
+            if (ReferenceEquals(current, this)) return true;
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return false;
+    }
+    private void RestoreToggleFocusIfLost(FocusState priorFocus)
+    {
+        // Recovery path only: with the toggle no longer disabled this normally
+        // does nothing. Restore keyboard/programmatic focus only while this page
+        // is still loaded, the user has not moved focus to another page control,
+        // and focus fell out to navigation chrome (e.g. TogglePaneButton).
+        if (priorFocus == FocusState.Unfocused || !_loaded || XamlRoot == null) return;
+        if (McpEnableToggle.FocusState != FocusState.Unfocused) return;
+        var focused = FocusManager.GetFocusedElement(XamlRoot);
+        if (focused != null && IsInsidePage(focused)) return;
+        McpEnableToggle.Focus(priorFocus);
     }
     private void Reveal_Click(object sender, RoutedEventArgs e)
     {

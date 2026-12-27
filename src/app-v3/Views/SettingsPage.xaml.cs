@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using WinControlBar.App.Services;
 
@@ -67,6 +68,15 @@ public sealed partial class SettingsPage : Page
         DiagLegacyTitle.Text = Loc.T("adv_legacy_title");
         DiagRowsToggle.Header = Loc.T("adv_legacy_rows");
         DiagTilesToggle.Header = Loc.T("adv_legacy_tiles");
+        // The setting labels are sibling TextBlocks; mirror the localized visible
+        // text into AutomationProperties.Name so screen readers announce each use.
+        AutomationProperties.SetName(LangCombo, Loc.T("st_lang_label"));
+        AutomationProperties.SetName(AutoStartToggle, Loc.T("st_autostart_title"));
+        AutomationProperties.SetName(TrayToggle, Loc.T("st_tray_title"));
+        AutomationProperties.SetName(ShowTrayToggle, Loc.T("st_show_tray_title"));
+        AutomationProperties.SetName(RememberPosToggle, Loc.T("st_remember_pos_title"));
+        AutomationProperties.SetName(DiagRowsToggle, Loc.T("adv_legacy_rows"));
+        AutomationProperties.SetName(DiagTilesToggle, Loc.T("adv_legacy_tiles"));
     }
 
     private void LangCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

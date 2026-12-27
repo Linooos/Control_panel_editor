@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using WinControlBar.App.Models;
@@ -62,6 +63,8 @@ public sealed partial class TilesPage : Page
         ProbeBtn.Content = Loc.T("tl_probe");
         TlListTitleText.Text = Loc.T("tl_list_title");
         TlRescanText.Text = Loc.T("tl_rescan");
+        AutomationProperties.SetName(MaxRowsCombo, Loc.T("tl_max_rows_title"));
+        AutomationProperties.SetName(BrightnessModeCombo, Loc.T("tl_bright_title"));
     }
 
     private void RenderProbeResult()
@@ -150,6 +153,7 @@ public sealed partial class TilesPage : Page
                 MinWidth = 0,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            AutomationProperties.SetName(sw, tile.Title);
             sw.Toggled += (_, _) =>
             {
                 if (_initializing) return;

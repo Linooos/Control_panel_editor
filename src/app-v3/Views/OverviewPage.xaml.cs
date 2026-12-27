@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Runtime.InteropServices;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -72,6 +73,10 @@ public sealed partial class OverviewPage : Page
         OvOpenCcText.Text = Loc.T("ov_open_cc");
         ResetHookBtn.Content = Loc.T("ov_reset_hook");
         DetachHookBtn.Content = Loc.T("ov_detach_hook");
+        // The visible title/label is a sibling TextBlock, so give the interactive
+        // controls the same localized text as their accessible name.
+        AutomationProperties.SetName(MasterToggle, Loc.T("ov_enable_title"));
+        AutomationProperties.SetName(OpenControlCenterBtn, Loc.T("ov_open_cc"));
         OvPreviewTitleText.Text = Loc.T("ov_preview_title");
         OvPreviewDescText.Text = Loc.T("ov_preview_desc");
         UpdateCompatWarning();
