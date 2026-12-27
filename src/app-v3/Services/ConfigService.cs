@@ -196,7 +196,15 @@ public sealed class ConfigService
     public bool ResetDefaults()
     {
         var previous = Current;
-        Current = new AppConfig();
+        // Factory defaults follow a concrete persisted language: the App resets
+        // to the OS default language, and default action titles are generated
+        // for that same language so the first frame after the reset is coherent.
+        string defaultLanguage = Loc.DetectDefaultLanguage();
+        Current = new AppConfig
+        {
+            Language = defaultLanguage,
+            CustomActions = AppConfig.CreateDefaultCustomActions(defaultLanguage)
+        };
         if (Save(notifyHook: true)) return true;
         Current = previous;
         return false;
@@ -212,17 +220,18 @@ public sealed class ConfigService
         }
     }
 
-    public List<KnownTileInfo> GetMergedTiles()
+    public List<KnownTileInfo> GetMergedTiles(string? discoveredPathOverride = null)
     {
+        string discoveredPath = discoveredPathOverride ?? DiscoveredPath;
         var map = BuiltInCatalog.ToDictionary(t => t.Id, t => t, StringComparer.OrdinalIgnoreCase);
         var result = new List<KnownTileInfo>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         try
         {
-            if (File.Exists(DiscoveredPath))
+            if (File.Exists(discoveredPath))
             {
-                var json = File.ReadAllText(DiscoveredPath);
+                var json = File.ReadAllText(discoveredPath);
                 var discovered = JsonSerializer.Deserialize<List<DiscoveredTile>>(json);
                 if (discovered != null && discovered.Count > 0)
                 {
@@ -243,12 +252,16 @@ public sealed class ConfigService
                         }
                         else
                         {
+                            // Discovered-only quick actions still go through the
+                            // same localization map (e.g. EnergySaverAcOnly);
+                            // unknown ids keep the system title and generic note.
+                            string discoveredTitle = string.IsNullOrWhiteSpace(d.Title) ? d.Id : d.Title;
                             result.Add(new KnownTileInfo
                             {
                                 Id = d.Id,
-                                Title = string.IsNullOrWhiteSpace(d.Title) ? d.Id : d.Title,
+                                Title = Loc.TileTitle(d.Id, discoveredTitle),
                                 Glyph = "\uE713",
-                                Description = Loc.T("tl_discovered_desc")
+                                Description = Loc.TileDesc(d.Id, Loc.T("tl_discovered_desc"))
                             });
                         }
                     }

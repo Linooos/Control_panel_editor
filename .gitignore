@@ -43,3 +43,7 @@ tests/app-v3-mcp/bin/
 tests/app-v3-mcp/obj/
 tests/app-v4-model/bin/
 tests/app-v4-model/obj/
+tests/app-v4-client/bin/
+tests/app-v4-client/obj/
+tests/app-v4-l10n/bin/
+tests/app-v4-l10n/obj/

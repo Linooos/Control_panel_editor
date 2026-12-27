@@ -68,6 +68,13 @@ public sealed partial class SettingsPage : Page
         DiagLegacyTitle.Text = Loc.T("adv_legacy_title");
         DiagRowsToggle.Header = Loc.T("adv_legacy_rows");
         DiagTilesToggle.Header = Loc.T("adv_legacy_tiles");
+        // ToggleSwitch On/Off text is framework-provided and follows the OS
+        // display language unless set explicitly. App-owned diagnostic toggles
+        // follow the in-app language instead.
+        DiagRowsToggle.OnContent = Loc.T("common_on");
+        DiagRowsToggle.OffContent = Loc.T("common_off");
+        DiagTilesToggle.OnContent = Loc.T("common_on");
+        DiagTilesToggle.OffContent = Loc.T("common_off");
         // The setting labels are sibling TextBlocks; mirror the localized visible
         // text into AutomationProperties.Name so screen readers announce each use.
         AutomationProperties.SetName(LangCombo, Loc.T("st_lang_label"));
@@ -85,7 +92,11 @@ public sealed partial class SettingsPage : Page
         if (LangCombo.SelectedItem is ComboBoxItem cbi && cbi.Tag is string tag)
         {
             App.Config.Current.Language = tag;
-            App.Config.Save(notifyHook: false);
+            // Translate untouched factory default button titles before saving so
+            // the persisted file and the Hook see the new language immediately.
+            // User-renamed titles are left alone by the helper.
+            bool titlesChanged = DefaultActionLocalization.LocalizeDefaultActions(App.Config.Current.CustomActions, tag);
+            App.Config.Save(notifyHook: titlesChanged);
             Loc.SetLanguage(tag);
         }
     }

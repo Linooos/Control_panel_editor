@@ -555,12 +555,12 @@ public sealed partial class CustomActionsPage : Page
 
         if (existing != null)
         {
-            existing.Title = finalTitle;
+            // Any title edit, target change or action-type change makes the title
+            // user data; only an untouched factory default keeps following Loc.
+            DefaultActionLocalization.ApplyUserEdit(existing, finalTitle, actionType, finalTarget);
             existing.Glyph = selectedGlyph;
             existing.IconDarkPath = selectedDarkPath;
             existing.IconLightPath = selectedLightPath;
-            existing.ActionType = actionType;
-            existing.Target = finalTarget;
             existing.Placement = finalPlacement;
             existing.RunAsAdmin = finalRunAsAdmin;
             existing.CloseBeforeExecute = finalClose;
@@ -571,6 +571,7 @@ public sealed partial class CustomActionsPage : Page
             {
                 Id = Guid.NewGuid().ToString("N")[..8],
                 Title = finalTitle,
+                DefaultTitleKey = null,
                 Glyph = selectedGlyph,
                 IconDarkPath = selectedDarkPath,
                 IconLightPath = selectedLightPath,

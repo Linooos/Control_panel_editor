@@ -45,6 +45,15 @@ public partial class App : Application
         InitializeComponent();
         Config = new ConfigService();
         Loc.SetLanguage(Config.Current.Language, raiseEvent: false);
+        // Configs written before defaultTitleKey existed still hold a title in
+        // whichever language created them. Reconcile untouched factory defaults
+        // with the persisted UI language; customized titles stay as-is. Do not
+        // save over a damaged main config while it is being recovered.
+        if (Config.LastLoadError == null
+            && DefaultActionLocalization.LocalizeDefaultActions(Config.Current.CustomActions, Loc.CurrentLanguage))
+        {
+            Config.Save(notifyHook: false);
+        }
         Injector = new HookInjectorService(Config);
         // Always constructed stopped/read-only. Never auto-started by startup or --background.
         Mcp = new McpRuntimeService();

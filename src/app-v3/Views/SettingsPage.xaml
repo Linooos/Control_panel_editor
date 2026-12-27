@@ -141,8 +141,8 @@
                     <TextBlock x:Name="DiagAuditText" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                     <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
                     <TextBlock x:Name="DiagLegacyTitle" Text="旧版 Provider 显示兼容" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                    <ToggleSwitch x:Name="DiagRowsToggle" Header="在控制中心显示旧版 Provider 行" Toggled="DiagRowsToggle_Toggled" />
-                    <ToggleSwitch x:Name="DiagTilesToggle" Header="在控制中心显示旧版 Provider 磁贴" Toggled="DiagTilesToggle_Toggled" />
+                    <ToggleSwitch x:Name="DiagRowsToggle" Header="在控制中心显示旧版 Provider 行" OnContent="开" OffContent="关" Toggled="DiagRowsToggle_Toggled" />
+                    <ToggleSwitch x:Name="DiagTilesToggle" Header="在控制中心显示旧版 Provider 磁贴" OnContent="开" OffContent="关" Toggled="DiagTilesToggle_Toggled" />
                 </StackPanel>
             </Expander>
 </StackPanel>

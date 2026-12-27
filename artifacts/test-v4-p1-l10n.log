@@ -1,0 +1,74 @@
+v4 P1 英文界面残留修复 — 构建 / 自动化测试日志
+日期：2026-12-27 20:36–20:50（宿主机本地时间，+08:00）
+范围：只改 src/app-v3 本地化/默认数据/相关 App sources 与新增 tests/app-v4-l10n；
+      未改后端/Hook、未改其他文档、未 git commit、未写 attribution/license。
+      （工作区同时存在 csharp-v4-client 的未提交改动 V4HubClient.cs/tests/app-v4-client；本日志的 App 构建包含当时共享工作树内容，未部署 VM。）
+
+================================================================
+1. 新增/修改的纯逻辑与自动化测试工程
+================================================================
+新增 tests/app-v4-l10n/AppV4L10nTests.csproj（net10.0 console）：
+  链接 src/app-v3/Services/Loc.cs
+       src/app-v3/Services/DefaultActionLocalization.cs
+       src/app-v3/Services/ConfigService.cs
+       src/app-v3/Models/AppConfig.cs
+新增 tests/app-v4-l10n/Program.cs：89 项断言，覆盖：
+  [1] Loc.NormalizeLanguage 大小写/空值/非法值回退；DefaultActionTitle 显式语言为纯查询；未知 key 原样返回。
+  [2] AppConfig.CreateDefaultCustomActions：zh-CN 仍为 截屏/锁屏/熄屏/任务管理器；en-US 为 Screenshot/Lock/Screen off/Task Manager；
+      新用户 en 默认英文；除 Title/DefaultTitleKey 外全部字段（Id/Target/Placement/Enabled/CloseBeforeExecute/Glyph）不变。
+  [3] 未自定义默认按钮 zh→en→zh 翻译且幂等；显式目标语言不改 Loc.CurrentLanguage。
+  [4] 旧版 config（zh 标题、无 defaultTitleKey）切 en：按 factory id+target+已知默认标题识别并翻译，写入 defaultTitleKey；
+      未知顶层/动作字段经序列化往返仍保留；不向自定义项写出 "defaultTitleKey": null。
+  [5] 用户改过标题：旧版重命名动作（无 marker）切中英文均保持；用户新增/重加的内置动作即使标题相同也不被翻译；
+      别的内置动作默认标题不会被误认；stale marker 被清除且保留标题。
+  [6] 编辑对话框：标题未改且类型/目标仍为同一内置动作 → 保留默认标记，仍随语言切换；
+      改标题 / 改类型 / 改目标（哪怕新标题与另一默认标题相同）→ 清除 marker，标题粘住不再翻译；
+      旧版默认项原样保存后获得 marker 并可翻译。
+  [7] EnergySaverAcOnly：en TileTitle=Energy saver (AC only)、TileDesc=Reduce energy use when running on AC power；
+      通用 EnergySaver id 也有英文文案；未知 id 保留系统回退；zh 仍返回系统标题/描述回退。
+  [8] common_on/common_off：en On/Off，zh 开/关；st_remember_pos_title：en "Remember scroll position"，zh "保留位置"。
+  [9] ConfigService.ResetDefaults（临时目录 + 临时 CurrentUICulture=en-US）：重置后 Language 持久化为 en-US，
+      默认按钮同步为英文并带 marker，重新加载后仍一致。
+  [10] ConfigService.GetMergedTiles(discoveredPathOverride) 集成路径：发现文件里只有 EnergySaverAcOnly 时，
+       en 走 TileTitle/TileDesc 映射而非通用 Discovered... 回退；未知 tile 保持系统标题与通用说明；zh 行为不变。
+
+================================================================
+2. 自动化测试结果（本地 SDK：.runtime\dotnet\dotnet.exe 10.0.100）
+================================================================
+环境：DOTNET_ROOT=.runtime\dotnet；NUGET_PACKAGES=.runtime\nuget；
+      DOTNET_CLI_HOME=.runtime；DOTNET_MULTILEVEL_LOOKUP=0
+
+[2.1 新增 L10n 测试]
+命令：.runtime\dotnet\dotnet.exe run --project tests/app-v4-l10n/AppV4L10nTests.csproj -c Release
+结果：v4 P1 l10n: 89/89 checks passed
+EXIT=0
+
+[2.2 现有配置持久化回归]
+命令：.runtime\dotnet\dotnet.exe run --project tests/app-v3-config/ConfigDurabilityTests.csproj -c Release
+结果：v3 config durability: 29/29 checks passed
+EXIT=0
+
+[2.3 现有 MCP 基线回归]
+命令：.runtime\dotnet\dotnet.exe run --project tests/app-v3-mcp/McpTests.csproj -c Release --no-restore
+结果：v4 P1 MCP baseline: 53/53 checks passed
+EXIT=0
+
+================================================================
+3. App 构建（0 warnings / 0 errors）
+================================================================
+命令：.runtime\dotnet\dotnet.exe build src/app-v3/WinControlBar.App.csproj -c Release -p:Platform=x64 --no-restore
+结果：
+  WinControlBar.App -> src\app-v3\bin\x64\Release\net10.0-windows10.0.22621.0\win-x64\WinControlBar.dll
+  已成功生成。
+      0 个警告
+      0 个错误
+  EXIT=0
+产物：WinControlBar.dll 871,936 bytes，LastWriteTime 2026-12-27 20:49:25，
+      SHA-256 41CCA9DE55CD459F1D4B3D27189DD13CBDF4FC1183342A6B5240AB213E06DE85。
+说明：仅宿主本地构建，未 publish/zip，未部署到任何 VM；该 DLL 同时包含当时共享工作区的其他未提交源码。
+
+================================================================
+4. 实机验证状态
+================================================================
+未实机：本轮只做了纯逻辑自动化测试与 App Release 构建；未在 Windows 11 clone VM 部署/点击/截图。
+原因：避免与共享工作区/共享 VM 上并行任务的部署状态互相覆盖；将由 lead 统一发布后按 docs/reviews/v4-p1-l10n.md §5 步骤验收。

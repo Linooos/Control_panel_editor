@@ -169,3 +169,18 @@
   - `tests/app-v3-mcp` **53/53 checks passed**，[test-v4-p1-mcp.log](../artifacts/test-v4-p1-mcp.log)。
 - 实机验证（agent）：640×720 四页标题在汉堡下方无重叠；EN Overview Detach 126×32 完整，两行；UIA 名称中英对应；Tab 聚焦 MCP Toggle，Space 连续两次 On→open / Off→closed 且焦点仍在开关；已恢复 zh-CN/Light/1040×720/MCP off/端口 closed，新二进制运行。截图证据 `artifacts/e2e/v4-p1-fix-*.png`（9 张），详细 [v4-p1-fixes.md](../docs/reviews/v4-p1-fixes.md)、[test-v4-p1-fixes.log](../artifacts/test-v4-p1-fixes.log)。
 - 未处理（记录已知）：EN 默认自定义按钮中文标题/EnergySaverAcOnly 英文回退、诊断 OnContent 中文、WinUI 系统中文 tooltip/UIA、High Contrast/DPI 缩放、完整矩阵重跑、兜底焦点恢复分支未单独造景。P1 Gate 仍有这些剩余项。
+
+### P1 后续 — 英文默认按钮/节能卡片/诊断开关本地化
+
+- 新增 `src/app-v3/Services/DefaultActionLocalization.cs`；`CustomActionItem.DefaultTitleKey` 保留未知字段兼容，出厂默认（screenshot/lock/screenoff/taskmgr）标题随语言切换，用户改标题/类型/目标后粘性保留；旧 config 按固定 id+builtin target+中英默认标题迁移；App 启动与语言切换调用；ResetDefaults 使用 OS 默认语言生成对应标题。Hook 仅在标题实际变化时重载。
+- `Loc` 增加 `EnergySaverAcOnly/EnergySaver` 英文标题/描述；`ConfigService.GetMergedTiles` 对 discovered-only 也走本地化映射；诊断开关显式本地化 On/Off；英文 `Remember scroll position` 大小写统一。
+- 新增 `tests/app-v4-l10n`：**89/89 checks passed**；`tests/app-v3-config` **29/29**；`tests/app-v3-mcp` **53/53**；App 构建 **0 warnings/0 errors**。日志 [test-v4-p1-l10n.log](../artifacts/test-v4-p1-l10n.log)，设计/人工验收步骤 [v4-p1-l10n.md](../docs/reviews/v4-p1-l10n.md)。
+- **未部署 VM 实机**：本轮仅宿主自动化和构建，尚未在 clone 截图英文默认按钮/节能卡片/诊断 On Off；中文默认按钮数据过渡已由逻辑测试而实机未跑。
+
+### P2 — App 只读 v4 客户端与真实 Hub 集成
+
+- 新增 `src/app-v3/Services/V4HubClient.cs`：只读 `readToken`，GET `/v4/catalog` 与 `/v4/snapshot`；discovery `WCB_V4_HUB_FILE→WCB_V2_HUB_FILE→LocalAppData` 容错；禁代理/重定向；限制 64KiB discovery/256KiB snapshot/128KiB catalog；状态 NoDiscovery/InvalidDiscovery/Unauthorized/Unavailable/Incompatible/Ok；强类型 `V4SnapshotView/V4ProviderView/V4GroupView/V4ItemView/V4PropsView/V4PendingView`；group/item/props 走 `ControlV4Validator`，pending 独立闭集并验证类型/kind/量化。
+- 新增 `tests/app-v4-client`：**18 passed / 0 failed**，覆盖 ok snapshot/catalog、坏 discovery、只带 write token、401/503/500/连接失败/超时/取消、302 不跟随、响应超限与边界、未知字段/版本、pending 非法、token 不泄露。日志 [test-v4-csharp-client.log](../artifacts/test-v4-csharp-client.log)。
+- `tests/app-v4-client/live_hub_check.py` 真实 Python Hub + wcb.v4 SDK 发布 group 并产生 toggle/commit pending，C# 客户端 readToken 读取 catalog/snapshot 成功；日志确认仅 GET catalog/snapshot；[test-v4-csharp-client-live.log](../artifacts/test-v4-csharp-client-live.log)。
+- 未接 App 页面渲染（P1 App 仍读取 legacy v2 投影，不显示 v4 groups）；只读客户端已准备供 P3/v4 UI 使用。当前客户端只接受全局 snapshot，不带 `?provider=` 过滤。
+- 本轮结束前 P2 Gate 仍差：legacy v2→v4 适配策略实施、v4 lease/TTL/fencing（当前仅 online 布尔）、Hook v4 snapshot 实际接入 DLL/bridge/渲染、真实 App v4 展示与 P3 原语。不得宣称 Gate P2 完成。

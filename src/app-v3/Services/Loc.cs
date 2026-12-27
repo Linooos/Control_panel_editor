@@ -19,17 +19,33 @@ public static class Loc
         return name.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ? ZhCn : EnUs;
     }
 
+    public static string NormalizeLanguage(string? lang) =>
+        string.Equals(lang, EnUs, StringComparison.OrdinalIgnoreCase) ? EnUs
+        : string.Equals(lang, ZhCn, StringComparison.OrdinalIgnoreCase) ? ZhCn
+        : DetectDefaultLanguage();
+
     public static void SetLanguage(string? lang, bool raiseEvent = true)
     {
-        string normalized = string.Equals(lang, EnUs, StringComparison.OrdinalIgnoreCase) ? EnUs
-                          : string.Equals(lang, ZhCn, StringComparison.OrdinalIgnoreCase) ? ZhCn
-                          : DetectDefaultLanguage();
+        string normalized = NormalizeLanguage(lang);
         if (_lang == normalized && raiseEvent) return;
         _lang = normalized;
         if (raiseEvent) LanguageChanged?.Invoke();
     }
 
     public static string T(string key) => IsZh ? GetZh(key) : GetEn(key);
+
+    // Title of a factory-shipped built-in custom action for the requested
+    // language (or the current UI language when omitted). Pure lookup: it does
+    // not mutate CurrentLanguage, so legacy config titles can be migrated
+    // during startup before any page is created.
+    public static string DefaultActionTitle(string builtinKey, string? language = null)
+    {
+        string key = "ca_default_" + builtinKey;
+        string title = string.Equals(NormalizeLanguage(language ?? _lang), ZhCn, StringComparison.OrdinalIgnoreCase)
+            ? GetZh(key)
+            : GetEn(key);
+        return title == key ? builtinKey : title;
+    }
 
     private static string GetZh(string k) => k switch
     {
@@ -262,6 +278,10 @@ public static class Loc
         "ca_dlg_target" => "目标参数",
         "ca_dlg_target_ph" => "calc.exe / ms-screenclip: / lock",
         "ca_dlg_custom_def" => "自定义",
+        "ca_default_screenshot" => "截屏",
+        "ca_default_lock" => "锁屏",
+        "ca_default_screenoff" => "熄屏",
+        "ca_default_taskmgr" => "任务管理器",
         "ca_dlg_add" => "添加",
         "ca_dlg_save" => "保存",
         "ca_dlg_cancel" => "取消",
@@ -278,6 +298,9 @@ public static class Loc
         "ca_icon_10" => "计算器",
         "ca_icon_11" => "记事本",
         "ca_icon_12" => "星标",
+
+        "common_on" => "开",
+        "common_off" => "关",
 
         "st_title" => "应用设置",
         "st_lang_label" => "语言/Language",
@@ -532,6 +555,10 @@ public static class Loc
         "ca_dlg_target" => "Target",
         "ca_dlg_target_ph" => "calc.exe / ms-screenclip: / lock",
         "ca_dlg_custom_def" => "Custom",
+        "ca_default_screenshot" => "Screenshot",
+        "ca_default_lock" => "Lock",
+        "ca_default_screenoff" => "Screen off",
+        "ca_default_taskmgr" => "Task Manager",
         "ca_dlg_add" => "Add",
         "ca_dlg_cancel" => "Cancel",
         "ca_icon_0" => "Screenshot / Camera",
@@ -548,6 +575,9 @@ public static class Loc
         "ca_icon_11" => "Notepad",
         "ca_icon_12" => "Star",
 
+        "common_on" => "On",
+        "common_off" => "Off",
+
         "st_title" => "Settings",
         "st_lang_label" => "Language",
         "st_lang_desc" => "Choose interface display language (applies immediately)",
@@ -557,7 +587,7 @@ public static class Loc
         "st_tray_desc" => "Keep watching ShellHost in the background after closing the window",
         "st_show_tray_title" => "Show tray icon",
         "st_show_tray_desc" => "Display the WinControlBar icon and menu in the system tray",
-        "st_remember_pos_title" => "Remember Scroll Position",
+        "st_remember_pos_title" => "Remember scroll position",
         "st_remember_pos_desc" => "Keep the last scroll position when reopened; resets to top on close when turned off",
         "st_data_title" => "Data & Maintenance",
         "st_data_dir_fmt" => "Config & log folder: {0}",
@@ -585,6 +615,8 @@ public static class Loc
         "Microsoft.QuickAction.NearShare" => "Nearby sharing",
         "Microsoft.QuickAction.RotationLock" => "Rotation lock",
         "Microsoft.QuickAction.Vpn" => "VPN",
+        "Microsoft.QuickAction.EnergySaverAcOnly" => "Energy saver (AC only)",
+        "Microsoft.QuickAction.EnergySaver" => "Energy saver",
         _ => fallback
     };
 
@@ -603,6 +635,8 @@ public static class Loc
         "Microsoft.QuickAction.NearShare" => "Share files over local network",
         "Microsoft.QuickAction.RotationLock" => "Lock screen orientation on tablets/2-in-1s",
         "Microsoft.QuickAction.Vpn" => "Quick access to system VPN",
+        "Microsoft.QuickAction.EnergySaverAcOnly" => "Reduce energy use when running on AC power",
+        "Microsoft.QuickAction.EnergySaver" => "Reduce energy use",
         _ => fallback
     };
 }

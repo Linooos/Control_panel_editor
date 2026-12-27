@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using WinControlBar.App.Services;
 
 namespace WinControlBar.App.Models;
 
@@ -10,6 +11,13 @@ public sealed class CustomActionItem
 
     [JsonPropertyName("title")]
     public string Title { get; set; } = "自定义按钮";
+
+    // Stable key ("screenshot" / "lock" / "screenoff" / "taskmgr") while this
+    // action is still a factory default whose title follows the UI language.
+    // Absent or null means the title belongs to the user and is never translated.
+    [JsonPropertyName("defaultTitleKey")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DefaultTitleKey { get; set; }
 
     [JsonPropertyName("glyph")]
     public string Glyph { get; set; } = "\uE722";
@@ -95,12 +103,13 @@ public sealed class AppConfig
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 
-    public static List<CustomActionItem> CreateDefaultCustomActions() => new()
+    public static List<CustomActionItem> CreateDefaultCustomActions(string? language = null) => new()
     {
         new CustomActionItem
         {
             Id = "screenshot",
-            Title = "截屏",
+            Title = Loc.DefaultActionTitle("screenshot", language),
+            DefaultTitleKey = "screenshot",
             Glyph = "\uE722",
             ActionType = "builtin",
             Target = "screenshot",
@@ -111,7 +120,8 @@ public sealed class AppConfig
         new CustomActionItem
         {
             Id = "lock",
-            Title = "锁屏",
+            Title = Loc.DefaultActionTitle("lock", language),
+            DefaultTitleKey = "lock",
             Glyph = "\uE72E",
             ActionType = "builtin",
             Target = "lock",
@@ -122,7 +132,8 @@ public sealed class AppConfig
         new CustomActionItem
         {
             Id = "screenoff",
-            Title = "熄屏",
+            Title = Loc.DefaultActionTitle("screenoff", language),
+            DefaultTitleKey = "screenoff",
             Glyph = "\uE7F4",
             ActionType = "builtin",
             Target = "screenoff",
@@ -133,7 +144,8 @@ public sealed class AppConfig
         new CustomActionItem
         {
             Id = "taskmgr",
-            Title = "任务管理器",
+            Title = Loc.DefaultActionTitle("taskmgr", language),
+            DefaultTitleKey = "taskmgr",
             Glyph = "\uE9D9",
             ActionType = "builtin",
             Target = "taskmgr",
