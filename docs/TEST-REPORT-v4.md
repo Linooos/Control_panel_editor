@@ -220,3 +220,35 @@
   - Agent 验证：App build 0 warnings/errors；P4 UI loader harness 21/21；source assertions 81/81；l10n 89/89；lead 重跑 App build 0 warnings/errors、MCP 55/55+231/231、draft 54/54、l10n 89/89、client 18/18。
   - 报告 [v4-p4-ui.md](../docs/reviews/v4-p4-ui.md)；日志 `test-v4-p4-ui-loader.log`、`test-v4-p4-ui-source.log`、`test-v4-p4-ui-l10n.log`、`test-v4-p4-mcp.log`、`build/v4-p4-ui-build.log`。
 - **未实机**：P4 MCP 工具/权限 UI 与草稿预览尚未 publish/deploy clone、未做真实 Agent → 草稿 → App 截图 E2E；预览仅为示意不等同 P3 原生模板；无审批/安装/运行/后端绑定；list summary/只读零目录/权限会话重置已自动测试。P4 Gate 仍未完整关闭。
+
+### P3 — v4 Hook 原生原语首次真实集成与 E2E
+
+- 新 C++/WinRT 模块：
+  - `deck_v4_model.h/.cpp`：v4 状态模型/typed props/event JSON（纯 C++，v4_model_tests 289 PASS）。
+  - `deck_v4_poll.h/.cpp`：WinHTTP 350ms 轮询 sibling `hub.json` + readToken GET `/v4/snapshot`；读 `bridge.json` bridgeToken POST `/v4/bridge/events?provider=`；不读取/记录 provider write token。
+  - `deck_primitives_v4.h/.cpp`：7 原语视觉工厂与本地交互：Button/StateButton/SplitStateButton/Icon/Text/Slider/SliderTrailingButton；原生 WinUI 控件，不加载 XAML/脚本；Slider 本地预览+change/commit、按钮目标值不乐观更新、pending 用静态“…”标记（放弃 ProgressRing 调试降级）、split more 独立 pending、reset_preview。
+  - `deck_v4_renderer.h/.cpp`：五模板 L1Grid 独立事务行、legacy priority 自动卸载/恢复、primitive event/ack/pending 更新、RowsAttached 修正（为修复每120ms重建误判，判断已下移 SlidersGroup row=sgRow+groups）。
+  - `hook_tap.cpp` 接入 v4 UI timer(120ms)/start/shutdown/RemoveCustomUI/legacy priority；`build_hook.bat` 加入新 cpp/winhttp。
+- Hub additive security route：`POST /v4/bridge/events?provider=<pid>`，仅 `X-WCB-Bridge-Token`（bridge.json 中的 bridge token，constant-time）认证；write/read bearer 均不可用；仅给 Hook 转发标准 Renderer event，不绕过 runtime 归属/opId/Authority 检查。16 route checks PASS。
+- 实际修复的根因：
+  1. 首次创建 v4.slider 时 ShellHost AV：primitives 多个 Visual 成员用 `{nullptr}` 未赋值即解引用；改默认构造激活并收敛 Slider 事件绑定/移除不必要 WinRT 属性后解决；实机无崩溃。
+  2. v4 每 120ms 重建：RowsAttached 错把已下移的 SliderGroup 当前 row 与原始 sgRow 比较；改 sgRow+groups.size 后稳定 mounted_count=1。
+- 最终 MSVC 编译（guest build_hook.bat x64，exit0）：
+  - `WinControlBar.Hook-v4-p3-final.dll` 1,225,216 bytes，SHA-256 `B5EFEE6E407DD5B3939E822DA76B8D668F9A951BDBE54B8E7C64CA0B17BA7467`，已归档。
+  - 日志 [v4-hook-msvc.log](../artifacts/build/v4-hook-msvc.log)、[v4-hook-native-tests-msvc.log](../artifacts/build/v4-hook-native-tests-msvc.log)。
+- Native 测试（guest MSVC 最终源码）：v4_model **289 PASS**、v2_layout **2658 PASS**、v4_control **455 PASS**、v4_snapshot **307 PASS**、v4_primitives **428 PASS**。
+- 真机 E2E（clone 最终 DLL）：
+  - Hub v4 provider（5 模板/5 groups/14 items）发布；Hook 日志 `v4_rows_mounted groups=5 items=14 insertRow=1 hostW=358 theme=1`，mounted_count=1 稳定；截图 [v4-p3-final-control-center.png](../artifacts/e2e/v4-p3-final-control-center.png)、[v4-p3-final-interacted.png](../artifacts/e2e/v4-p3-final-interacted.png) 可见 5 模板/7 原语：Fan slider、Fan state、Action Run、WiFi split、All systems ready/Details。
+  - 闭环事件（最终日志 [v4-p3-final-hook.log](../artifacts/e2e/v4-p3-final-hook.log)、provider记录 [v4-p3-provider-events.jsonl](../artifacts/e2e/v4-p3-provider-events.jsonl)）：
+    - Power toggle(false) → provider ack → snapshot rev3 checked=False。
+    - duty slider commit 100.0 → ack → snapshot rev3 value=100。
+    - trail toggle ack；level slider commit 7 ack；Run click ephemeral；split more ephemeral 均达 provider/处理。
+- **P3/S1/S2 仍未完全关闭**：
+  - Info row Details 按钮两次点击未达 provider（同 Button 的 Run 成功，疑右侧裁剪/命中区）；未解决。
+  - 物理 Thumb 拖拽未复现，仅轨道点击 commit 成功；Change 实时预览/键盘/取消路径仅单测。
+  - pending 使用静态“…”而非动画 spinner；disabled/busy/offline/超时恢复/legacy 同屏优先级只单测/代码路径，未实机逐项。
+  - 仅 Light 主题、中文环境、默认 DPI；Dark/HC/125/150% 未跑；S1 未关闭。
+  - S2 故障注入/100次开关/退出接管/ShellHost重启/冲突回滚未完成。
+  - 4 个 fan v4 行渲染在 Control Center 出现明显横向裁剪/紧凑（截图中右侧文字 `auto`、`Quick action` 等可见/部分），尚未达到原生视觉验收；不宣称 S1 通过。
+  - 与 legacy v2 同屏只做优先级代码/单测；真实 legacy 与 v4 混合 Provider 未完全验证。
+- 最终提交与最终 DLL/截图为准；调试阶段 crash/重建日志仅作取证保留。

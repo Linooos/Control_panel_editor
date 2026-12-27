@@ -1,0 +1,418 @@
+// Pure-logic tests for deck_primitives_v4's props parser, slider quantizer,
+// value formatter, text checks and generated ids.
+//
+// The primitive implementation is C++/WinRT, so this console test links the
+// implementation object compiled with WCBV4_PRIMITIVES_TESTING and windowsapp.lib.
+// Only pure helper functions are called; no XAML runtime is started.
+//
+// Guest/Windows build example (from the repository root, in a VS dev prompt):
+//   cl /nologo /std:c++20 /utf-8 /EHsc /O2 /MD /DWCBV4_PRIMITIVES_TESTING ^
+//       /I src\renderer-v2\Hook /c src\renderer-v2\Hook\deck_primitives_v4.cpp ^
+//       /Fo:%TEMP%\deck_primitives_v4_test.obj
+//   cl /nologo /std:c++20 /utf-8 /EHsc /O2 /MD tests\native\v4_primitives_tests.cpp ^
+//       %TEMP%\deck_primitives_v4_test.obj /Fe:%TEMP%\v4_primitives_tests.exe ^
+//       /link windowsapp.lib
+//   %TEMP%\v4_primitives_tests.exe
+
+#include <cmath>
+#include <cstddef>
+#include <cstdio>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace wcbv4::detail {
+
+struct PropsTestView {
+    bool valid = false;
+    bool visible = true;
+    bool enabled = true;
+    bool busy = false;
+    bool checked = false;
+    bool has_label = false;
+    std::string label;
+    bool has_glyph = false;
+    std::string glyph;
+    std::string variant;
+    std::string more_glyph;
+    bool more_enabled = true;
+    std::string icon_size;
+    std::string tone;
+    std::string text;
+    std::string typography;
+    int max_lines = 0;
+    double min = 0.0;
+    double max = 0.0;
+    double step = 0.0;
+    double value = 0.0;
+    std::string unit;
+    bool show_value = true;
+    std::string mode;
+    std::string automation_name;
+    std::string status_text;
+};
+
+bool ParsePropsForTest(std::string_view kind, std::string_view raw, PropsTestView* out);
+double QuantizeForTest(double min, double max, double step, double raw);
+std::string FormatSliderForTest(double value, double step, const std::string& unit);
+bool IsIdTokenForTest(std::string_view s);
+bool ValidPlainTextForTest(std::string_view s, std::size_t max_scalars, bool allow_empty,
+                           bool allow_lf);
+std::string BuiltinOpIdForTest();
+std::string BuiltinGestureIdForTest();
+
+} // namespace wcbv4::detail
+
+using wcbv4::detail::PropsTestView;
+
+static int g_fails = 0;
+static long long g_checks = 0;
+
+#define CHECK(expr)                                                                   \
+    do {                                                                              \
+        ++g_checks;                                                                   \
+        if (!(expr)) {                                                                \
+            std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #expr);                \
+            ++g_fails;                                                                \
+        }                                                                             \
+    } while (0)
+
+static bool Near(double a, double b) { return std::fabs(a - b) <= 1e-9; }
+
+static bool Accept(std::string_view kind, std::string_view raw, PropsTestView* out = nullptr,
+                   const char* label = "") {
+    PropsTestView v;
+    const bool ok = wcbv4::detail::ParsePropsForTest(kind, raw, &v);
+    ++g_checks;
+    if (!ok) {
+        std::printf("FAIL [%s] expected accept: %s\n", label, std::string(raw).c_str());
+        ++g_fails;
+    } else if (out) {
+        *out = std::move(v);
+    }
+    return ok;
+}
+
+static void Reject(std::string_view kind, std::string_view raw, const char* label = "") {
+    PropsTestView v;
+    const bool ok = wcbv4::detail::ParsePropsForTest(kind, raw, &v);
+    ++g_checks;
+    if (ok) {
+        std::printf("FAIL [%s] expected reject: %s\n", label, std::string(raw).c_str());
+        ++g_fails;
+    }
+    ++g_checks;
+    if (v.valid) {
+        std::printf("FAIL [%s] rejected parse left valid view: %s\n", label,
+                    std::string(raw).c_str());
+        ++g_fails;
+    }
+}
+
+static void TestButtons() {
+    PropsTestView v;
+    CHECK(Accept("v4.button", R"({"label":"Fan"})", &v, "button label only"));
+    CHECK(v.visible && v.enabled && !v.busy && !v.checked);
+    CHECK(v.has_label && v.label == "Fan" && !v.has_glyph);
+    CHECK(v.variant == "standard");
+    CHECK(v.mode.empty() && v.more_enabled);
+
+    const std::string glyphAccentJson =
+        R"({"glyph":"\uE706","variant":"accent","visible":false,"enabled":false,"statusText":"Muted"})";
+    CHECK(Accept("v4.button", glyphAccentJson, &v, "button glyph + escaped PUA"));
+    CHECK(v.has_glyph && !v.has_label);
+    CHECK(v.glyph == "\xEE\x9C\x86");
+    CHECK(v.variant == "accent" && !v.visible && !v.enabled && v.status_text == "Muted");
+
+    const std::string escapedLabelJson = R"({"label":"A\"B\\C\/D"})";
+    CHECK(Accept("v4.button", escapedLabelJson, &v, "escaped label"));
+    CHECK(v.label == "A\"B\\C/D");
+    const std::string unicodeLabelJson = R"({"label":"\u4E2D\u6587"})";
+    CHECK(Accept("v4.button", unicodeLabelJson, &v, "unicode escape"));
+    CHECK(v.label == "\xE4\xB8\xAD\xE6\x96\x87");
+    const std::string surrogateLabelJson = R"({"label":"\uD83D\uDE00"})";
+    CHECK(Accept("v4.button", surrogateLabelJson, &v, "surrogate pair"));
+    CHECK(v.label == "\xF0\x9F\x98\x80");
+    CHECK(Accept("v4.button", R"({"label":"x","errorCode":"e1.code-x","status":"warning"})",
+                 &v, "diagnostic fields"));
+    CHECK(v.status_text.empty());
+    CHECK(Accept("v4.button", R"({"label":"x","variant":"subtle"})", &v, "subtle"));
+    CHECK(v.variant == "subtle");
+    CHECK(Accept("v4.button", R"({"label":"x","variant":"danger"})", &v, "danger"));
+    CHECK(v.variant == "danger");
+
+    CHECK(Accept("v4.state_button",
+                 R"({"label":"On","checked":true,"busy":true,"enabled":false})", &v,
+                 "state button"));
+    CHECK(v.checked && v.busy && !v.enabled);
+    const std::string splitDefaultJson =
+        R"({"glyph":"\uE706","checked":true,"moreEnabled":false})";
+    CHECK(Accept("v4.split_state_button", splitDefaultJson, &v,
+                 "split default more glyph"));
+    CHECK(v.checked && !v.more_enabled);
+    CHECK(v.more_glyph == "\xEE\x9C\x8D");
+    const std::string splitCustomJson =
+        R"({"label":"Split","moreGlyph":"\uE70D","moreEnabled":true})";
+    CHECK(Accept("v4.split_state_button", splitCustomJson, &v,
+                 "split custom more glyph"));
+    CHECK(v.more_glyph == "\xEE\x9C\x8D" && v.more_enabled);
+
+    // Closed sets per kind.
+    Reject("v4.button", R"({"label":"x","busy":true})", "button busy");
+    Reject("v4.button", R"({"label":"x","checked":true})", "button checked");
+    Reject("v4.button", R"({"label":"x","moreEnabled":true})", "button moreEnabled");
+    Reject("v4.state_button", R"({"label":"x","moreGlyph":"\uE70D"})", "state moreGlyph");
+    Reject("v4.split_state_button", R"({"label":"x","showValue":true})", "split showValue");
+    Reject("v4.button", R"({"label":"x","command":"calc"})", "dangerous unknown key");
+    Reject("v4.button", R"({})", "button no label or glyph");
+    Reject("v4.button", R"({"label":""})", "empty label");
+    Reject("v4.button", R"({"glyph":""})", "empty glyph");
+    Reject("v4.button", R"({"label":"x","variant":"primary"})", "bad variant");
+    Reject("v4.button", R"({"label":"x","status":"ready"})", "bad status");
+    Reject("v4.button", R"({"label":"x","errorCode":"E1"})", "bad errorCode upper");
+    Reject("v4.button", R"({"label":"x","errorCode":"1bad"})", "bad errorCode digit");
+    Reject("v4.button", R"({"label":"x","errorCode":"bad space"})", "bad errorCode space");
+    Reject("v4.button", R"({"label":"x","errorCode":"a12345678901234567890123456789012"})",
+           "errorCode 33 chars");
+    Reject("v4.button", "{\"label\":\"a\\nb\"}", "label LF");
+    Reject("v4.button", "{\"label\":\"a\\tb\"}", "label TAB");
+    Reject("v4.button", "{\"label\":\"a\\rb\"}", "label CR");
+    Reject("v4.button", "{\"label\":\"a\\u0000b\"}", "label NUL");
+    Reject("v4.button", "{\"label\":\"a\\u202Eb\"}", "label bidi RLO");
+    Reject("v4.button", "{\"label\":\"a\\u2066b\"}", "label bidi LRI");
+    Reject("v4.button", "{\"label\":\"a\xC2\x85" "b\"}", "label C1 NEL");
+    Reject("v4.button", R"({"label":"x","statusText":"123456789012345678901234567890123"})",
+           "statusText 33");
+    Reject("v4.button", "{\"label\":\"\\uD800\"}", "lone high surrogate");
+    Reject("v4.button", "{\"label\":\"\\uDC00\"}", "lone low surrogate");
+    Reject("v4.button", "{\"label\":\"\xFF\"}", "invalid UTF-8");
+    Reject("v4.button", "{\"label\":\"\xC0\xAF\"}", "overlong UTF-8");
+    Reject("v4.button", R"({"label":{"x":1}})", "nested object");
+    Reject("v4.button", R"({"label":["x"]})", "array value");
+    Reject("v4.button", R"({"label":1})", "label wrong type");
+    Reject("v4.button", R"({"label":"x","visible":0})", "bool from number");
+    Reject("v4.button", R"({"label":"x","enabled":null})", "bool null");
+    Reject("v4.button", R"({"label":"x","label":"y"})", "duplicate key");
+    Reject("v4.button", R"({"label":"x",})", "trailing comma");
+    Reject("v4.button", R"({"label":"x"} trailing)", "trailing data");
+    Reject("v4.button", "{\"label\":\"x\",\"statusText\":\"ok\",\"bad\":1}", "unknown key");
+    Reject("v4.button", "", "empty raw");
+    Reject("v4.button", "null", "root null");
+    Reject("v4.button", "[]", "root array");
+
+    std::string longLabel = R"({"label":")";
+    for (int i = 0; i < 129; ++i) longLabel += "a";
+    longLabel += "\"}";
+    Reject("v4.button", longLabel, "label 129 scalars");
+    std::string okLabel = R"({"label":")";
+    for (int i = 0; i < 128; ++i) okLabel += "\xE4\xB8\xAD";
+    okLabel += "\"}";
+    CHECK(Accept("v4.button", okLabel, &v, "label 128 CJK scalars"));
+    CHECK(v.label.size() == 128 * 3);
+}
+
+static void TestIconText() {
+    PropsTestView v;
+    CHECK(Accept("v4.icon",
+                 R"({"glyph":"\uE706","size":"large","tone":"accent","automationName":"Fan icon"})",
+                 &v, "icon"));
+    CHECK(v.icon_size == "large" && v.tone == "accent" && v.automation_name == "Fan icon");
+    CHECK(v.glyph == "\xEE\x9C\x86");
+    CHECK(Accept("v4.icon", R"({"glyph":"\uE706"})", &v, "icon defaults"));
+    CHECK(v.icon_size == "medium" && v.tone == "default" && v.visible);
+    Reject("v4.icon", R"({})", "icon missing glyph");
+    Reject("v4.icon", R"({"glyph":"x","enabled":false})", "icon enabled");
+    Reject("v4.icon", R"({"glyph":"x","size":"huge"})", "icon bad size");
+    Reject("v4.icon", R"({"glyph":"x","tone":"info"})", "icon bad tone");
+    Reject("v4.icon", R"({"glyph":"12345678901234567"})", "glyph too long");
+
+    CHECK(Accept("v4.text",
+                 R"({"text":"Line1\nLine2","typography":"title","tone":"secondary","maxLines":2})",
+                 &v, "text LF + maxLines"));
+    CHECK(v.text == "Line1\nLine2" && v.typography == "title" && v.tone == "secondary");
+    CHECK(v.max_lines == 2);
+    CHECK(Accept("v4.text", R"({"text":""})", &v, "empty text allowed"));
+    CHECK(v.text.empty() && v.typography == "body" && v.max_lines == 1 &&
+          v.tone == "default");
+    CHECK(Accept("v4.text", R"({"text":"ok","maxLines":3,"typography":"value"})", &v,
+                 "text max 3"));
+    CHECK(v.max_lines == 3);
+    CHECK(Accept("v4.text", R"({"text":"ok","typography":"caption"})", &v, "caption"));
+    CHECK(v.typography == "caption");
+    Reject("v4.text", R"({})", "text missing");
+    Reject("v4.text", R"({"text":"x","enabled":true})", "text enabled");
+    Reject("v4.text", "{\"text\":\"a\\rb\"}", "text CR rejected");
+    Reject("v4.text", "{\"text\":\"a\\tb\"}", "text TAB rejected");
+    Reject("v4.text", "{\"text\":\"a\\u0000b\"}", "text NUL rejected");
+    Reject("v4.text", "{\"text\":\"a\\u202Eb\"}", "text bidi rejected");
+    Reject("v4.text", R"({"text":"x","typography":"heading"})", "text bad typography");
+    Reject("v4.text", R"({"text":"x","tone":"info"})", "text bad tone");
+    Reject("v4.text", R"({"text":"x","maxLines":0})", "maxLines 0");
+    Reject("v4.text", R"({"text":"x","maxLines":4})", "maxLines 4");
+    Reject("v4.text", R"({"text":"x","maxLines":1.5})", "maxLines float");
+    Reject("v4.text", R"({"text":"x","maxLines":"2"})", "maxLines string");
+    std::string longText = R"({"text":")";
+    for (int i = 0; i < 513; ++i) longText += "a";
+    longText += "\"}";
+    Reject("v4.text", longText, "text 513 scalars");
+    std::string okText = R"({"text":")";
+    for (int i = 0; i < 511; ++i) okText += "a";
+    okText += "\\n\"}";
+    CHECK(Accept("v4.text", okText, &v, "text 512 scalars with LF"));
+    CHECK(v.text.size() == 512);
+}
+
+static void TestSliderProps() {
+    PropsTestView v;
+    CHECK(Accept("v4.slider",
+                 R"({"min":-10,"max":10,"step":0.25,"value":-2.5,"unit":"%","showValue":false,"busy":true})",
+                 &v, "slider valid"));
+    CHECK(Near(v.min, -10.0) && Near(v.max, 10.0) && Near(v.step, 0.25) &&
+          Near(v.value, -2.5));
+    CHECK(v.unit == "%" && !v.show_value && v.busy && v.enabled && v.visible);
+    CHECK(Accept("v4.slider", R"({"min":0,"max":100,"step":5,"value":40})", &v,
+                 "slider defaults"));
+    CHECK(v.show_value && v.unit.empty() && !v.busy);
+    CHECK(Accept("v4.slider",
+                 R"({"min":0.1,"max":1.0,"step":0.1,"value":0.30000000000000004})", &v,
+                 "slider float tolerance"));
+    CHECK(Near(v.value, 0.30000000000000004));
+    CHECK(Accept("v4.slider",
+                 R"({"min":-1000000000,"max":1000000000,"step":1,"value":-1000000000,"automationName":"Level","statusText":"Set"})",
+                 &v, "slider max bounds"));
+    CHECK(Near(v.min, -1e9) && Near(v.value, -1e9) && v.automation_name == "Level");
+
+    Reject("v4.slider", R"({"min":0,"max":100,"step":5})", "slider missing value");
+    Reject("v4.slider", R"({"max":100,"step":5,"value":40})", "slider missing min");
+    Reject("v4.slider", R"({"min":0,"step":5,"value":40})", "slider missing max");
+    Reject("v4.slider", R"({"min":0,"max":100,"value":40})", "slider missing step");
+    Reject("v4.slider", R"({"min":10,"max":10,"step":1,"value":10})", "min == max");
+    Reject("v4.slider", R"({"min":0,"max":10,"step":0,"value":5})", "step zero");
+    Reject("v4.slider", R"({"min":0,"max":10,"step":-1,"value":5})", "step negative");
+    Reject("v4.slider", R"({"min":0,"max":10,"step":1,"value":11})", "value high");
+    Reject("v4.slider", R"({"min":0,"max":10,"step":1,"value":-1})", "value low");
+    Reject("v4.slider", R"({"min":0,"max":10,"step":2,"value":3})", "not quantized");
+    Reject("v4.slider", R"({"min":0,"max":10,"step":2,"value":3.0000001})",
+           "not quantized tolerance");
+    Reject("v4.slider", R"({"min":0,"max":10,"step":1,"value":"5"})", "value string");
+    Reject("v4.slider", R"({"min":0,"max":10,"step":1,"value":5,"mode":"click"})",
+           "slider mode");
+    Reject("v4.slider", R"({"min":0,"max":10,"step":1,"value":5,"checked":true})",
+           "slider checked");
+    Reject("v4.slider", R"({"min":0,"max":NaN,"step":1,"value":5})", "NaN");
+    Reject("v4.slider", R"({"min":0,"max":Infinity,"step":1,"value":5})", "Infinity");
+    Reject("v4.slider", R"({"min":0,"max":1e999,"step":1,"value":5})", "overflow exponent");
+    Reject("v4.slider", R"({"min":0,"max":1e9,"step":1,"value":5,"unit":"123456789012345678901234567890123"})",
+           "unit 33");
+    Reject("v4.slider", R"({"min":0,"max":10,"step":1,"value":+5})", "leading plus");
+    Reject("v4.slider", R"({"min":0,"max":10,"step":1,"value":.5})", "leading dot");
+    Reject("v4.slider", R"({"min":0,"max":10,"step":1,"value":05})", "leading zero");
+    Reject("v4.slider", R"({"min":0,"max":10,"step":1,"value":5,"showValue":1})",
+           "showValue number");
+}
+
+static void TestTrailingProps() {
+    PropsTestView v;
+    CHECK(Accept("v4.slider_trailing_button",
+                 R"({"mode":"click","glyph":"\uE706","enabled":false,"automationName":"Lock"})",
+                 &v, "trailing click"));
+    CHECK(v.mode == "click" && !v.checked && !v.enabled && v.automation_name == "Lock");
+    CHECK(Accept("v4.slider_trailing_button",
+                 R"({"mode":"toggle","glyph":"\uE706","checked":true})", &v,
+                 "trailing toggle"));
+    CHECK(v.mode == "toggle" && v.checked && v.enabled);
+    Reject("v4.slider_trailing_button", R"({"glyph":"\uE706"})", "trailing missing mode");
+    Reject("v4.slider_trailing_button", R"({"mode":"click"})", "trailing missing glyph");
+    Reject("v4.slider_trailing_button", R"({"mode":"toggle","glyph":"\uE706"})",
+           "trailing toggle missing checked");
+    Reject("v4.slider_trailing_button",
+           R"({"mode":"click","glyph":"\uE706","checked":false})",
+           "trailing click with checked");
+    Reject("v4.slider_trailing_button",
+           R"({"mode":"press","glyph":"\uE706","checked":false})", "trailing bad mode");
+    Reject("v4.slider_trailing_button",
+           R"({"mode":"toggle","glyph":"\uE706","checked":true,"variant":"accent"})",
+           "trailing variant rejected");
+    Reject("v4.slider_trailing_button",
+           R"({"mode":"toggle","glyph":"\uE706","checked":true,"checked":false})",
+           "trailing duplicate checked");
+}
+
+static void TestQuantizeAndFormat() {
+    using wcbv4::detail::FormatSliderForTest;
+    using wcbv4::detail::QuantizeForTest;
+    CHECK(Near(QuantizeForTest(0, 100, 5, 43), 45.0));
+    CHECK(Near(QuantizeForTest(0, 100, 5, -3), 0.0));
+    CHECK(Near(QuantizeForTest(0, 100, 5, 130), 100.0));
+    CHECK(Near(QuantizeForTest(0, 100, 5, 47.5), 50.0));
+    CHECK(Near(QuantizeForTest(-10, 10, 0.25, -2.6), -2.5));
+    CHECK(Near(QuantizeForTest(0.1, 0.3, 0.05, 0.26), 0.25));
+    CHECK(Near(QuantizeForTest(0, 1, 0.1, 0.30000000000000004), 0.3));
+    CHECK(Near(QuantizeForTest(0, 1, 0.1, 0.3499999999), 0.3));
+    CHECK(Near(QuantizeForTest(0, 1, 0.1, 0.36), 0.4));
+    CHECK(Near(QuantizeForTest(0, 100, 10, std::nan("")), 0.0));
+    CHECK(Near(QuantizeForTest(-5, 5, 2.5, 100), 5.0));
+    CHECK(Near(QuantizeForTest(0, 100, 5, 100.0000000001), 100.0));
+
+    CHECK(FormatSliderForTest(40, 5, "%") == "40%");
+    CHECK(FormatSliderForTest(0.30000000000000004, 0.1, "") == "0.3");
+    CHECK(FormatSliderForTest(2.5, 0.5, " s") == "2.5 s");
+    CHECK(FormatSliderForTest(-0.0, 1, "x") == "0x");
+    CHECK(FormatSliderForTest(1.0, 0.01, "") == "1");
+    CHECK(FormatSliderForTest(0.25, 0.25, "") == "0.25");
+    CHECK(FormatSliderForTest(0.000001, 0.000001, "") == "0.000001");
+    CHECK(FormatSliderForTest(-12.5, 0.5, "%") == "-12.5%");
+    CHECK(FormatSliderForTest(1000, 1, "ms") == "1000ms");
+    CHECK(FormatSliderForTest(std::nan(""), 1, "%").empty());
+
+    CHECK(wcbv4::detail::ValidPlainTextForTest("abc", 3, false, false));
+    CHECK(wcbv4::detail::ValidPlainTextForTest("", 3, true, false));
+    CHECK(!wcbv4::detail::ValidPlainTextForTest("", 3, false, false));
+    CHECK(wcbv4::detail::ValidPlainTextForTest("a\nb", 3, false, true));
+    CHECK(!wcbv4::detail::ValidPlainTextForTest("a\nb", 3, false, false));
+    CHECK(!wcbv4::detail::ValidPlainTextForTest("a\tb", 3, false, true));
+    CHECK(!wcbv4::detail::ValidPlainTextForTest("a\rb", 3, false, true));
+    CHECK(!wcbv4::detail::ValidPlainTextForTest("a\xE2\x80\xAE" "b", 5, false, true));
+    CHECK(!wcbv4::detail::ValidPlainTextForTest("a\xC2\x85" "b", 5, false, true));
+}
+
+static void TestIds() {
+    using wcbv4::detail::BuiltinGestureIdForTest;
+    using wcbv4::detail::BuiltinOpIdForTest;
+    using wcbv4::detail::IsIdTokenForTest;
+    CHECK(IsIdTokenForTest("a"));
+    CHECK(IsIdTokenForTest("A0:_.-z"));
+    CHECK(IsIdTokenForTest(std::string(64, 'a')));
+    CHECK(!IsIdTokenForTest(""));
+    CHECK(!IsIdTokenForTest(std::string(65, 'a')));
+    CHECK(!IsIdTokenForTest("bad space"));
+    CHECK(!IsIdTokenForTest("bad/slash"));
+    CHECK(!IsIdTokenForTest("bad#hash"));
+
+    std::vector<std::string> ops;
+    ops.reserve(64);
+    for (int i = 0; i < 64; ++i) {
+        std::string id = BuiltinOpIdForTest();
+        CHECK(IsIdTokenForTest(id));
+        bool duplicate = false;
+        for (const auto& prev : ops) duplicate = duplicate || prev == id;
+        CHECK(!duplicate);
+        ops.push_back(std::move(id));
+    }
+    std::string g1 = BuiltinGestureIdForTest();
+    std::string g2 = BuiltinGestureIdForTest();
+    CHECK(IsIdTokenForTest(g1) && IsIdTokenForTest(g2) && g1 != g2);
+    CHECK(g1.rfind("v4gest:", 0) == 0);
+    CHECK(ops.front().rfind("v4op:", 0) == 0);
+}
+
+int main() {
+    TestButtons();
+    TestIconText();
+    TestSliderProps();
+    TestTrailingProps();
+    TestQuantizeAndFormat();
+    TestIds();
+    std::printf("%lld checks, %d failures\n", g_checks, g_fails);
+    return g_fails == 0 ? 0 : 1;
+}

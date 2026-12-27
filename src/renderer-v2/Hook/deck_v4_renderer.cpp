@@ -1,0 +1,1319 @@
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <deque>
+#include <iomanip>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <winrt/base.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.UI.h>
+#include <winrt/Windows.UI.Text.h>
+#include <winrt/Windows.UI.Xaml.h>
+#include <winrt/Windows.UI.Xaml.Automation.h>
+#include <winrt/Windows.UI.Xaml.Controls.h>
+#include <winrt/Windows.UI.Xaml.Media.h>
+
+#include "config.h"
+#include "deck_primitives_v4.h"
+#include "deck_v4_model.h"
+#include "deck_v4_poll.h"
+#include "deck_v4_renderer.h"
+
+#pragma comment(lib, "windowsapp.lib")
+
+namespace x  = winrt::Windows::UI::Xaml;
+namespace xc = winrt::Windows::UI::Xaml::Controls;
+namespace xm = winrt::Windows::UI::Xaml::Media;
+namespace xa = winrt::Windows::UI::Xaml::Automation;
+namespace xui = winrt::Windows::UI;
+
+namespace {
+
+using wcbv4::ItemModelV4;
+using wcbv4::ItemStateV4;
+using wcbv4::PendingKindV4;
+using wcbv4::UiModelV4;
+using wcbv4::V4EventPost;
+using wcbv4::V4EventResult;
+
+constexpr std::size_t kMaxV4Groups = 64;
+
+std::uint64_t NowEpochMs() {
+    using namespace std::chrono;
+    return static_cast<std::uint64_t>(duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count());
+}
+
+winrt::hstring HStr(const std::string& utf8) { return winrt::hstring(Utf8ToWide(utf8)); }
+winrt::hstring HStr(const std::wstring& wide) { return winrt::hstring(wide); }
+
+std::string HrText(winrt::hresult_error const& e) {
+    try { return WideToUtf8(std::wstring(e.message())); } catch (...) { return "hresult"; }
+}
+
+void SigAdd(std::ostringstream& o, const std::string& s) {
+    o << s.size() << ':' << s << ';';
+}
+
+xui::Color ColorArgb(std::uint8_t a, std::uint8_t r, std::uint8_t g, std::uint8_t b) {
+    return xui::ColorHelper::FromArgb(a, r, g, b);
+}
+
+xm::Brush MakeBrush(std::uint8_t a, std::uint8_t r, std::uint8_t g, std::uint8_t b) {
+    return xm::SolidColorBrush(ColorArgb(a, r, g, b));
+}
+
+xm::Brush TitleBrush(x::ElementTheme theme) {
+    if (theme == x::ElementTheme::Light) return MakeBrush(0xE4, 0x00, 0x00, 0x00);
+    return MakeBrush(0xFF, 0xFF, 0xFF, 0xFF);
+}
+
+struct V4ItemUi {
+    ItemStateV4 state;
+    std::shared_ptr<wcbv4::PrimitiveVisual> visual;
+    std::string provider_id;
+    std::string group_id;
+    std::string last_props_sig;
+    std::string last_pending_sig;
+    std::string last_more_sig;
+    bool have_applied = false;
+    bool last_offline = false;
+    bool local_commit_active = false;
+    bool needs_force_sync = false;
+};
+
+struct V4GroupUi {
+    std::string provider_id;
+    std::string group_id;
+    std::string template_id;
+    std::vector<std::shared_ptr<V4ItemUi>> items;
+    x::FrameworkElement root{ nullptr };
+    xc::TextBlock title_block{ nullptr };
+    bool online = true;
+};
+
+struct V4L1ShiftRecord {
+    winrt::weak_ref<x::FrameworkElement> element;
+    int original = 0;
+    int written = 0;
+    V4L1ShiftRecord() = default;
+    V4L1ShiftRecord(x::FrameworkElement const& fe, int orig, int wr)
+        : element(winrt::make_weak(fe)), original(orig), written(wr) {}
+};
+
+struct V4HostProbe {
+    xc::Grid grid{ nullptr };
+    x::FrameworkElement slidersGroup{ nullptr };
+    int sgRow = -1;
+    double width = 0.0;
+    std::wstring reason;
+};
+
+bool IsPluginOwnedNode(x::DependencyObject const& node) {
+    if (!node) return false;
+    try {
+        if (auto fe = node.try_as<x::FrameworkElement>()) {
+            const std::wstring nm(fe.Name());
+            if (nm.rfind(L"WinControlBar_", 0) == 0 || nm.rfind(L"WinControlBar.", 0) == 0) return true;
+        }
+        const std::wstring aid(xa::AutomationProperties::GetAutomationId(node));
+        if (aid.rfind(L"WinControlBar.", 0) == 0) return true;
+    } catch (...) {}
+    return false;
+}
+
+bool ParentIsPanel(x::DependencyObject const& child, xc::Panel const& panel) {
+    if (!child || !panel) return false;
+    try {
+        auto p = xm::VisualTreeHelper::GetParent(child);
+        auto pp = p ? p.try_as<xc::Panel>() : nullptr;
+        return pp && pp == panel;
+    } catch (...) { return false; }
+}
+
+bool IsDescendantOrSelf(x::DependencyObject const& node, x::DependencyObject const& ancestor) {
+    if (!node || !ancestor) return false;
+    try {
+        x::DependencyObject cur = node;
+        for (int i = 0; i < 64 && cur; ++i) {
+            if (cur == ancestor) return true;
+            cur = xm::VisualTreeHelper::GetParent(cur);
+        }
+    } catch (...) {}
+    return false;
+}
+
+std::shared_ptr<V4ItemUi> FindSlot(const std::shared_ptr<V4GroupUi>& group, const char* slot) {
+    if (!group) return nullptr;
+    for (const auto& it : group->items) {
+        if (it && it->state.item.slot == slot) return it;
+    }
+    return nullptr;
+}
+
+std::shared_ptr<V4ItemUi> FindItem(const std::shared_ptr<V4GroupUi>& group, const std::string& id) {
+    if (!group) return nullptr;
+    for (const auto& it : group->items) {
+        if (it && it->state.item.id == id) return it;
+    }
+    return nullptr;
+}
+
+x::FrameworkElement RootOf(const std::shared_ptr<V4ItemUi>& item) {
+    if (!item || !item->visual) return nullptr;
+    try { return item->visual->Root().try_as<x::FrameworkElement>(); } catch (...) { return nullptr; }
+}
+
+xc::TextBlock MakeTitleBlock(const std::string& title, x::ElementTheme theme,
+                             double maxWidth, double rightMargin) {
+    xc::TextBlock tb;
+    tb.Text(HStr(title));
+    tb.FontFamily(xm::FontFamily(L"Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"));
+    tb.FontSize(12.0);
+    tb.TextWrapping(x::TextWrapping::NoWrap);
+    tb.TextTrimming(x::TextTrimming::CharacterEllipsis);
+    tb.MaxLines(1);
+    tb.MaxWidth(maxWidth);
+    tb.VerticalAlignment(x::VerticalAlignment::Center);
+    tb.HorizontalAlignment(x::HorizontalAlignment::Left);
+    tb.Margin(x::ThicknessHelper::FromLengths(0, 0, rightMargin, 0));
+    tb.IsHitTestVisible(false);
+    tb.Foreground(TitleBrush(theme));
+    return tb;
+}
+
+void DisposeGroups(std::vector<std::shared_ptr<V4GroupUi>>& groups) {
+    for (auto& g : groups) {
+        if (!g) continue;
+        for (auto& it : g->items) {
+            if (it && it->visual) {
+                try { it->visual->dispose(); } catch (...) {}
+                it->visual.reset();
+            }
+            if (it) it.reset();
+        }
+        g->items.clear();
+        g->root = nullptr;
+        g->title_block = nullptr;
+    }
+    groups.clear();
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+// Impl
+// ---------------------------------------------------------------------------
+
+struct V4HookRenderer::Impl {
+    std::wstring bridge_path;
+    LogFn log;
+    FindNamedFn find_named;
+    FindNativeSliderFn find_native_slider;
+    LegacyVisualFn legacy_visual;
+
+    std::shared_ptr<wcbv4::V4PollMailbox> box;
+    std::unique_ptr<wcbv4::V4Poller> poller;
+    bool started = false;
+
+    std::string session;
+    std::uint64_t op_counter = 0;
+    std::uint64_t gesture_counter = 0;
+
+    bool tainted = false;
+    bool taint_logged = false;
+    xc::Grid l1_host{ nullptr };
+    int sg_row = -1;
+    std::vector<xc::RowDefinition> inserted_defs;
+    std::vector<V4L1ShiftRecord> shifted;
+    std::vector<V4L1ShiftRecord> spanned;
+    std::vector<std::shared_ptr<V4GroupUi>> groups;
+    std::string manifest_sig;
+    x::ElementTheme current_theme = x::ElementTheme::Light;
+    bool have_theme = false;
+
+    std::uint64_t last_host_warn_ms = 0;
+    std::wstring last_host_warn_reason;
+    std::uint64_t last_ignore_log_ms = 0;
+
+    Impl(std::wstring bridge_path_in, LogFn log_in, FindNamedFn find_named_in,
+         FindNativeSliderFn find_native_slider_in, LegacyVisualFn legacy_visual_in)
+        : bridge_path(std::move(bridge_path_in)),
+          log(std::move(log_in)),
+          find_named(std::move(find_named_in)),
+          find_native_slider(std::move(find_native_slider_in)),
+          legacy_visual(std::move(legacy_visual_in)) {
+        std::ostringstream oss;
+        oss << std::hex << (static_cast<unsigned>(GetCurrentProcessId()) & 0xffffu)
+            << "x" << (static_cast<unsigned long long>(GetTickCount64()) & 0xffffffffULL);
+        session = oss.str();
+    }
+
+    ~Impl() {
+        if (poller) {
+            try { poller->Stop(); } catch (...) {}
+            poller.reset();
+        }
+    }
+
+    void Log(const std::string& msg) {
+        if (!log) return;
+        try { log(msg); } catch (...) {}
+    }
+
+    void Stop() {
+        if (poller) {
+            try { poller->Stop(); } catch (...) {}
+            poller.reset();
+        }
+        started = false;
+    }
+
+    std::string NextOpId() { return wcbv4::MakeOpIdV4(session, ++op_counter); }
+    std::string NextGestureId() { return wcbv4::MakeGestureIdV4(session, ++gesture_counter); }
+
+    x::ElementTheme EffectiveTheme() {
+        x::ElementTheme theme = x::ElementTheme::Default;
+        try {
+            if (l1_host) theme = l1_host.ActualTheme();
+            if (theme == x::ElementTheme::Default && find_named) {
+                auto l1 = find_named(L"L1Grid");
+                if (auto fe = l1 ? l1.try_as<x::FrameworkElement>() : nullptr) theme = fe.ActualTheme();
+            }
+            if (theme == x::ElementTheme::Default) {
+                auto req = x::Application::Current().RequestedTheme();
+                if (req == x::ApplicationTheme::Light) theme = x::ElementTheme::Light;
+                else if (req == x::ApplicationTheme::Dark) theme = x::ElementTheme::Dark;
+            }
+        } catch (...) {}
+        if (theme != x::ElementTheme::Light && theme != x::ElementTheme::Dark) theme = x::ElementTheme::Light;
+        return theme;
+    }
+
+    V4HostProbe ResolveHost() {
+        V4HostProbe probe;
+        probe.reason = L"v4_l1_refused";
+        try {
+            if (tainted) {
+                probe.reason = L"v4_l1_tainted:restore_conflict";
+                return probe;
+            }
+            if (!find_named || !find_native_slider) {
+                probe.reason = L"v4_l1_refused:callbacks_missing";
+                return probe;
+            }
+            auto l1Node = find_named(L"L1Grid");
+            auto sgNode = find_named(L"SlidersGroup");
+            auto l1g = l1Node ? l1Node.try_as<xc::Grid>() : nullptr;
+            auto sgFe = sgNode ? sgNode.try_as<x::FrameworkElement>() : nullptr;
+            if (!l1g || !sgNode || !sgFe) {
+                probe.reason = L"v4_l1_refused:l1_or_slidersgroup_missing";
+                return probe;
+            }
+            if (!IsDescendantOrSelf(sgNode, l1g)) {
+                probe.reason = L"v4_l1_refused:slidersgroup_not_under_l1grid";
+                return probe;
+            }
+            if (!find_native_slider(sgNode)) {
+                probe.reason = L"v4_l1_refused:no_native_slider_anchor";
+                return probe;
+            }
+            const int sgRow = xc::Grid::GetRow(sgFe);
+            if (sgRow < 0 || sgRow > static_cast<int>(l1g.RowDefinitions().Size())) {
+                probe.reason = L"v4_l1_refused:invalid_sg_row";
+                return probe;
+            }
+            double lw = l1g.ActualWidth();
+            if (!(lw > 0.0)) {
+                try { l1g.UpdateLayout(); lw = l1g.ActualWidth(); } catch (...) {}
+            }
+            if (!(lw > 0.0) || !std::isfinite(lw)) {
+                probe.reason = L"v4_l1_refused:l1_zero_width";
+                return probe;
+            }
+            probe.grid = l1g;
+            probe.slidersGroup = sgFe;
+            probe.sgRow = sgRow;
+            probe.width = lw;
+            probe.reason.clear();
+        } catch (const winrt::hresult_error& e) {
+            probe.reason = L"v4_l1_refused:probe_hresult";
+            Log("v4_l1_probe_hresult " + HrText(e));
+        } catch (...) {
+            probe.reason = L"v4_l1_refused:probe_exception";
+        }
+        return probe;
+    }
+
+    std::string ManifestSig(const UiModelV4& model, x::ElementTheme theme) const {
+        std::ostringstream o;
+        o << "v4r2|theme=" << static_cast<int>(theme) << '|';
+        for (const auto& p : model.providers) {
+            SigAdd(o, p.id);
+            SigAdd(o, p.title);
+            o << p.order << '|';
+            for (const auto& g : p.groups) {
+                SigAdd(o, g.id);
+                SigAdd(o, g.title);
+                SigAdd(o, g.template_id);
+                o << g.items.size() << '|';
+                for (const auto& it : g.items) {
+                    SigAdd(o, it.id);
+                    SigAdd(o, it.slot);
+                    SigAdd(o, it.kind);
+                    o << '|';
+                }
+            }
+        }
+        return o.str();
+    }
+
+    std::string PendingSig(const std::optional<PendingV4>& p) const {
+        if (!p) return "-";
+        std::ostringstream o;
+        o << p->type << '|' << p->op_id << '|';
+        if (p->is_toggle()) o << (p->desired_bool ? '1' : '0');
+        else if (p->is_commit()) o << std::setprecision(15) << p->desired_number;
+        else if (p->type == "click" || p->type == "more") o << "e";
+        o << '|' << std::setprecision(15) << p->deadline;
+        return o.str();
+    }
+
+    std::optional<PendingV4> MainPending(const ItemStateV4& st) const {
+        if (st.local_pending) {
+            PendingV4 p;
+            p.op_id = st.local_op_id;
+            p.deadline = static_cast<double>(st.pending_deadline_ms) / 1000.0;
+            switch (st.local_kind) {
+                case PendingKindV4::Toggle:
+                    p.type = "toggle";
+                    p.desired_bool = st.pending_desired_bool;
+                    return p;
+                case PendingKindV4::Commit:
+                    p.type = "commit";
+                    p.desired_number = st.pending_desired_number;
+                    return p;
+                case PendingKindV4::Click:
+                    p.type = "click";
+                    return p;
+                case PendingKindV4::More:
+                    break;
+                case PendingKindV4::None:
+                    break;
+            }
+        }
+        if (st.item.has_pending && st.IsInteractive() &&
+            (st.stale_pending_op.empty() || st.item.pending.op_id != st.stale_pending_op)) {
+            return st.item.pending;
+        }
+        return std::nullopt;
+    }
+
+    std::optional<PendingV4> MorePending(const ItemStateV4& st) const {
+        if (!st.more_inflight) return std::nullopt;
+        if (!st.IsInteractive() || st.item.kind != "v4.split_state_button") return std::nullopt;
+        PendingV4 p;
+        p.type = "more";
+        p.op_id = st.more_op_id;
+        p.deadline = static_cast<double>(st.more_since_ms + wcbv4::kEphemeralTimeoutMs) / 1000.0;
+        return p;
+    }
+
+    bool RowsAttached() {
+        if (!l1_host || groups.empty() || !find_named) return false;
+        try {
+            auto l1Now = find_named(L"L1Grid").try_as<xc::Grid>();
+            if (!l1Now || l1Now != l1_host) return false;
+            auto sgNow = find_named(L"SlidersGroup").try_as<x::FrameworkElement>();
+            // Mount shifted SlidersGroup (and all native rows at/after it) down
+            // by the number of inserted v4 rows. While mounted its current row
+            // is therefore sg_row + groups.size(); comparing it to the original
+            // insertion row would force a rebuild on every timer tick.
+            if (!sgNow || !ParentIsPanel(sgNow, l1_host) ||
+                xc::Grid::GetRow(sgNow) != sg_row + static_cast<int>(groups.size())) {
+                return false;
+            }
+            for (const auto& rd : inserted_defs) {
+                uint32_t idx = 0;
+                if (!l1_host.RowDefinitions().IndexOf(rd, idx)) return false;
+            }
+            for (const auto& g : groups) {
+                if (!g || !g->root || !ParentIsPanel(g->root, l1_host)) return false;
+            }
+            return true;
+        } catch (...) { return false; }
+    }
+
+    void UnmountRowsAndDispose() {
+        if (l1_host) {
+            for (auto& g : groups) {
+                if (!g || !g->root) continue;
+                try {
+                    if (ParentIsPanel(g->root, l1_host)) {
+                        uint32_t idx = 0;
+                        if (l1_host.Children().IndexOf(g->root, idx)) l1_host.Children().RemoveAt(idx);
+                    }
+                } catch (...) {}
+            }
+            bool conflict = false;
+            try {
+                for (const auto& pr : shifted) {
+                    if (auto fe = pr.element.get()) {
+                        if (!ParentIsPanel(fe, l1_host) || xc::Grid::GetRow(fe) != pr.written) {
+                            conflict = true;
+                            Log("v4_l1_restore_conflict field=row");
+                            break;
+                        }
+                    }
+                }
+                if (!conflict) {
+                    for (const auto& pr : spanned) {
+                        if (auto fe = pr.element.get()) {
+                            if (!ParentIsPanel(fe, l1_host) || xc::Grid::GetRowSpan(fe) != pr.written) {
+                                conflict = true;
+                                Log("v4_l1_restore_conflict field=span");
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (!conflict) {
+                    for (const auto& pr : shifted) {
+                        if (auto fe = pr.element.get()) xc::Grid::SetRow(fe, pr.original);
+                    }
+                    for (const auto& pr : spanned) {
+                        if (auto fe = pr.element.get()) xc::Grid::SetRowSpan(fe, pr.original);
+                    }
+                    for (const auto& rd : inserted_defs) {
+                        uint32_t idx = 0;
+                        if (l1_host.RowDefinitions().IndexOf(rd, idx)) {
+                            l1_host.RowDefinitions().RemoveAt(idx);
+                        } else {
+                            conflict = true;
+                            Log("v4_l1_restore_conflict field=rowdef");
+                            break;
+                        }
+                    }
+                }
+            } catch (...) {
+                conflict = true;
+                Log("v4_l1_restore_conflict field=exception");
+            }
+            if (conflict) {
+                tainted = true;
+                Log("v4_l1_tainted");
+            }
+        }
+        DisposeGroups(groups);
+        l1_host = nullptr;
+        inserted_defs.clear();
+        shifted.clear();
+        spanned.clear();
+        sg_row = -1;
+    }
+
+    void ClearUi() {
+        UnmountRowsAndDispose();
+        manifest_sig.clear();
+        have_theme = false;
+        if (poller) {
+            try { poller->ClearOutgoing(); } catch (...) {}
+        }
+    }
+
+    void OnLegacyActiveOnUI() {
+        try {
+            if (!groups.empty() || l1_host) {
+                ClearUi();
+                Log("v4_unmounted_legacy_priority");
+            } else if (poller) {
+                poller->ClearOutgoing();
+            }
+        } catch (const winrt::hresult_error& e) {
+            Log("v4_on_legacy_active_hresult " + HrText(e));
+        } catch (...) {
+            Log("v4_on_legacy_active_exception");
+        }
+    }
+
+    bool BuildGroupUi(const wcbv4::ProviderModelV4& provider, const wcbv4::GroupModelV4& groupModel,
+                      x::ElementTheme theme, std::size_t rowIndex, std::shared_ptr<V4GroupUi>* out,
+                      std::string* err) {
+        auto group = std::make_shared<V4GroupUi>();
+        group->provider_id = provider.id;
+        group->group_id = groupModel.id;
+        group->template_id = groupModel.template_id;
+        group->online = provider.online;
+
+        for (const auto& im : groupModel.items) {
+            auto item = std::make_shared<V4ItemUi>();
+            item->state = ItemStateV4(im);
+            item->provider_id = provider.id;
+            item->group_id = groupModel.id;
+
+            wcbv4::PrimitiveCallbacks cb;
+            cb.make_op_id = [this]() { return NextOpId(); };
+            cb.make_gesture_id = [this]() { return NextGestureId(); };
+            std::weak_ptr<V4GroupUi> weakGroup = group;
+            const std::string itemId = im.id;
+            cb.on_event = [this, weakGroup, itemId](const wcbv4::PrimitiveEvent& ev) {
+                OnPrimitiveEvent(weakGroup, itemId, ev);
+            };
+            wcbv4::PrimitiveCreateOptions opts;
+            if (im.kind == "v4.split_state_button") opts.split_main_action = wcbv4::SplitMainAction::Toggle;
+            std::shared_ptr<wcbv4::PrimitiveVisual> visual;
+            try {
+                visual = wcbv4::create_primitive(im.raw, theme, std::move(cb), opts);
+            } catch (const winrt::hresult_error& e) {
+                Log("v4_primitive_create_hresult kind=" + im.kind + " what=" + HrText(e));
+            } catch (...) {
+                Log("v4_primitive_create_exception kind=" + im.kind);
+            }
+            if (!visual || !visual->valid()) {
+                if (visual) { try { visual->dispose(); } catch (...) {} }
+                if (err) *err = "primitive_invalid kind=" + im.kind + " item=" + im.id;
+                return false;
+            }
+            item->visual = std::move(visual);
+            group->items.push_back(std::move(item));
+        }
+
+        // ---- template-specific row layout (closed set of five templates) ----
+        auto findI = [&](const char* slot) -> std::shared_ptr<V4ItemUi> { return FindSlot(group, slot); };
+        const std::string& tpl = groupModel.template_id;
+        x::FrameworkElement rowFe{ nullptr };
+
+        if (tpl == "v4.slider_row" || tpl == "v4.slider_with_state") {
+            xc::Grid row;
+            row.Name(L"WinControlBar_V4Row_" + std::to_wstring(rowIndex));
+            row.MinHeight(36.0);
+            row.HorizontalAlignment(x::HorizontalAlignment::Stretch);
+            row.VerticalAlignment(x::VerticalAlignment::Center);
+            xa::AutomationProperties::SetAutomationId(row, winrt::hstring(
+                L"WinControlBar.V4.Row." + Utf8ToWide(provider.id) + L"." + Utf8ToWide(groupModel.id)));
+            int col = 0;
+            auto addAuto = [&]() {
+                xc::ColumnDefinition cd;
+                cd.Width(x::GridLengthHelper::Auto());
+                row.ColumnDefinitions().Append(cd);
+                return col++;
+            };
+            auto addStar = [&]() {
+                xc::ColumnDefinition cd;
+                cd.Width(x::GridLengthHelper::FromValueAndType(1.0, x::GridUnitType::Star));
+                row.ColumnDefinitions().Append(cd);
+                return col++;
+            };
+            auto place = [&](x::FrameworkElement fe, int c, double leftMargin) {
+                fe.Margin(x::ThicknessHelper::FromLengths(leftMargin, 0, 0, 0));
+                xc::Grid::SetColumn(fe, c);
+                row.Children().Append(fe);
+            };
+            auto title = MakeTitleBlock(groupModel.title, theme, 144.0, 8.0);
+            group->title_block = title;
+            place(title, addAuto(), 0.0);
+            bool firstAfterTitle = true;
+            auto gap = [&]() {
+                const double m = firstAfterTitle ? 0.0 : 8.0;
+                firstAfterTitle = false;
+                return m;
+            };
+            if (auto lead = findI("lead")) {
+                if (auto fe = RootOf(lead)) {
+                    fe.VerticalAlignment(x::VerticalAlignment::Center);
+                    fe.HorizontalAlignment(x::HorizontalAlignment::Center);
+                    place(fe, addAuto(), gap());
+                }
+            }
+            auto main = findI("main");
+            if (!main) { if (err) *err = "missing_main"; return false; }
+            if (auto mfe = RootOf(main)) {
+                mfe.HorizontalAlignment(x::HorizontalAlignment::Stretch);
+                mfe.VerticalAlignment(x::VerticalAlignment::Center);
+                mfe.MinWidth(120.0);
+                place(mfe, addStar(), gap());
+            } else {
+                if (err) *err = "missing_visual_main"; return false;
+            }
+            if (tpl == "v4.slider_with_state") {
+                if (auto st = findI("state")) {
+                    if (auto fe = RootOf(st)) {
+                        fe.Height(36.0);
+                        fe.MinWidth(64.0);
+                        fe.VerticalAlignment(x::VerticalAlignment::Center);
+                        fe.HorizontalAlignment(x::HorizontalAlignment::Left);
+                        place(fe, addAuto(), gap());
+                    }
+                }
+            }
+            if (auto val = findI("value")) {
+                if (auto fe = RootOf(val)) {
+                    fe.VerticalAlignment(x::VerticalAlignment::Center);
+                    fe.HorizontalAlignment(x::HorizontalAlignment::Right);
+                    fe.MaxWidth(180.0);
+                    place(fe, addAuto(), gap());
+                }
+            }
+            if (tpl == "v4.slider_row") {
+                if (auto trail = findI("trail")) {
+                    if (auto fe = RootOf(trail)) {
+                        fe.Width(36.0);
+                        fe.Height(36.0);
+                        fe.MinWidth(36.0);
+                        fe.VerticalAlignment(x::VerticalAlignment::Center);
+                        fe.HorizontalAlignment(x::HorizontalAlignment::Left);
+                        place(fe, addAuto(), gap());
+                    }
+                }
+            }
+            rowFe = row;
+        } else if (tpl == "v4.info_row") {
+            xc::Grid row;
+            row.Name(L"WinControlBar_V4Row_" + std::to_wstring(rowIndex));
+            row.MinHeight(36.0);
+            row.HorizontalAlignment(x::HorizontalAlignment::Stretch);
+            row.VerticalAlignment(x::VerticalAlignment::Center);
+            xa::AutomationProperties::SetAutomationId(row, winrt::hstring(
+                L"WinControlBar.V4.Row." + Utf8ToWide(provider.id) + L"." + Utf8ToWide(groupModel.id)));
+            xa::AutomationProperties::SetName(row, HStr(groupModel.title));
+            int col = 0;
+            auto addAuto = [&]() {
+                xc::ColumnDefinition cd;
+                cd.Width(x::GridLengthHelper::Auto());
+                row.ColumnDefinitions().Append(cd);
+                return col++;
+            };
+            auto addStar = [&]() {
+                xc::ColumnDefinition cd;
+                cd.Width(x::GridLengthHelper::FromValueAndType(1.0, x::GridUnitType::Star));
+                row.ColumnDefinitions().Append(cd);
+                return col++;
+            };
+            bool first = true;
+            auto place = [&](x::FrameworkElement fe, int c) {
+                fe.Margin(x::ThicknessHelper::FromLengths(first ? 0.0 : 8.0, 0, 0, 0));
+                first = false;
+                xc::Grid::SetColumn(fe, c);
+                row.Children().Append(fe);
+            };
+            if (auto lead = findI("lead")) {
+                if (auto fe = RootOf(lead)) {
+                    fe.VerticalAlignment(x::VerticalAlignment::Center);
+                    fe.HorizontalAlignment(x::HorizontalAlignment::Center);
+                    place(fe, addAuto());
+                }
+            }
+            if (auto txt = findI("text")) {
+                if (auto fe = RootOf(txt)) {
+                    fe.HorizontalAlignment(x::HorizontalAlignment::Stretch);
+                    fe.VerticalAlignment(x::VerticalAlignment::Center);
+                    fe.MinWidth(48.0);
+                    place(fe, addStar());
+                }
+            }
+            if (auto act = findI("action")) {
+                if (auto fe = RootOf(act)) {
+                    fe.Height(36.0);
+                    fe.MinWidth(64.0);
+                    fe.VerticalAlignment(x::VerticalAlignment::Center);
+                    fe.HorizontalAlignment(x::HorizontalAlignment::Right);
+                    place(fe, addAuto());
+                }
+            }
+            rowFe = row;
+        } else if (tpl == "v4.action_tile" || tpl == "v4.split_tile") {
+            xc::StackPanel row;
+            row.Name(L"WinControlBar_V4Row_" + std::to_wstring(rowIndex));
+            row.Orientation(xc::Orientation::Horizontal);
+            row.Spacing(8.0);
+            row.MinHeight(56.0);
+            row.HorizontalAlignment(x::HorizontalAlignment::Stretch);
+            row.VerticalAlignment(x::VerticalAlignment::Center);
+            xa::AutomationProperties::SetAutomationId(row, winrt::hstring(
+                L"WinControlBar.V4.Row." + Utf8ToWide(provider.id) + L"." + Utf8ToWide(groupModel.id)));
+            auto title = MakeTitleBlock(groupModel.title, theme, 132.0, 0.0);
+            group->title_block = title;
+            row.Children().Append(title);
+            auto action = findI("action");
+            if (!action) { if (err) *err = "missing_action"; return false; }
+            if (auto fe = RootOf(action)) {
+                if (tpl == "v4.action_tile") {
+                    fe.Width(148.0);
+                    fe.MinWidth(148.0);
+                    fe.Height(56.0);
+                } else {
+                    fe.Width(176.0);
+                    fe.MinWidth(176.0);
+                    fe.Height(56.0);
+                }
+                fe.HorizontalAlignment(x::HorizontalAlignment::Left);
+                fe.VerticalAlignment(x::VerticalAlignment::Center);
+                row.Children().Append(fe);
+            } else {
+                if (err) *err = "missing_visual_action"; return false;
+            }
+            if (auto badge = findI("badge")) {
+                if (auto fe = RootOf(badge)) {
+                    fe.VerticalAlignment(x::VerticalAlignment::Center);
+                    fe.HorizontalAlignment(x::HorizontalAlignment::Left);
+                    row.Children().Append(fe);
+                }
+            }
+            if (auto label = findI("label")) {
+                if (auto fe = RootOf(label)) {
+                    fe.VerticalAlignment(x::VerticalAlignment::Center);
+                    fe.HorizontalAlignment(x::HorizontalAlignment::Left);
+                    fe.MaxWidth(220.0);
+                    row.Children().Append(fe);
+                }
+            }
+            rowFe = row;
+        } else {
+            if (err) *err = "unknown_template";
+            return false;
+        }
+        if (!rowFe) { if (err) *err = "row_build_failed"; return false; }
+        group->root = rowFe;
+        *out = group;
+        return true;
+    }
+
+    bool BuildLocalGroups(const UiModelV4& model, x::ElementTheme theme,
+                          std::vector<std::shared_ptr<V4GroupUi>>* locals, std::string* err) {
+        std::vector<std::shared_ptr<V4GroupUi>> built;
+        std::size_t rowIndex = 0;
+        for (const auto& prov : model.providers) {
+            for (const auto& grp : prov.groups) {
+                std::shared_ptr<V4GroupUi> g;
+                std::string gerr;
+                if (!BuildGroupUi(prov, grp, theme, rowIndex, &g, &gerr)) {
+                    DisposeGroups(built);
+                    if (err) *err = gerr;
+                    return false;
+                }
+                built.push_back(std::move(g));
+                if (built.size() > kMaxV4Groups) {
+                    DisposeGroups(built);
+                    if (err) *err = "too_many_groups";
+                    return false;
+                }
+                ++rowIndex;
+            }
+        }
+        *locals = std::move(built);
+        return true;
+    }
+
+    void ApplyModelToGroups(const UiModelV4& model, const std::vector<std::shared_ptr<V4GroupUi>>& target,
+                            std::uint64_t now, std::uint64_t linkGen) {
+        for (const auto& prov : model.providers) {
+            for (const auto& grp : prov.groups) {
+                std::shared_ptr<V4GroupUi> gu;
+                for (const auto& cand : target) {
+                    if (cand && cand->provider_id == prov.id && cand->group_id == grp.id) { gu = cand; break; }
+                }
+                if (!gu) continue;
+                gu->online = prov.online;
+                for (const auto& im : grp.items) {
+                    auto it = FindItem(gu, im.id);
+                    if (!it) continue;
+                    const bool was_commit = it->state.local_pending && it->state.local_kind == PendingKindV4::Commit;
+                    it->state.ApplySnapshot(im, prov.online, now, linkGen);
+                    const bool now_commit = it->state.local_pending && it->state.local_kind == PendingKindV4::Commit;
+                    if (was_commit && !now_commit) it->needs_force_sync = true;
+                }
+            }
+        }
+    }
+
+    void TickStates(const std::vector<std::shared_ptr<V4GroupUi>>& target, std::uint64_t now) {
+        for (const auto& gu : target) {
+            if (!gu) continue;
+            for (const auto& it : gu->items) {
+                if (!it) continue;
+                const bool was_commit = it->state.local_pending && it->state.local_kind == PendingKindV4::Commit;
+                if (it->state.Tick(now)) {
+                    const bool now_commit = it->state.local_pending && it->state.local_kind == PendingKindV4::Commit;
+                    if (was_commit && !now_commit) it->needs_force_sync = true;
+                }
+            }
+        }
+    }
+
+    void UpdateItemVisual(V4ItemUi& it) {
+        if (!it.visual) return;
+        const bool was_commit = it.local_commit_active;
+        const bool now_commit = it.state.local_pending && it.state.local_kind == PendingKindV4::Commit;
+        if (was_commit && !now_commit) it.needs_force_sync = true;
+        it.local_commit_active = now_commit;
+
+        const auto mainP = MainPending(it.state);
+        const auto moreP = MorePending(it.state);
+        const std::string mainSig = PendingSig(mainP);
+        const std::string moreSig = PendingSig(moreP);
+        const std::string propsSig = it.state.item.raw.props_json + "\n" + it.state.item.id + "\n" + it.state.item.kind;
+        const bool offline = !it.state.online;
+        const bool propsChanged = !it.have_applied || propsSig != it.last_props_sig;
+        const bool offlineChanged = !it.have_applied || offline != it.last_offline;
+        const bool mainChanged = !it.have_applied || mainSig != it.last_pending_sig;
+        const bool moreChanged = !it.have_applied || moreSig != it.last_more_sig;
+        const bool force = it.needs_force_sync;
+
+        if (force) {
+            try { it.visual->reset_preview(); } catch (...) {}
+            try { it.visual->update(it.state.item.raw); } catch (...) {}
+            try { it.visual->set_offline(offline); } catch (...) {}
+            try { it.visual->set_pending(mainP); } catch (...) {}
+            try { it.visual->set_more_pending(moreP); } catch (...) {}
+            try { it.visual->reset_preview(); } catch (...) {}
+            it.needs_force_sync = false;
+        } else {
+            if (propsChanged) {
+                try { it.visual->update(it.state.item.raw); } catch (...) {}
+            }
+            if (offlineChanged) {
+                try { it.visual->set_offline(offline); } catch (...) {}
+            }
+            if (mainChanged) {
+                try { it.visual->set_pending(mainP); } catch (...) {}
+            }
+            if (moreChanged) {
+                try { it.visual->set_more_pending(moreP); } catch (...) {}
+            }
+        }
+        it.last_props_sig = propsSig;
+        it.last_offline = offline;
+        it.last_pending_sig = mainSig;
+        it.last_more_sig = moreSig;
+        it.have_applied = true;
+    }
+
+    void UpdateAllVisuals(const std::vector<std::shared_ptr<V4GroupUi>>& target, x::ElementTheme theme) {
+        (void)theme;
+        for (const auto& gu : target) {
+            if (!gu) continue;
+            bool anyVisible = false;
+            for (const auto& it : gu->items) {
+                if (!it) continue;
+                UpdateItemVisual(*it);
+                if (it->state.item.props.visible) anyVisible = true;
+            }
+            try {
+                if (gu->root) gu->root.Visibility(anyVisible ? x::Visibility::Visible : x::Visibility::Collapsed);
+                if (gu->title_block) gu->title_block.Opacity(gu->online ? 1.0 : 0.55);
+            } catch (...) {}
+        }
+    }
+
+    void LogIgnored(const std::string& what) {
+        const std::uint64_t now = NowEpochMs();
+        if (now - last_ignore_log_ms > 2000) {
+            last_ignore_log_ms = now;
+            Log("v4_local_event_ignored " + what);
+        }
+    }
+
+    bool EnqueueEvent(const std::string& provider_id, const std::string& group_id,
+                      const std::string& item_id, const wcbv4::EventV4& ev) {
+        if (!poller) return false;
+        V4EventPost post;
+        post.provider = provider_id;
+        post.body = wcbv4::BuildEventJsonV4(ev);
+        post.op_id = ev.op_id;
+        post.group_id = group_id;
+        post.item_id = item_id;
+        post.type = ev.type;
+        const bool ok = poller->Enqueue(std::move(post));
+        if (ok && ev.type != "change") {
+            Log("v4_event_queued type=" + ev.type + " provider=" + provider_id +
+                " group=" + group_id + " item=" + item_id +
+                (ev.op_id.empty() ? std::string() : (" opId=" + ev.op_id)));
+        }
+        return ok;
+    }
+
+    bool IsLiveGroup(const std::shared_ptr<V4GroupUi>& group) const {
+        if (!group) return false;
+        for (const auto& g : groups) {
+            if (g == group) return true;
+        }
+        return false;
+    }
+
+    void OnPrimitiveEvent(const std::weak_ptr<V4GroupUi>& weakGroup, const std::string& item_id,
+                          const wcbv4::PrimitiveEvent& ev) {
+        try {
+            auto group = weakGroup.lock();
+            if (!group || !IsLiveGroup(group)) return;
+            auto item = FindItem(group, item_id);
+            if (!item) return;
+            const std::uint64_t now = NowEpochMs();
+            const std::string op = ev.op_id ? *ev.op_id : std::string();
+
+            if (ev.type == wcbv4::PrimitiveEventType::Change) {
+                if (!item->state.CanSendChange() || !ev.gesture_id || !ev.number_value) return;
+                wcbv4::EventV4 ch;
+                ch.type = "change";
+                ch.group_id = group->group_id;
+                ch.item_id = item->state.item.id;
+                ch.gesture_id = *ev.gesture_id;
+                ch.has_value = true;
+                ch.number_value = *ev.number_value;
+                EnqueueEvent(group->provider_id, group->group_id, item->state.item.id, ch);
+                return;
+            }
+
+            wcbv4::EventV4 out;
+            std::string err;
+            bool ok = false;
+            switch (ev.type) {
+                case wcbv4::PrimitiveEventType::Click:
+                    ok = item->state.BeginClick(now, op, &out, &err);
+                    break;
+                case wcbv4::PrimitiveEventType::Toggle: {
+                    const bool desired = ev.bool_value ? *ev.bool_value : !item->state.item.props.checked;
+                    ok = item->state.AdoptToggle(now, op, desired, &out, &err);
+                    break;
+                }
+                case wcbv4::PrimitiveEventType::More:
+                    ok = item->state.BeginMore(now, op, &out, &err);
+                    break;
+                case wcbv4::PrimitiveEventType::Commit:
+                    if (ev.op_id && ev.gesture_id && ev.number_value) {
+                        ok = item->state.AdoptCommit(now, *ev.op_id, *ev.gesture_id, *ev.number_value, &out, &err);
+                    } else {
+                        err = "incomplete_commit_event";
+                    }
+                    break;
+                default:
+                    err = "unsupported_event";
+                    break;
+            }
+            if (!ok) {
+                LogIgnored("type=" + std::string(wcbv4::primitive_event_type_name(ev.type)) +
+                           " item=" + item_id + " reason=" + err);
+                if (ev.type == wcbv4::PrimitiveEventType::Commit || ev.type == wcbv4::PrimitiveEventType::Change) {
+                    item->needs_force_sync = true;
+                    UpdateItemVisual(*item);
+                }
+                return;
+            }
+            out.group_id = group->group_id;
+            if (!EnqueueEvent(group->provider_id, group->group_id, item->state.item.id, out)) {
+                item->state.OnEventResult(out.op_id, false, now);
+                if (out.type == "commit") item->needs_force_sync = true;
+            }
+            UpdateItemVisual(*item);
+        } catch (const winrt::hresult_error& e) {
+            Log("v4_primitive_event_hresult " + HrText(e));
+        } catch (...) {
+            Log("v4_primitive_event_exception");
+        }
+    }
+
+    void ApplyEventResult(const V4EventResult& res, std::uint64_t now) {
+        for (const auto& gu : groups) {
+            if (!gu || gu->provider_id != res.provider || gu->group_id != res.group_id) continue;
+            auto it = FindItem(gu, res.item_id);
+            if (!it) continue;
+            const bool was_commit = it->state.local_pending && it->state.local_kind == PendingKindV4::Commit;
+            if (it->state.OnEventResult(res.op_id, res.accepted, now)) {
+                const bool now_commit = it->state.local_pending && it->state.local_kind == PendingKindV4::Commit;
+                if (was_commit && !now_commit) it->needs_force_sync = true;
+                UpdateItemVisual(*it);
+            }
+            return;
+        }
+    }
+
+    bool RebuildRows(const UiModelV4& model, x::ElementTheme theme, std::uint64_t now,
+                     std::uint64_t gen, const std::string& sig) {
+        ClearUi();
+        V4HostProbe probe = ResolveHost();
+        if (!probe.grid) {
+            const std::uint64_t tnow = NowEpochMs();
+            if (probe.reason != last_host_warn_reason || tnow - last_host_warn_ms > 2000) {
+                last_host_warn_reason = probe.reason;
+                last_host_warn_ms = tnow;
+                Log("v4_no_safe_host reason=" + WideToUtf8(probe.reason));
+            }
+            return false;
+        }
+        Log("v4_host_ready sgRow=" + std::to_string(probe.sgRow) +
+            " width=" + std::to_string(probe.width));
+        std::vector<std::shared_ptr<V4GroupUi>> locals;
+        std::string berr;
+        if (!BuildLocalGroups(model, theme, &locals, &berr)) {
+            Log("v4_rows_build_failed reason=" + berr);
+            return false;
+        }
+        ApplyModelToGroups(model, locals, now, gen);
+        TickStates(locals, now);
+        UpdateAllVisuals(locals, theme);
+
+        xc::Grid grid = probe.grid;
+        const std::size_t n = locals.size();
+        const int sgRow = probe.sgRow;
+        if (sgRow < 0 || sgRow > static_cast<int>(grid.RowDefinitions().Size()) ||
+            static_cast<int>(grid.RowDefinitions().Size()) + static_cast<int>(n) > 256) {
+            Log("v4_l1_mount_rejected invalid_sg_row_or_limit");
+            DisposeGroups(locals);
+            return false;
+        }
+
+        std::vector<V4L1ShiftRecord> localShifted, localSpanned;
+        std::vector<xc::RowDefinition> localDefs;
+        auto rollback = [&]() {
+            bool conflict = false;
+            for (auto& pr : localShifted) {
+                if (auto fe = pr.element.get()) {
+                    try {
+                        if (ParentIsPanel(fe, grid) && xc::Grid::GetRow(fe) == pr.written) {
+                            xc::Grid::SetRow(fe, pr.original);
+                        } else conflict = true;
+                    } catch (...) { conflict = true; }
+                }
+            }
+            for (auto& pr : localSpanned) {
+                if (auto fe = pr.element.get()) {
+                    try {
+                        if (ParentIsPanel(fe, grid) && xc::Grid::GetRowSpan(fe) == pr.written) {
+                            xc::Grid::SetRowSpan(fe, pr.original);
+                        } else conflict = true;
+                    } catch (...) { conflict = true; }
+                }
+            }
+            for (const auto& rd : localDefs) {
+                try {
+                    uint32_t idx = 0;
+                    if (grid.RowDefinitions().IndexOf(rd, idx)) grid.RowDefinitions().RemoveAt(idx);
+                    else conflict = true;
+                } catch (...) { conflict = true; }
+            }
+            if (conflict) {
+                tainted = true;
+                Log("v4_l1_mount_rollback_conflict");
+            }
+        };
+
+        try {
+            const uint32_t cc = grid.Children().Size();
+            for (uint32_t i = 0; i < cc; ++i) {
+                auto fe = grid.Children().GetAt(i).try_as<x::FrameworkElement>();
+                if (!fe || IsPluginOwnedNode(fe)) continue;
+                const int r = xc::Grid::GetRow(fe);
+                const int rs = xc::Grid::GetRowSpan(fe);
+                if (r >= sgRow) {
+                    const int written = r + static_cast<int>(n);
+                    xc::Grid::SetRow(fe, written);
+                    localShifted.emplace_back(fe, r, written);
+                } else if (rs > 1 && r + rs > sgRow) {
+                    const int written = rs + static_cast<int>(n);
+                    xc::Grid::SetRowSpan(fe, written);
+                    localSpanned.emplace_back(fe, rs, written);
+                }
+            }
+            for (std::size_t di = 0; di < n; ++di) {
+                xc::RowDefinition rd;
+                rd.Height(x::GridLengthHelper::Auto());
+                const uint32_t at = static_cast<uint32_t>(sgRow + static_cast<int>(di));
+                if (at < grid.RowDefinitions().Size()) grid.RowDefinitions().InsertAt(at, rd);
+                else grid.RowDefinitions().Append(rd);
+                localDefs.push_back(rd);
+            }
+        } catch (const winrt::hresult_error& e) {
+            Log("v4_l1_mount_shift_hresult " + HrText(e));
+            rollback();
+            DisposeGroups(locals);
+            return false;
+        } catch (...) {
+            Log("v4_l1_mount_shift_exception");
+            rollback();
+            DisposeGroups(locals);
+            return false;
+        }
+
+        std::vector<std::shared_ptr<V4GroupUi>> attached;
+        bool attachOk = true;
+        const int cols = static_cast<int>(grid.ColumnDefinitions().Size());
+        for (auto& g : locals) {
+            try {
+                grid.Children().Append(g->root);
+                xc::Grid::SetRow(g->root, sgRow + static_cast<int>(attached.size()));
+                xc::Grid::SetColumnSpan(g->root, (std::max)(1, cols));
+            } catch (const winrt::hresult_error& e) {
+                Log("v4_l1_attach_hresult " + HrText(e));
+                attachOk = false;
+                break;
+            } catch (...) {
+                attachOk = false;
+                break;
+            }
+            if (!ParentIsPanel(g->root, grid)) { attachOk = false; break; }
+            attached.push_back(g);
+        }
+        if (!attachOk) {
+            for (auto it = attached.rbegin(); it != attached.rend(); ++it) {
+                try {
+                    if ((*it) && (*it)->root && ParentIsPanel((*it)->root, grid)) {
+                        uint32_t idx = 0;
+                        if (grid.Children().IndexOf((*it)->root, idx)) grid.Children().RemoveAt(idx);
+                    }
+                } catch (...) {}
+            }
+            rollback();
+            for (auto& g : locals) g->root = nullptr;
+            DisposeGroups(locals);
+            Log("v4_rows_attach_failed hostW=" + std::to_string(probe.width));
+            return false;
+        }
+
+        l1_host = grid;
+        sg_row = sgRow;
+        inserted_defs = std::move(localDefs);
+        shifted = std::move(localShifted);
+        spanned = std::move(localSpanned);
+        groups = std::move(locals);
+        manifest_sig = sig;
+        current_theme = theme;
+        have_theme = true;
+        std::size_t items = 0, pending = 0;
+        for (const auto& g : groups) {
+            items += g->items.size();
+            for (const auto& it : g->items) if (it && it->state.PendingForDisplay()) ++pending;
+        }
+        Log("v4_rows_mounted groups=" + std::to_string(groups.size()) +
+            " items=" + std::to_string(items) + " pending=" + std::to_string(pending) +
+            " insertRow=" + std::to_string(sgRow) +
+            " hostW=" + std::to_string(probe.width) +
+            " theme=" + std::to_string(static_cast<int>(theme)));
+        return true;
+    }
+
+    void OnTick() {
+        if (!started || !box) return;
+        try {
+            const bool legacyNow = legacy_visual ? legacy_visual() : false;
+            if (legacyNow) {
+                if (!groups.empty() || l1_host) OnLegacyActiveOnUI();
+                return;
+            }
+            const std::uint64_t now = NowEpochMs();
+            std::deque<V4EventResult> results;
+            {
+                std::lock_guard<std::mutex> lk(box->mu);
+                results.swap(box->results);
+            }
+            for (const auto& r : results) ApplyEventResult(r, now);
+
+            bool link = false;
+            bool has = false;
+            std::uint64_t gen = 0;
+            UiModelV4 model;
+            {
+                std::lock_guard<std::mutex> lk(box->mu);
+                link = box->link_up;
+                has = box->has_model;
+                gen = box->link_generation;
+                if (has) model = box->model;
+            }
+            if (!link || !has) {
+                if (!groups.empty() || l1_host) ClearUi();
+                manifest_sig.clear();
+                have_theme = false;
+                return;
+            }
+
+            bool hasGroups = false;
+            for (const auto& p : model.providers) {
+                if (!p.groups.empty()) { hasGroups = true; break; }
+            }
+            const x::ElementTheme theme = EffectiveTheme();
+            const std::string sig = ManifestSig(model, theme);
+            if (!hasGroups) {
+                if (!groups.empty() || l1_host) ClearUi();
+                manifest_sig = sig;
+                current_theme = theme;
+                have_theme = true;
+                return;
+            }
+            const bool attached = !groups.empty() && RowsAttached();
+            if (groups.empty() || !attached || sig != manifest_sig || !have_theme || theme != current_theme) {
+                RebuildRows(model, theme, now, gen, sig);
+                return;
+            }
+            ApplyModelToGroups(model, groups, now, gen);
+            TickStates(groups, now);
+            UpdateAllVisuals(groups, theme);
+        } catch (const winrt::hresult_error& e) {
+            Log("v4_tick_hresult " + HrText(e));
+        } catch (...) {
+            Log("v4_tick_exception");
+        }
+    }
+};
+
+// ---------------------------------------------------------------------------
+// V4HookRenderer public surface
+// ---------------------------------------------------------------------------
+
+V4HookRenderer::V4HookRenderer(std::wstring bridge_config_path, LogFn log, FindNamedFn find_named,
+                               FindNativeSliderFn find_native_slider, LegacyVisualFn legacy_visual_active)
+    : impl_(std::make_unique<Impl>(std::move(bridge_config_path), std::move(log), std::move(find_named),
+                                   std::move(find_native_slider), std::move(legacy_visual_active))) {}
+
+V4HookRenderer::~V4HookRenderer() {
+    if (impl_) {
+        try { impl_->ClearUi(); } catch (...) {}
+        try { impl_->Stop(); } catch (...) {}
+    }
+}
+
+void V4HookRenderer::Start() {
+    if (!impl_ || impl_->started) return;
+    impl_->box = std::make_shared<wcbv4::V4PollMailbox>();
+    Impl* self = impl_.get();
+    impl_->poller = std::make_unique<wcbv4::V4Poller>(impl_->bridge_path, impl_->box,
+        [self](const std::string& msg) { self->Log(msg); });
+    impl_->poller->Start();
+    impl_->started = true;
+    impl_->Log("v4_poller_started bridgeConfig=" + WideToUtf8(impl_->bridge_path));
+}
+
+void V4HookRenderer::Stop() {
+    if (!impl_) return;
+    if (impl_->poller) {
+        impl_->poller->Stop();
+        impl_->poller.reset();
+    }
+    impl_->started = false;
+}
+
+void V4HookRenderer::OnTick() {
+    if (impl_) impl_->OnTick();
+}
+
+void V4HookRenderer::OnLegacyActiveOnUI() {
+    if (impl_) impl_->OnLegacyActiveOnUI();
+}
+
+void V4HookRenderer::ClearOnUI() {
+    if (impl_) impl_->ClearUi();
+}
+
+void V4HookRenderer::ShutdownOnUI() {
+    if (!impl_) return;
+    try { impl_->ClearUi(); } catch (...) {}
+    try { Stop(); } catch (...) {}
+}

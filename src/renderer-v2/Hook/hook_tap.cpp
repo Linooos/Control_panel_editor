@@ -51,6 +51,7 @@
 #include "deck_layout_v2.h"
 #include "deck_bridge_v2.h"
 #include "deck_outbox_v2.h"
+#include "deck_v4_renderer.h"
 
 #pragma comment(lib, "windowsapp.lib")
 #pragma comment(lib, "ole32.lib")
@@ -777,6 +778,16 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
     std::string m_v2TileGeomSig;
     V2TileVisual m_v2TileVisual{};
     bool m_v2GridMetricsValid = false;
+
+    // ------------------------------------------------------------------
+    // Renderer v4 (isolated Hub poll -> typed model -> native primitives).
+    // Legacy v2 visuals have priority; v4 uses its own L1Grid transaction.
+    // ------------------------------------------------------------------
+    std::unique_ptr<V4HookRenderer> m_v4Renderer;
+    wux::DispatcherTimer m_v4Timer{ nullptr };
+    winrt::event_token m_v4TimerToken{};
+    bool m_v4TimerHooked = false;
+    bool m_v4TimerTicket = false;
 
 #if 0 // retired v1 Deck helpers (proto1, replaced by renderer-v2)
     static long long DeckMilli(double v) { return (long long)std::llround(v * 1000.0); }
@@ -2286,6 +2297,109 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
         } catch (...) {}
     }
 
+    // ------------------------------------------------------------------
+    // Renderer v4 integration (UI thread only for XAML/timer)
+    // ------------------------------------------------------------------
+    bool V2LegacyVisualActiveForV4() const {
+        if (!m_v2Rows.empty() || m_v2TileCanvas || !m_v2Tiles.empty()) return true;
+        if (m_v2HaveSnap) {
+            if (g_v2ProviderRowsEnabled.load() && !m_v2LastSnap.rows.empty()) return true;
+            if (g_v2ProviderTilesEnabled.load() && !m_v2LastSnap.tiles.empty()) return true;
+        }
+        return false;
+    }
+
+    void EnsureV4StartedOnUI() {
+        if (m_stop.load() || m_v4Renderer) return;
+        try {
+            std::wstring bridgePath = V2ResolveBridgePath();
+            if (bridgePath.empty()) {
+                LogLine("v4_renderer_not_started bridge_path_unavailable");
+                return;
+            }
+            m_v4Renderer = std::make_unique<V4HookRenderer>(
+                bridgePath,
+                [](const std::string& msg) { LogLine(msg); },
+                [this](const std::wstring& name) { return FindNamedElement(name); },
+                [this](wux::DependencyObject const& node) { return FindNativeSlider(node); },
+                [this]() { return V2LegacyVisualActiveForV4(); });
+            m_v4Renderer->Start();
+            LogLine("v4_renderer_started");
+        } catch (const winrt::hresult_error& e) {
+            LogLineW(L"v4_renderer_start_hresult: " + std::wstring(e.message()));
+            m_v4Renderer.reset();
+        } catch (...) {
+            LogLine("v4_renderer_start_exception");
+            m_v4Renderer.reset();
+        }
+    }
+
+    void EnsureV4TimerOnUI() {
+        if (m_v4Timer || m_stop.load() || !m_dispatcher) return;
+        try {
+            m_v4Timer = wux::DispatcherTimer();
+            m_v4Timer.Interval(std::chrono::milliseconds(120));
+            m_v4TimerToken = m_v4Timer.Tick({ this, &WinControlBarHook::OnV4Tick });
+            m_v4TimerHooked = true;
+            AddRef();
+            m_v4TimerTicket = true;
+            m_v4Timer.Start();
+            LogLine("v4 UI timer started (120ms)");
+        } catch (...) {
+            if (m_v4TimerTicket) { m_v4TimerTicket = false; Release(); }
+            m_v4Timer = nullptr;
+            m_v4TimerHooked = false;
+            LogLine("v4 UI timer start failed");
+        }
+    }
+
+    void ShutdownV4OnUI() {
+        if (!m_v4Timer && !m_v4Renderer && !m_v4TimerTicket) return;
+        if (m_v4Renderer) {
+            try { m_v4Renderer->ShutdownOnUI(); } catch (...) {}
+            m_v4Renderer.reset();
+        }
+        if (m_v4Timer) {
+            try { m_v4Timer.Stop(); } catch (...) {}
+            if (m_v4TimerHooked) {
+                try { m_v4Timer.Tick(m_v4TimerToken); } catch (...) {}
+                m_v4TimerHooked = false;
+            }
+            m_v4Timer = nullptr;
+        }
+        LogLine("v4 UI shut down");
+        if (m_v4TimerTicket) {
+            m_v4TimerTicket = false;
+            Release(); // may destroy this; do not touch members afterwards.
+        }
+    }
+
+    void OnV4Tick(wf::IInspectable const&, wf::IInspectable const&) {
+        try {
+            if (m_stop.load() || m_myEpoch != s_activeHookEpoch.load()) {
+                ShutdownV4OnUI();
+                return;
+            }
+            if (!g_clampEnabled.load()) return;
+            if (!m_v4Renderer) EnsureV4StartedOnUI();
+            if (m_v4Renderer) m_v4Renderer->OnTick();
+        } catch (const winrt::hresult_error& e) {
+            static ULONGLONG lastLog = 0;
+            ULONGLONG now = GetTickCount64();
+            if (now - lastLog > 2000) {
+                lastLog = now;
+                LogLineW(L"OnV4Tick hresult: " + std::wstring(e.message()));
+            }
+        } catch (...) {
+            static ULONGLONG lastLog = 0;
+            ULONGLONG now = GetTickCount64();
+            if (now - lastLog > 2000) {
+                lastLog = now;
+                LogLine("OnV4Tick exception");
+            }
+        }
+    }
+
     void RenderV2ModelOnUI(const V2Snapshot& snap, uint64_t gen, bool reconcile) {
         const V2CatalogState& cs = GetV2CatalogState();
         if (!cs.ok) return;
@@ -2366,6 +2480,17 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
         }
 
         // ---------------- bottom rows in the native vertical host ----------------
+        // Legacy v2 owns the shared L1Grid/tile surface whenever it will render
+        // rows or tiles. Tell v4 to restore its independent L1Grid transaction
+        // before v2 shifts/inserts anything, so the two transactions never mix.
+        if (m_v4Renderer) {
+            const bool legacyWillRender =
+                (g_v2ProviderRowsEnabled.load() && !plan.rows.empty()) ||
+                (g_v2ProviderTilesEnabled.load() && !plan.tiles.empty());
+            if (legacyWillRender) {
+                try { m_v4Renderer->OnLegacyActiveOnUI(); } catch (...) {}
+            }
+        }
         std::string rowSig;
         {
             std::ostringstream o;
@@ -3260,6 +3385,10 @@ public:
         }
         m_stop.store(true);
         g_overlayStop.store(true);
+        if (m_v4Renderer) {
+            try { m_v4Renderer->ShutdownOnUI(); } catch (...) {}
+            m_v4Renderer.reset();
+        }
         if (m_v2Client) {
             try { m_v2Client->Stop(); } catch (...) {}
             m_v2Client.reset();
@@ -3302,6 +3431,7 @@ public:
                 }
                 m_stop.store(true);
                 HideSoftwareOverlay();
+                if (m_v4Timer || m_v4Renderer || m_v4TimerTicket) ShutdownV4OnUI();
                 if (m_hasOrigVecChangedToken && m_origItemsSource) {
                     if (auto obs = m_origItemsSource.try_as<wfc::IObservableVector<wf::IInspectable>>()) {
                         try { obs.VectorChanged(m_origVecChangedToken); } catch (...) {}
@@ -3377,6 +3507,10 @@ public:
             if (m_config.enabled && v2cat.ok) {
                 EnsureV2StartedOnUI();
                 if (m_dispatcher) EnsureV2TimerOnUI();
+            }
+            if (m_config.enabled) {
+                EnsureV4StartedOnUI();
+                if (m_dispatcher) EnsureV4TimerOnUI();
             }
             return S_OK;
         } catch (const winrt::hresult_error& e) {
@@ -3567,6 +3701,9 @@ private:
 
     void RemoveCustomUIOnUI() {
         UnhookScrollViewer();
+        if (m_v4Renderer) {
+            try { m_v4Renderer->ClearOnUI(); } catch (...) {}
+        }
         RemoveV2RowsOnUI();
         RemoveV2TileOverlayOnUI();
         RemoveBrightnessUIOnUI();
@@ -4807,6 +4944,11 @@ private:
             }
 
             if (!m_config.enabled) {
+                if (m_v4Renderer) {
+                    try { m_v4Renderer->ShutdownOnUI(); } catch (...) {}
+                    m_v4Renderer.reset();
+                    LogLine("v4 renderer stopped (config disabled)");
+                }
                 m_isApplying.store(false);
                 RestoreAllOnUI();
                 return;
@@ -4819,6 +4961,8 @@ private:
                     EnsureV2StartedOnUI();
                 }
             }
+            EnsureV4StartedOnUI();
+            EnsureV4TimerOnUI();
 
             auto toggles = FindNamedElement(L"TogglesGroup");
             if (!toggles) { m_isApplying.store(false); return; }

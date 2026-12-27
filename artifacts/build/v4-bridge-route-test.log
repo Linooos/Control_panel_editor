@@ -1,0 +1,21 @@
+﻿# Hub /v4/bridge/events route test
+WCB-HUB2 {"ts":"2026-12-27T15:28:07","event":"hub_started","port":49379,"bridgePort":0,"hubInstanceId":"7394cfe486f9fd865bf4add3ae6416c1","leaseTtlSec":6.0,"providers":0,"catalogAvailable":false,"catalogVersion":null,"catalogHash":null,"catalogError":"catalog_missing"}
+WCB-HUB2 {"ts":"2026-12-27T15:28:07","event":"http","method":"POST","path":"/v4/providers/p3.demo/register","status":201,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T15:28:07","event":"http","method":"POST","path":"/v4/providers/p3.demo/publish","status":201,"ms":0.3}
+WCB-HUB2 {"ts":"2026-12-27T15:28:07","event":"http","method":"POST","path":"/v4/bridge/events","status":401,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T15:28:07","event":"http","method":"POST","path":"/v4/bridge/events","status":401,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T15:28:07","event":"http","method":"POST","path":"/v4/bridge/events","status":401,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T15:28:07","event":"http","method":"POST","path":"/v4/bridge/events","status":400,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T15:28:07","event":"http","method":"POST","path":"/v4/bridge/events","status":400,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T15:28:07","event":"http","method":"GET","path":"/v4/bridge/events","status":405,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T15:28:07","event":"http","method":"POST","path":"/v4/bridge/events","status":415,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T15:28:07","event":"http","method":"POST","path":"/v4/bridge/events","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T15:28:07","event":"http","method":"POST","path":"/v4/bridge/events","status":409,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T15:28:07","event":"http","method":"POST","path":"/v4/bridge/events","status":404,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T15:28:07","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":0.2}
+WCB-HUB2 {"ts":"2026-12-27T15:28:07","event":"http","method":"GET","path":"/v4/providers/p3.demo/events","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T15:28:07","event":"http","method":"GET","path":"/v2/health","status":200,"ms":0.1}
+WCB-HUB2 {"ts":"2026-12-27T15:28:07","event":"hub_stopped"}
+bridge_route_tests: PASS (16 checks)
+exit=0
+

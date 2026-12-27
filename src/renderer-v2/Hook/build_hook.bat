@@ -36,10 +36,16 @@ cl /nologo /std:c++20 /utf-8 /EHsc /O2 /LD /MD /DUNICODE /D_UNICODE ^
     "%V2_DIR%\deck_layout_v2.cpp" ^
     "%V2_DIR%\deck_bridge_v2.cpp" ^
     "%V2_DIR%\deck_outbox_v2.cpp" ^
+    "%SRC_DIR%\deck_control_v4.cpp" ^
+    "%SRC_DIR%\deck_snapshot_v4.cpp" ^
+    "%SRC_DIR%\deck_v4_model.cpp" ^
+    "%SRC_DIR%\deck_v4_poll.cpp" ^
+    "%SRC_DIR%\deck_v4_renderer.cpp" ^
+    "%SRC_DIR%\deck_primitives_v4.cpp" ^
     /link /DEF:WinControlBar.Hook.def ^
     /OUT:"%OUT_DIR%\WinControlBar.Hook.dll" ^
     /IMPLIB:"%OUT_DIR%\WinControlBar.Hook.lib" ^
-    ws2_32.lib shell32.lib ole32.lib
+    ws2_32.lib winhttp.lib shell32.lib ole32.lib
 set ERR=%ERRORLEVEL%
 popd
 if %ERR% neq 0 exit /b %ERR%

@@ -1,0 +1,69 @@
+Control Model v4 P3 Hook renderer integration - local/VM evidence log
+====================================================================
+Date: 2026-12-28 (+08:00)
+Workspace: D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor
+Guest: WCB-Eval-v2-20261226 (Win11 x64, guest MSVC VS2022 BuildTools, isolated clone)
+
+1. Delivered files (p3-hook-v4 scope; deck_primitives_v4.* authored by p3-primitives-v4)
+--------------------------------------------------------------------
+  src/renderer-v2/Hook/deck_v4_model.h/.cpp      pure C++17/20 typed props + local pending/preview state machine + event JSON + qty/format
+  src/renderer-v2/Hook/deck_v4_poll.h/.cpp        WinHTTP poller: reads sibling hub.json (port/readToken) + bridge.json (bridgeToken), GET /v4/snapshot, POST /v4/bridge/events?provider=pid; no write token; tokens never logged
+  src/renderer-v2/Hook/deck_v4_renderer.h/.cpp    UI-thread renderer: five templates in independent L1Grid rows, legacy priority/unmount, primitive wiring, pending/ack/preview sync, restore transaction
+  src/renderer-v2/Hook/deck_primitives_v4.h/.cpp  seven WinUI primitives (by p3-primitives-v4; default-constructed XAML members fixed after runtime AV)
+  src/renderer-v2/Hook/hook_tap.cpp               v4 timer/start/shutdown, RemoveCustomUIOnUI restore, legacy active unmount, config disable/enable
+  src/renderer-v2/Hook/build_hook.bat             added v4 cpp units + winhttp.lib
+  src/deckhub2/api.py                             additive POST /v4/bridge/events?provider=<pid>, X-WCB-Bridge-Token auth only (read/write bearer rejected); legacy untouched
+  tests/native/v4_model_tests.cpp                 289 checks (props, model, events validated by validate_event_json, pending/ack/timeout/reconnect, slider)
+  tests/native/v4_primitives_tests.cpp            428 checks (by p3-primitives-v4)
+
+2. Guest MSVC build (final DLL)
+--------------------------------------------------------------------
+  command: C:\WCB\wcb\src\renderer-v2\Hook\build_hook.bat x64
+  build_exit=0 (only pre-existing cppwinrt GetCurrentTime C4002 warning from SDK header)
+  DLL: C:\WCB\wcb\dist\wincontrolbar-hook-v2\WinControlBar.Hook.dll
+  len=1225216 bytes  sha256=B5EFEE6E407DD5B3939E822DA76B8D668F9A951BDBE54B8E7C64CA0B17BA7467
+  log: artifacts/build/v4-hook-msvc.log
+
+3. Guest MSVC native test suite (final sources)
+--------------------------------------------------------------------
+  v4_model_tests     PASS (289 checks)
+  v2_layout_tests    PASS (2658 checks, 0 failures)
+  v4_control_tests   PASS (455 checks, fixture mismatches=0)
+  v4_snapshot_tests  PASS (307 checks)
+  v4_primitives_tests 428 checks, 0 failures
+  ALL_NATIVE_TESTS_OK, tests_exit=0
+  log: artifacts/build/v4-hook-native-tests-msvc.log
+  Host Zig C++20 also PASS: v4_model 289, v4_control 455, v4_snapshot 307, v2_layout 2658.
+
+4. Hub additive bridge-token route test
+--------------------------------------------------------------------
+  bridge_route_tests: PASS (16 checks)
+  no header / read bearer / write bearer -> 401; missing/extra provider -> 400; GET -> 405; wrong CT -> 415; bridge token toggle -> 200 + pending in /v4/snapshot; replay -> 409; unknown provider -> 404; provider GET events shows op; /v2/health 200.
+  log: artifacts/build/v4-bridge-route-test.log
+
+5. Real VM E2E (final DLL deployed to C:\Program Files\WinControlBar\WinControlBar.Hook.dll)
+--------------------------------------------------------------------
+  Hub: updated deckhub2 code overlaid on guest C:\WCB\app\src\deckhub2 (backup deckhub2.pre-p3v4), state C:\WCB\v4hubstate copied to %LOCALAPPDATA%\WinControlBarDeck\v2 discovery.
+  Provider: C:\WCB\wcb\artifacts\v4_demo_all.py, id p3.demo, title "P3 V4 Demo", 5 groups/14 items covering all five templates and all seven primitives; patches authority with incremented stateRev + ackOpId on toggle/commit.
+  Hook log: v4_poll_connected seq=14 providers=1 groups=5 items=14; v4_rows_mounted groups=5 items=14 insertRow=1 hostW=358 theme=1 (mounted_count=1, stable; no repeated rebuild).
+  Screenshots: artifacts/e2e/v4-p3-final-control-center.png, v4-p3-final-interacted.png (clean: control-center-clean.png, rows-mounted.png, after-events.png).
+  Verified visible: Fan slider 100% + value slot auto + trailing icon button; Fan state slider 7 + Power state button; Action Run tile + badge + caption; WiFi split button + chevron + caption; Info icon + "All systems ready" + Details button.
+  Verified closed loop (final DLL):
+    - Power toggle false: opId o1930x1cee018:1 -> provider acked -> snapshot fanstate/power rev=3 checked=False ack=o1930x1cee018:1.
+    - Fan slider track click -> commit duty value 100.0 gesture g1930x1cee018:1 opId o1930x1cee018:2 -> provider acked -> snapshot fan/duty rev=3 value=100.0 ack=...
+    - Run click opId o1930x1cee018:3 -> provider ephemeral click event.
+    - Earlier same build family: trail toggle desired true -> acked rev2; split more -> provider ephemeral; level slider commit 7.0 -> acked rev2.
+  Logs: artifacts/e2e/v4-p3-final-hook.log, artifacts/e2e/v4-p3-provider-events.jsonl.
+
+6. Resolved runtime defects during integration
+--------------------------------------------------------------------
+  a) C++/WinRT null member dereference in deck_primitives_v4.* Visual constructors (members {nullptr} used before activation) -> ShellHost 0xc0000005 at first slider creation. Fixed by p3-primitives-v4 via default-constructed XAML members; real VM now renders all primitives.
+  b) deck_v4_renderer RowsAttached compared shifted SlidersGroup current row vs original insertion row -> forced rebuild every timer tick. Fixed to expect sg_row + groups.size(); final VM log mounted_count=1.
+
+7. Remaining gaps / not verified
+--------------------------------------------------------------------
+  - Info-row action (Details) did not reach provider in two coordinate-click attempts while the identical v4.button primitive in action_tile (Run) did; likely hit-test/geometry at right clipped edge, not root-caused. Needs follow-up.
+  - Full physical thumb drag was attempted once without effect (coordinate/timing); commit path was verified via track click, ValueChanged/keyboard and drag state covered by pure tests. Not claiming native thumb-drag visual verified.
+  - Pending spinner/remote pending/timeout not visually captured (events+acks complete within one 350ms poll); covered by state-machine tests.
+  - Legacy v2 concurrent priority/unmount and config-disable restore not E2E tested in VM; v2 layout tests pass, compile passes, code restores independent L1Grid transaction.
+  - Guest app remains running with final DLL; pre-change DLL backup at C:\WCB\WinControlBar.Hook.pre-p3v4.dll; updated deckhub2 copied to guest app path with backup.

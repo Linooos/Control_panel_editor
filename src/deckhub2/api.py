@@ -153,6 +153,16 @@ class DeckHandler(BaseHTTPRequestHandler):
         if not ok:
             raise ApiError(401, "unauthorized", "missing or invalid read token")
 
+    def _check_bridge_auth(self):
+        """Hook-side bridge credential for the additive v4 event route.
+
+        The bridge token lives only in bridge.json. It is never accepted by
+        legacy routes and never replaces the provider write bearer token.
+        """
+        tok = self.headers.get("X-WCB-Bridge-Token", "")
+        if not isinstance(tok, str) or not hmac.compare_digest(tok, self.hub.bridge_token):
+            raise ApiError(401, "unauthorized", "missing or invalid bridge token")
+
     def _instance(self):
         return HubState.check_instance(self.headers.get("X-WCB-Instance"))
 
@@ -231,6 +241,18 @@ class DeckHandler(BaseHTTPRequestHandler):
                 provider = q["provider"][0]
             snap = call(runtime.snapshot_v4, provider)
             self._send_json(200, snap)
+            return 200
+        if path == "/v4/bridge/events":
+            # Additive P3 ingress for the Hook renderer, which holds readToken
+            # and the local bridgeToken but never the provider write token.
+            if method != "POST":
+                raise ApiError(405, "method_not_allowed", "POST only", allow="POST")
+            self._check_bridge_auth()
+            q = parse_qs(parts.query, keep_blank_values=True)
+            if set(q) != {"provider"} or len(q["provider"]) != 1 or not q["provider"][0]:
+                raise ApiError(400, "bad_request", "exactly one provider query parameter is required")
+            res = call(runtime.handle_event, q["provider"][0], self._v4_raw_body(), epoch=None)
+            self._send_json(200, res)
             return 200
 
         self._check_auth()
