@@ -335,3 +335,43 @@
   - 附加 Python 回归：legacy v2 **71 tests OK**、v4 **83 tests OK**。
   - App Release x64 构建 **0 warnings / 0 errors**。日志均位于 `artifacts/build/p5-*.log`。
 - 残余：历史 `docs/TEST-REPORT-v3.md` 与旧评审仍记载 M2 名称（历史证据，非活动引用）；旧用户本机 M2 数据不读取、不迁移、不自动删除；未做 VM/真机或重新发布。
+
+## 最终 RC 收尾 — 真实拖拽、主题切换残影、跨进程锁稳定性与实机矩阵
+
+本节覆盖此前阶段记录中已由后续修复关闭的项目；未关闭项仍按本节口径列明。
+
+### 1. Slider 物理拖拽与键盘（原“未复验”关闭）
+
+- 实机用 vmtools SendInput 复现并确认产品 bug：`PointerPressed/PointerReleased` 被原生 Slider 类处理器吞掉，首次 `ValueChanged` 将拖拽记为键盘手势，释放 `PointerCaptureLost` 因 `pointer_down=0` 被忽略，导致只有 `change` 无 `commit`；同时原生 `SmallChange` 默认 1.0 令步长 5 的方向键无效。
+- 修复：`deck_primitives_v4.*` 通过物理键状态识别指针手势、更新 capture-lost 决策（已离开接触且 dirty+interactive 时提交/取消相应恢复）、`SmallChange/LargeChange=step`、visual `on_tick()` 释放兜底；renderer tick 调用。
+- 最终 Hook（本阶段）：`WinControlBar.Hook-v4-p3-drag.dll` 1,255,936 B，SHA `49EB…E9C2`；native primitives 494→512。实机右拖/左拖产生 `change` 序列 + `commit` + `acked_commit=true`、轨道点击 commit 5 ack、键盘 Right 5%→10% commit ack、Run/Power 回归通过；证据 [v4-p3-drag.md](reviews/v4-p3-drag.md)、`artifacts/e2e/v4-drag-*`。
+
+### 2. App 边界、英文与主题资源
+
+- `V4LiveViewBuilder` 二次走权威 `ControlV4Validator`，拒重复 provider/group/item、非法 pending/标题/props；`ControlDraftPreviewLoader` 修复 `Directory.Exists` 吞权限异常为 Empty；草稿整表损坏/权限拒绝 fail-closed。`V4ReadOnlyRenderer` 去除硬编码颜色、tile `MaxWidth=300`/省略、长文本截断与渲染级 spacer 上限。`ca_dlg_save` 英文补齐；[v4-app-edge.md](reviews/v4-app-edge.md)。
+- **运行时 Dark→Light 残影修复**：代码查询 `Application.Current.Resources` 得到本地 Brush 快照；`SliderAreaPage`/`TilesPage`/`OverviewPage`/`CustomActionsPage` 改为生命周期订阅 `ActualThemeChanged` 重建，SliderArea 另有 tick 主题兜底；Overview 状态点改用主题资源。[v4-app-theme-switch.md](reviews/v4-app-theme-switch.md)。
+- VM 实机复验（20:35–21:33）：部署最新 App（exe `C8F035BD…643B`、dll `C03A3B3D…26A7`、Hook `B8A1916C…687E`）。Light→Dark→Light 后 7 个 App 页面与 Light 基线逐页截图/像素对比：Controls 标题区旧构建 `min=249,dark_px=0` → 新构建 `min=27,dark_px=219`；7 页 `mean_abs_diff≤0.0004`、Controls 仅 0.0042% 像素差>8；其余页无残影。证据 `artifacts/e2e/v4-theme-app-*`、`artifacts/build/vm-theme-app-pixel-metrics.txt`，报告追加 §7。
+
+### 3. Hook legacy custom tiles Light 对比度
+
+- 发现 legacy 自定义锁屏/截屏瓦片在 Light 主题硬编码白色图标，几乎融入浅底。新增 `deck_custom_tile_theme.h`（Light/Dark 调色与对比度计算），`hook_tap.cpp` 按 `hostGrid.ActualTheme()` 生成前景/底色/边框并同步 label/icon，订阅 `ActualThemeChanged` 重建，Dark 保持原值。
+- 最终 Hook：`WinControlBar.Hook-v4-p3-theme.dll` **1,260,032 B**，SHA-256 `B8A1916C1F24AFCD9E51919944E1F0320191FDB35975507CE150C379FB89687E`；guest MSVC native primitives 512→531，全部 `ALL_NATIVE_TESTS_OK`。实机像素：Light custom lock 图标 `min 228→26`、截图图标 `244→26`；Light→Dark→Light 日志 `custom_tiles_built theme=light→dark→light`，所有页面恢复一致。[v4-p3-theme.md](reviews/v4-p3-theme.md)。
+
+### 4. 草稿跨进程锁稳定性（P4）
+
+- P5 并行测试暴露偶发 `store_io_error`。根因：DeleteOnClose 令牌在释放交接窗口产生 `ERROR_ACCESS_DENIED` 被旧映射当 IO 错误；独立探针约千分之一命中。修复：`ProbeLockPath` 三态、`AcquireStoreFileLock` 对 IOException/UnauthorizedAccess 有界退避重试并复验路径安全、超时 `store_busy`；新增 churn 回归测试。`app-v4-draft` 63→**64/64**，连续 40 次整套通过（最终 12 连跑记录 `artifacts/test-v4-p4-draft-lock-stability.log`）；AB 旧映射失败保留。[v4-p4-robustness.md](reviews/v4-p4-robustness.md)。
+
+### 5. VM 实机矩阵
+
+报告 [v4-matrix-final.md](reviews/v4-matrix-final.md)：
+
+- PASS：中文基线、English（Overview/Controls/MCP/About 英文，CC v4 标签英文；系统原生磁贴随 OS 中文）、Dark（Hook theme=2 + App 全深色）、Dark→Light（修复后复验见上）、legacy v2+v4 混合优雅退出（legacy 优先卸载 v4，12s 自动恢复 5 组 19 项）、S2 压力 20 个接管 off/on 周期（+20 stop/+40 mount 日志，非 100 次挂载）、DPI 125%（实际 DPI 120；Controls/Overview/CC 可读无横向裁切；未做 150%）。
+- 部分 PASS / 限制：强杀未 retire 的 legacy provider 后 Hub/CC 保留陈旧 legacy 行，v4 超过 2 分钟未自动恢复（需 Hub lease/清理策略后续处理，非崩溃）；错误/损坏/截断仅取得 Offline 旁证，完整 UI 矩阵未实机。
+- NOT-RUN：High Contrast（guest 缺主题包，复制 `hcblack.theme`/`OpenThemeAction`/`SPI_SETHIGHCONTRAST` 均未生效）；DPI 150%；触屏/笔/多指针/高对比全状态。
+- S1/S2 不再宣称全量关闭：主要交互/主题/125% DPI/混合优雅路径已实证，HC、150%、强杀遗留与更长压力仍开放。
+
+### 6. P5 与最终自动回归
+
+- P5 已退役并删除 17 个冻结 M2 文件（详见 [v4-p5-m2-retirement.md](reviews/v4-p5-m2-retirement.md) 与 ADR 0006）；App 不再编译任何 M2 runtime/store/installer/managed process 类。
+- 最终 RC 在提交 `d324319` 的干净树实跑（2026-12-28 21:17）：Python v4 **83 tests OK**、legacy **71 tests OK**；C# model **130**、client **18**、draft **64**、l10n **1485**、config **29**、live **14**、MCP **55+231**；App Release x64 **0 warnings / 0 errors**。日志 `artifacts/test-v4-rc-*.log`、`artifacts/build/app-v4-rc-build.log`。
+- 关于页继续为空白，历史与工作树无被移除的项目信息。

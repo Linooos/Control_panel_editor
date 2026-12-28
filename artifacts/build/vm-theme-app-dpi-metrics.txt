@@ -1,0 +1,16 @@
+﻿DPI verification metrics (v4-theme-app)
+Target display: \\.\DISPLAY1 1476x874
+Before: AppliedDPI=96; PerMonitorSettings absent; GetDpiForWindow(App)=96; guest_info dpi=96.
+At 125% (selected via Settings > System > Display > Scale):
+- Settings showed 125% active immediately; note "Some apps won't respond to scaling changes until you close and reopen them."
+- PerMonitorSettings key: NOEDID_15AD_0405_00000000_000F0000_0^20ED182961F2CFDB3A2D28C95A99744F DpiValue=1
+- vm_guest_info displays[0].dpi=120; bounds 1476x874; work_area 1476x814
+- GetDpiForWindow(WinControlBar App)=120
+- AppliedDPI registry value remained 96 in current session (legacy stored value; runtime effective DPI is 120)
+- App Controls at 125%: readable, no horizontal clipping/overflow; window fills x236..1466 within 1476 width; vertical content scrolls normally.
+- App Overview at 125%: all sections/cards fit inside window; no clipping.
+- Control Center at 125%: window spans x1012..1468, y14..814, fully inside screen above taskbar; all tiles/buttons/text readable; it overlays the App normally (flyout/popup).
+- 150%: NOT AVAILABLE in Settings Scale dropdown at 1476x874; menu lists only "100% (Recommended)" and "125%". Not forced via registry.
+Restored:
+- Selected 100% via Settings Scale menu.
+- PerMonitorSettings DpiValue=0; vm_guest_info dpi=96; GetDpiForWindow(App)=96; AppliedDPI=96; work_area 1476x826.

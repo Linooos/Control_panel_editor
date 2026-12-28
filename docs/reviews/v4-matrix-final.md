@@ -5,6 +5,8 @@
 - 范围：guest VM 实机矩阵、证据归档、小问题判定；**未修改源码、未修改 About 页、未 git commit**。
 - 凭据：本报告与日志均不含 guest 凭据或 token。
 
+> 后续复验补记（2026-12-28 21:33）：本报告记录的 Dark→Light App 残影已在后续提交修复并经 VM 逐页/像素复验；DPI 125% 也在后续尝试中生效并完成截图。两项最终结果以 [v4-app-theme-switch.md](v4-app-theme-switch.md) §7 为准；High Contrast 与 legacy 强杀残留仍未关闭。
+
 ## 1. 结论总览
 
 | 矩阵项 | 结果 | 摘要 |

@@ -74,3 +74,40 @@
 1. **事件假设**：修复依赖 Page 的 `FrameworkElement.ActualThemeChanged` 在系统运行时主题变化时触发，并在其回调中 `Application.Current.Resources` 已返回新主题 Brush（WinUI 官方推荐的主题切换刷新方式）。若 VM 实测发现 Page 事件不触发，SliderAreaPage 还有轮询 tick 的 `_renderedTheme != ActualTheme` 兜底；其余页面需要在 `MainWindow` 根元素或 `UISettings.ColorValuesChanged` 再加一层转发重建。本轮未引入 `UISettings`，避免后台线程 UI 更新和额外复杂度，且矩阵截图已证明 XAML `ThemeResource` 侧发生了运行时主题变化。
 2. **重建焦点/滚动**：主题切换时动态卡片被重建（而非逐元素改色），理论上会重置动态列表内的键盘焦点；滑条/草稿区外层面板/滚动容器保持，数据字段不丢失、不触发网络写入。日常打开页面不重建。
 3. **构建产物对应共享工作树**：测试与构建时工作树包含其他并行 agent 的 P5/Controls 退休改动（如 `Controls/*` 删除、Loc 改动、Draft store 改动等）；本轮只改 Views 与两份测试源码，App build 验收针对共享树当前状态；最终发布前建议在 settled tree 复跑本节命令。
+
+## 7. VM 实机复验（2026-12-28 20:35–21:33 +08:00）
+
+在 VM 上从工作树发布最新 App（含本修复 + P5 退役）并覆盖最终 Hook，guest 实际安装 SHA-256：
+
+| 文件 | 字节 | SHA-256 |
+|---|---:|---|
+| `WinControlBar.exe` | 553,472 | `C8F035BDDC3B7D5CE454FEEDA8C2620368C628140960C75DEDFC8FC3566CB43B` |
+| `WinControlBar.dll` | 893,952 | `C03A3B3D8D77AE6E20A71FFD2CCA50A06CD09315AEA1540D0BBCA8712D5526A7` |
+| `WinControlBar.Hook.dll` | 1,260,032 | `B8A1916C1F24AFCD9E51919944E1F0320191FDB35975507CE150C379FB89687E` |
+| `resources.pri` | 1,357,456 | `4685D580CEE007DE3496402DB599F264BDD2E2E83EBBE7D06CC97715B6F1E0A6` |
+
+日志：`artifacts/build/vm-theme-app-publish.log`、`artifacts/build/vm-theme-app-pixel-metrics.txt`、`artifacts/build/guest_theme_app_hashes.txt`。
+
+### 7.1 Light → Dark → Light 运行时复验
+
+- 冷启动 Light 基线（Overview/Controls/Tiles/CustomActions/MCP/Settings/About 7 页截图）：`artifacts/e2e/v4-theme-app-00*`、`02-*`、`11`–`16`。
+- 运行时切 Dark：Hook `theme=2`，App Controls/Overview 与 Control Center 全深色可读；截图 `v4-theme-app-03-dark-controls.png`、`04-dark-controls-cc.png`、`05*`。
+- **运行时切回 Light（核心回归）**：Controls 标题、值文本、说明、按钮/状态胶囊、草稿卡片全部恢复深色文字与浅色背景，无白底白字；其余 6 页逐一截图确认与 Light 基线一致；Control Center 的 legacy custom lock/screenshot 磁贴恢复深色图标可读。截图 `v4-theme-app-06-light-controls-clean-after-return.png`、`07-light-controls-cc-after-return.png`、`21`–`26-after-light-*.png`。
+- 像素/区域对比（`vm-theme-app-pixel-metrics.txt`）：
+  - 7 个 App 页面整页与 Light 基线对比：`mean_abs_diff ≤ 0.0004`；Controls `changed_pixels>8 = 28 (0.0042%)`，其余页面为 0。
+  - Controls provider 标题区：旧构建 Light 恢复后 `min=249 / dark_px(<100)=0`（白底白字）；新构建 Light 基线与 Light 恢复后均 `min=27 / dark_px=219`；Dark 下 `min=50 / light_px(>230)=180`。
+  - Controls “Fan control”标签区：旧构建 `min=225 / dark_px=0`；新构建 Light 基线与恢复后均 `min=26 / dark_px=213`。
+  - Control Center legacy lock 磁贴：旧 Hook Light 下 `min=227 / dark_px=0`（白底白图标）；新 Hook Light 基线与恢复后均 `min=26 / dark_px=50`，Dark 下 `min=52 / light_px=50`。
+- 结论：**Dark→Light 残影已修复**，7 页与 Hook legacy 磁贴通过实机与像素验收。
+
+### 7.2 DPI 125% 实机
+
+- 通过 Settings → Display 选择 125% 后即时生效：guest `vm_guest_info dpi=120`、`GetDpiForWindow(WinControlBar)=120`、`PerMonitorSettings DpiValue=1`（`AppliedDPI` 注册表值仍为 96，不作为有效判据）。
+- 125% 下 App Controls 与 Overview 可读、无横向裁切；实际 Control Center 5 组 v4 行正常、legacy 磁贴可见。截图 `artifacts/e2e/v4-theme-app-dpi125-controls-live.png`、`v4-theme-app-dpi125-overview.png`、`v4-theme-app-dpi125-overview-cc.png`。
+- 未做 150%；测试后已恢复 100% DPI、Light 主题、中文界面与 App/Hub/provider 运行态（`artifacts/e2e/v4-theme-app-27-final-restored-light-zh-100.png`）。
+
+### 7.3 仍保留的限制
+
+- High Contrast 在 guest 缺主题包仍 NOT-RUN（见 `v4-matrix-final.md` §3.5）。
+- DPI 150% 未测；125% 仅验证 Controls/Overview/Control Center，未系统检查所有对话框。
+- 主题快速反复切换、锁屏/后台恢复后的主题事件未逐项专项；本轮验证一次完整 Light→Dark→Light 并逐页留证。

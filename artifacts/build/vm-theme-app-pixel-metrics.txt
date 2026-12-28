@@ -1,0 +1,33 @@
+=== Light baseline vs Light after Dark->Light return (App interior crop 232,62,1245,725) ===
+Controls       mean_abs_diff=0.0004 max_channel_diff=15 changed_pixels>8=28 (0.0042%)
+Overview       mean_abs_diff=0.0001 max_channel_diff=3 changed_pixels>8=0 (0.0000%)
+Tiles          mean_abs_diff=0.0000 max_channel_diff=1 changed_pixels>8=0 (0.0000%)
+CustomActions  mean_abs_diff=0.0000 max_channel_diff=1 changed_pixels>8=0 (0.0000%)
+MCP            mean_abs_diff=0.0001 max_channel_diff=2 changed_pixels>8=0 (0.0000%)
+Settings       mean_abs_diff=0.0000 max_channel_diff=0 changed_pixels>8=0 (0.0000%)
+About          mean_abs_diff=0.0000 max_channel_diff=0 changed_pixels>8=0 (0.0000%)
+
+=== Controls provider-title text region (x=455..610, y=210..238), dark text has low luminance on Light ===
+OLD BUILD (pre-fix) Light after Dark->Light          min= 249.0 mean= 249.5 max= 255.0 dark_px(<100)=   0 light_px(>230)=4340
+NEW BUILD Light baseline                             min=  27.0 mean= 238.8 max= 253.0 dark_px(<100)= 219 light_px(>230)=3929
+NEW BUILD Light after Dark->Light                    min=  27.0 mean= 238.8 max= 253.0 dark_px(<100)= 219 light_px(>230)=3929
+NEW BUILD Dark on Controls                           min=  50.0 mean=  65.1 max= 255.0 dark_px(<100)=3960 light_px(>230)= 180
+
+=== Controls 'Fan control' label region (x=455..540, y=250..280) ===
+OLD BUILD (pre-fix) Light after Dark->Light          min= 225.0 mean= 249.5 max= 255.0 dark_px(<100)=   0 light_px(>230)=2520
+NEW BUILD Light baseline                             min=  26.0 mean= 226.3 max= 253.0 dark_px(<100)= 213 light_px(>230)=2165
+NEW BUILD Light after Dark->Light                    min=  26.0 mean= 226.3 max= 253.0 dark_px(<100)= 213 light_px(>230)=2165
+NEW BUILD Dark on Controls                           min=  45.0 mean=  80.0 max= 255.0 dark_px(<100)=2165 light_px(>230)= 177
+NEW BUILD Light after return 'auto (auto)' region    min= 138.0 mean= 245.0 max= 249.0 dark_px(<100)=   0 light_px(>230)=4860
+
+=== Custom legacy lock tile region in Control Center (x=1245..1320,y=305..338) ===
+OLD Hook baseline Light (pre custom-theme-fix)       min= 227.0 mean= 232.6 max= 255.0 dark_px(<100)=   0 light_px(>230)=1562
+NEW final Hook Light baseline                        min=  26.0 mean= 238.9 max= 248.0 dark_px(<100)=  50 light_px(>230)=2401
+NEW final Hook Dark runtime                          min=  52.0 mean=  58.9 max= 255.0 dark_px(<100)=2405 light_px(>230)=  50
+NEW final Hook Light after Dark->Light               min=  26.0 mean= 238.9 max= 248.0 dark_px(<100)=  50 light_px(>230)=2401
+
+=== Custom legacy screenshot tile region (x=1370..1440,y=305..338) ===
+OLD Hook baseline Light (pre custom-theme-fix)       min=  26.0 mean= 241.3 max= 247.0 dark_px(<100)=  43 light_px(>230)=2211
+NEW final Hook Light baseline                        min=  26.0 mean= 241.3 max= 247.0 dark_px(<100)=  43 light_px(>230)=2211
+NEW final Hook Dark runtime                          min=  51.0 mean=  58.6 max= 255.0 dark_px(<100)=2226 light_px(>230)=  22
+NEW final Hook Light after Dark->Light               min=  26.0 mean= 241.3 max= 247.0 dark_px(<100)=  43 light_px(>230)=2211
