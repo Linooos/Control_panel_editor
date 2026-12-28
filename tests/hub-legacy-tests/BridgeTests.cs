@@ -218,8 +218,73 @@ internal static class BridgeTests
     public static void Run()
     {
         HappyPathEventsAndUpdates();
+        ColdStartSnapshotDelivery();
+        ReconnectReplaysCurrentSnapshot();
         HelloValidationAndReplacement();
         TimeoutLimitsLatestWinsAndStop();
+    }
+
+    private static void ColdStartSnapshotDelivery()
+    {
+        Check.Section("bridge: cold hello -> publish -> retire frames are all delivered in order");
+        using var b = new BridgeEnv(ttl: 30.0);
+        using var c = new LineClient(b.Bridge.Port);
+        c.Send(b.Hello());
+        LObject empty = c.ReadJsonOrThrow(2000, "cold hello empty snapshot");
+        Check.Eq(J.L(empty["seq"]!), 0L, "cold hello snapshot seq 0");
+        Check.Eq(J.AsArr(empty["rows"], "rows").Count, 0, "cold hello rows empty");
+        Check.Eq(J.AsArr(empty["tiles"], "tiles").Count, 0, "cold hello tiles empty");
+
+        // Provider publishes only after the hook has already authenticated. This
+        // mirrors the legacy-provider cold start; the bridge must push the new
+        // snapshot immediately rather than waiting for another hello/reconnect.
+        Resp pub = b.Env.Publish("local.cold", Fx.DemoManifest("Cold Fan", 20), "procA", null);
+        Check.RespOk(pub, 201, "cold publish accepted");
+        LObject active = c.ReadJsonOrThrow(2000, "cold publish pushed snapshot");
+        Check.Eq(J.L(active["seq"]!), 1L, "cold publish pushed seq 1");
+        Check.Eq(J.AsArr(active["rows"], "rows").Count, 4, "cold publish pushed rows 4");
+        Check.Eq(J.AsArr(active["tiles"], "tiles").Count, 3, "cold publish pushed tiles 3");
+        Check.Eq(J.S(J.AsObj(J.AsArr(active["rows"], "rows")[0], "row")["provider"]!), "local.cold",
+            "cold publish pushed provider");
+
+        Resp retired = b.Env.Retire("local.cold", "procA", 1);
+        Check.RespOk(retired, 200, "cold retire accepted");
+        LObject afterRetire = c.ReadJsonOrThrow(2000, "cold retire pushed snapshot");
+        Check.Eq(J.L(afterRetire["seq"]!), 2L, "cold retire pushed seq 2");
+        Check.Eq(J.AsArr(afterRetire["rows"], "rows").Count, 0, "cold retire pushed rows empty");
+        Check.Eq(J.AsArr(afterRetire["tiles"], "tiles").Count, 0, "cold retire pushed tiles empty");
+    }
+
+    private static void ReconnectReplaysCurrentSnapshot()
+    {
+        Check.Section("bridge: reconnect after hookConnected false replays the latest legacy snapshot");
+        using var b = new BridgeEnv(ttl: 30.0);
+        Check.RespOk(b.Env.Publish("local.live", Fx.DemoManifest("Live Fan", 10), "procA", null), 201,
+            "reconnect publish while hook disconnected");
+        Check.False(b.Bridge.HookConnected, "reconnect starts hookConnected false");
+
+        using (var first = new LineClient(b.Bridge.Port))
+        {
+            first.Send(b.Hello());
+            LObject initial = first.ReadJsonOrThrow(2000, "reconnect first connection snapshot");
+            Check.Eq(J.L(initial["seq"]!), 1L, "reconnect first connection seq 1");
+            Check.Eq(J.AsArr(initial["rows"], "rows").Count, 4, "reconnect first connection rows 4");
+        }
+        Check.True(WaitFor(() => !b.Bridge.HookConnected), "reconnect first connection clears hookConnected");
+
+        // false -> true transition must re-submit the current non-empty snapshot
+        // even though no legacy mutation happened while disconnected.
+        using var second = new LineClient(b.Bridge.Port);
+        second.Send(b.Hello());
+        LObject replay = second.ReadJsonOrThrow(2000, "reconnect replay snapshot");
+        Check.Eq(J.L(replay["seq"]!), 1L, "reconnect replay keeps current seq 1");
+        Check.Eq(J.AsArr(replay["rows"], "rows").Count, 4, "reconnect replay rows 4");
+        Check.Eq(J.AsArr(replay["tiles"], "tiles").Count, 3, "reconnect replay tiles 3");
+
+        Check.RespOk(b.Env.Retire("local.live", "procA", 1), 200, "reconnect retire accepted");
+        LObject cleared = second.ReadJsonOrThrow(2000, "reconnect retire snapshot");
+        Check.Eq(J.L(cleared["seq"]!), 2L, "reconnect retire seq 2");
+        Check.Eq(J.AsArr(cleared["rows"], "rows").Count, 0, "reconnect retire rows empty");
     }
 
     private static void HappyPathEventsAndUpdates()

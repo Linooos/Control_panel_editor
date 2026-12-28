@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using WinControlBar.Hub.Core.Host;
 using WinControlBar.Hub.Core.Json;
 using WinControlBar.Hub.Core.Models;
 using WinControlBar.Hub.Core.Runtime;
@@ -15,6 +16,7 @@ internal static class Program
     private static int Main()
     {
         RunCommandLineTests();
+        RunNativeConsolePlanTests();
         RunStrictJsonTests();
         RunDiscoveryModelTests();
         RunDeploymentValidatorTests();
@@ -142,6 +144,57 @@ internal static class Program
         Check(HubCommandLine.Parse(new[] { "--state-dir" }).Kind == HubCommandLineKind.Error, "missing value rejected");
         Check(HubCommandLine.Parse(new[] { "--no-log-file", "--log-file", "x.log" }).Kind == HubCommandLineKind.Error,
             "log conflict rejected");
+    }
+
+    private static void RunNativeConsolePlanTests()
+    {
+        NativeConsole.PreparePlan background = NativeConsole.Plan(
+            background: true,
+            alreadyAttached: false,
+            stdoutRedirected: false,
+            stderrRedirected: false);
+        Check(!background.Attach && !background.BindOutput && !background.BindError,
+            "WinExe background never attaches or binds console");
+
+        NativeConsole.PreparePlan backgroundNoConsole = NativeConsole.Plan(
+            background: true,
+            alreadyAttached: true,
+            stdoutRedirected: true,
+            stderrRedirected: true);
+        Check(!backgroundNoConsole.Attach && !backgroundNoConsole.BindOutput && !backgroundNoConsole.BindError,
+            "WinExe background never rebinds redirected or attached streams");
+
+        NativeConsole.PreparePlan redirected = NativeConsole.Plan(
+            background: false,
+            alreadyAttached: false,
+            stdoutRedirected: true,
+            stderrRedirected: true);
+        Check(redirected.Attach && !redirected.BindOutput && !redirected.BindError,
+            "WinExe redirected foreground keeps both pipes and may attach for console control events");
+
+        NativeConsole.PreparePlan interactive = NativeConsole.Plan(
+            background: false,
+            alreadyAttached: false,
+            stdoutRedirected: false,
+            stderrRedirected: false);
+        Check(interactive.Attach && interactive.BindOutput && interactive.BindError,
+            "WinExe interactive foreground attaches parent console and binds both outputs");
+
+        NativeConsole.PreparePlan split = NativeConsole.Plan(
+            background: false,
+            alreadyAttached: false,
+            stdoutRedirected: true,
+            stderrRedirected: false);
+        Check(split.Attach && !split.BindOutput && split.BindError,
+            "WinExe split redirection preserves stdout pipe and binds stderr");
+
+        NativeConsole.PreparePlan attached = NativeConsole.Plan(
+            background: false,
+            alreadyAttached: true,
+            stdoutRedirected: false,
+            stderrRedirected: false);
+        Check(!attached.Attach && attached.BindOutput && attached.BindError,
+            "WinExe already-attached foreground skips duplicate attach");
     }
 
     private static void RunStrictJsonTests()

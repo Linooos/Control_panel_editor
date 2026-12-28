@@ -1482,6 +1482,7 @@ internal static class Program
         string exe = Path.Combine(repoRoot, "src", "hub-native", "WinControlBar.Hub", "bin", "Release", "net10.0-windows", "WinControlBar.Hub.exe");
         Check(File.Exists(exe), "CLI smoke Hub exe exists");
         if (!File.Exists(exe)) return;
+        Equal(ReadPeSubsystem(exe), 2, "Hub exe is x64 Windows GUI subsystem PE");
 
         ProcessResult version = await RunProcessToExitAsync(exe, new[] { "--version" });
         Equal(version.ExitCode, 0, "--version exit 0");
@@ -1490,6 +1491,11 @@ internal static class Program
         Equal(help.ExitCode, 0, "--help exit 0");
         Check(help.StdOut.Contains("--state-dir", StringComparison.Ordinal), "--help shows options");
         Check(help.StdOut.Contains("--version", StringComparison.Ordinal), "--help shows version flag");
+        ProcessResult autostartStatus = await RunProcessToExitAsync(exe, new[] { "autostart", "status" });
+        Equal(autostartStatus.ExitCode, 0, "autostart status exit 0 (read-only query)");
+        Check(autostartStatus.StdOut.Contains("installed=", StringComparison.Ordinal) &&
+              autostartStatus.StdOut.Contains("lastError=", StringComparison.Ordinal),
+            "autostart status stdout visible through redirected pipe");
 
         string usageDir = Path.Combine(Path.GetTempPath(), "wcb-hub-cli-usage-" + Guid.NewGuid().ToString("N"));
         try
@@ -1658,6 +1664,23 @@ internal static class Program
     }
 
     private sealed record ProcessResult(int ExitCode, string StdOut, string StdErr);
+
+    private static int ReadPeSubsystem(string exePath)
+    {
+        using FileStream stream = File.OpenRead(exePath);
+        using var reader = new BinaryReader(stream);
+        if (reader.ReadUInt16() != 0x5A4D) return -1;
+        stream.Position = 0x3C;
+        int peOffset = reader.ReadInt32();
+        if (peOffset <= 0 || peOffset > stream.Length - 0x60) return -1;
+        stream.Position = peOffset;
+        if (reader.ReadUInt32() != 0x00004550) return -1;
+        ushort machine = reader.ReadUInt16();
+        if (machine != 0x8664) return -1;
+        // PE32+ optional header: Subsystem is the 16-bit field at offset 68.
+        stream.Position = peOffset + 24 + 68;
+        return reader.ReadUInt16();
+    }
 
     private static Process StartProcess(string exe, IEnumerable<string> args)
     {

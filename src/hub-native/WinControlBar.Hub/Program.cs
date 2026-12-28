@@ -21,10 +21,20 @@ public static class Program
 
     public static async Task<int> Main(string[] args)
     {
+        bool backgroundArg = args.Any(a => string.Equals(a, "--background", StringComparison.Ordinal));
         if (args.Length > 0 && string.Equals(args[0], "autostart", StringComparison.Ordinal))
+        {
+            NativeConsole.Prepare(background: false);
             return RunAutostart(args);
+        }
 
         HubCommandLineResult parsed = HubCommandLine.Parse(args);
+        bool background = parsed.Kind == HubCommandLineKind.Run
+            ? parsed.Options?.Background == true
+            : backgroundArg;
+        // WinExe has no console by default. Do this before the first Console
+        // access; --background never attaches, creates, or writes to a console.
+        NativeConsole.Prepare(background);
         switch (parsed.Kind)
         {
             case HubCommandLineKind.Help:
@@ -34,12 +44,14 @@ public static class Program
                 Console.Out.WriteLine(HubCommandLine.VersionLine);
                 return ExitOk;
             case HubCommandLineKind.Error:
-                Console.Error.WriteLine(HubCommandLine.ProductName + ": " + parsed.Error);
+                if (!background)
+                    Console.Error.WriteLine(HubCommandLine.ProductName + ": " + parsed.Error);
                 return ExitUsage;
             case HubCommandLineKind.Run:
                 return await RunAsync(parsed.Options!).ConfigureAwait(false);
             default:
-                Console.Error.WriteLine(HubCommandLine.ProductName + ": invalid command line state");
+                if (!background)
+                    Console.Error.WriteLine(HubCommandLine.ProductName + ": invalid command line state");
                 return ExitUsage;
         }
     }
@@ -136,12 +148,14 @@ public static class Program
         }
         catch (HubApiException ex)
         {
-            Console.Error.WriteLine(HubCommandLine.ProductName + ": invalid --v4-catalog-file: " + ex.Code);
+            if (!options.Background)
+                Console.Error.WriteLine(HubCommandLine.ProductName + ": invalid --v4-catalog-file: " + ex.Code);
             return ExitUsage;
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine(HubCommandLine.ProductName + ": invalid --v4-catalog-file: " + ex.GetType().Name);
+            if (!options.Background)
+                Console.Error.WriteLine(HubCommandLine.ProductName + ": invalid --v4-catalog-file: " + ex.GetType().Name);
             return ExitUsage;
         }
 
@@ -158,17 +172,19 @@ public static class Program
         }
         catch (HubAlreadyRunningException)
         {
-            Console.Error.WriteLine("already_running");
+            if (!options.Background)
+                Console.Error.WriteLine("already_running");
             return ExitUsage;
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine(HubCommandLine.ProductName + ": startup failed: " + ex.GetType().Name);
+            if (!options.Background)
+                Console.Error.WriteLine(HubCommandLine.ProductName + ": startup failed: " + ex.GetType().Name);
             return ExitFailure;
         }
 
         using var stop = new CancellationTokenSource();
-        using IDisposable registrations = RegisterStopSignals(stop);
+        using IDisposable registrations = RegisterStopSignals(stop, includeConsoleSignals: !options.Background);
         try
         {
             if (!options.Background)
@@ -192,7 +208,7 @@ public static class Program
         return ExitOk;
     }
 
-    private static IDisposable RegisterStopSignals(CancellationTokenSource stop)
+    private static IDisposable RegisterStopSignals(CancellationTokenSource stop, bool includeConsoleSignals)
     {
         var disposables = new List<IDisposable>();
 
@@ -201,6 +217,13 @@ public static class Program
             try { stop.Cancel(); } catch (ObjectDisposedException) { /* late signal during exit */ }
         }
 
+        EventHandler processExitHandler = (_, _) => RequestStop();
+        AppDomain.CurrentDomain.ProcessExit += processExitHandler;
+        disposables.Add(new ActionDisposable(() => AppDomain.CurrentDomain.ProcessExit -= processExitHandler));
+
+        if (!includeConsoleSignals)
+            return new CompositeDisposable(disposables);
+
         ConsoleCancelEventHandler cancelHandler = (_, eventArgs) =>
         {
             eventArgs.Cancel = true;
@@ -208,10 +231,6 @@ public static class Program
         };
         Console.CancelKeyPress += cancelHandler;
         disposables.Add(new ActionDisposable(() => Console.CancelKeyPress -= cancelHandler));
-
-        EventHandler processExitHandler = (_, _) => RequestStop();
-        AppDomain.CurrentDomain.ProcessExit += processExitHandler;
-        disposables.Add(new ActionDisposable(() => AppDomain.CurrentDomain.ProcessExit -= processExitHandler));
 
         RegisterPosixSignal(PosixSignal.SIGTERM, RequestStop, disposables);
         RegisterPosixSignal(PosixSignal.SIGINT, RequestStop, disposables);

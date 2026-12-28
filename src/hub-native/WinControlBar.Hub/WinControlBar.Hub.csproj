@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
+    <!-- GUI subsystem: HKCU Run / CreateProcess must not allocate a console or
+         Windows Terminal window. Program.NativeConsole attaches to the parent
+         console only for interactive CLI output; redirected pipes keep working. -->
+    <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
