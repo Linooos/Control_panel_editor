@@ -1,0 +1,59 @@
+﻿--- v2 files ---
+
+Name                       Length LastWriteTime      
+----                       ------ -------------      
+bridge.json                   314 2026/12/29 0:54:51 
+bridge.json.before-native     314 2026/12/28 20:45:04
+deployments.json              955 2026/12/29 0:33:21 
+hub.json                      631 2026/12/29 0:54:51 
+hub.json.before-native        483 2026/12/28 20:45:04
+hub.lock                        5 2026/12/29 0:54:51 
+hub.log                     83261 2026/12/29 0:59:05 
+hub.log.1                 1048683 2026/12/29 0:57:08 
+
+
+
+--- hub.log.1 lifecycle lines ---
+{"ts":"2026-12-28T16:29:00.215Z","event":"hub_starting","requestedPort":0,"leaseTtlSec":6,"noBridge":false,"legacyProviderPublish":false,"noHook":false,"background":true,"runtimeVersion":"0.1.0-foundation"}
+{"ts":"2026-12-28T16:29:00.264Z","event":"http_listening","port":49888}
+{"ts":"2026-12-28T16:29:00.282Z","event":"hook_supervisor","detail":"hook.injected pid=3448"}
+{"ts":"2026-12-28T16:29:00.292Z","event":"hub_started","port":49888,"bridgePort":49889,"bridgeEnabled":true,"hookEnabled":true,"hubInstanceId":"6d6da6a6cf0156bba2f8330de76313f4","leaseTtlSec":6,"legacyCatalogAvailable":true}
+{"ts":"2026-12-28T16:50:54.297Z","event":"hook_supervisor","detail":"hook.target.exited pid=3448"}
+{"ts":"2026-12-28T16:50:54.299Z","event":"hook_supervisor","detail":"hook.injected pid=1592"}
+{"ts":"2026-12-28T16:53:38.816Z","event":"hub_stopping"}
+{"ts":"2026-12-28T16:53:39.041Z","event":"hook_supervisor","detail":"hook.restore.terminated pid=1592"}
+{"ts":"2026-12-28T16:53:39.352Z","event":"hub_stopped"}
+{"ts":"2026-12-28T16:54:51.789Z","event":"hub_starting","requestedPort":0,"leaseTtlSec":6,"noBridge":false,"legacyProviderPublish":false,"noHook":false,"background":true,"runtimeVersion":"0.1.0-foundation"}
+{"ts":"2026-12-28T16:54:51.846Z","event":"http_listening","port":52153}
+{"ts":"2026-12-28T16:54:51.861Z","event":"hook_supervisor","detail":"hook.injected pid=6396"}
+{"ts":"2026-12-28T16:54:51.870Z","event":"hub_started","port":52153,"bridgePort":52154,"bridgeEnabled":true,"hookEnabled":true,"hubInstanceId":"a291beda9a77efdbbc9ea148cabd2c69","leaseTtlSec":6,"legacyCatalogAvailable":true}
+--- hub.log head/tail ---
+{"ts":"2026-12-28T16:57:08.965Z","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":1011.1}
+{"ts":"2026-12-28T16:57:08.966Z","event":"http","method":"GET","path":"/v2/app/snapshot","status":200,"ms":1011.1}
+{"ts":"2026-12-28T16:57:09.347Z","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":398.2}
+...
+--- hook.log attached lines ---
+[22:33:10.020] WinControlBar.Hook v2 (renderer-v2/proto2) attached! PID=2032 epoch=1
+[22:33:10.088] v4_poll_connected seq=19 providers=1 groups=5 items=19 pending=0 linkGen=1 truncated=0
+[00:29:00.283] WinControlBar.Hook v2 (renderer-v2/proto2) attached! PID=3448 epoch=1
+[00:29:00.673] v4_poll_connected seq=0 providers=0 groups=0 items=0 pending=0 linkGen=1 truncated=0
+[00:50:54.300] WinControlBar.Hook v2 (renderer-v2/proto2) attached! PID=1592 epoch=1
+[00:50:54.308] v4_poll_connected seq=10 providers=1 groups=1 items=3 pending=0 linkGen=1 truncated=0
+[00:54:51.862] WinControlBar.Hook v2 (renderer-v2/proto2) attached! PID=6396 epoch=1
+[00:54:52.255] v4_poll_connected seq=1 providers=1 groups=1 items=3 pending=0 linkGen=1 truncated=0
+--- provider loop_exception count in log ---
+loop_exception_lines=70 actionable_lines=49
+--- provider actionable last 12 ---
+{"ts":"2026-12-28T16:55:47.417584+00:00","kind":"snapshot_after_patch","seq":6,"groupId":"power_preview","itemId":"power","item":{"stateRev":6,"checked":true,"value":null,"enabled":true,"pending":null}}
+{"ts":"2026-12-28T16:55:48.673567+00:00","kind":"event_received","seq":7,"event":{"schemaVersion":4,"type":"toggle","groupId":"power_preview","itemId":"power","opId":"o18fcx17f678c:7","value":false}}
+{"ts":"2026-12-28T16:55:48.705275+00:00","kind":"patch_result","seq":7,"type":"toggle","groupId":"power_preview","itemId":"power","httpStatus":200,"result":"acked","applied":true,"acked":true,"stateRev":7,"snapshotSeq":15,"errorCode":null}
+{"ts":"2026-12-28T16:55:48.721646+00:00","kind":"snapshot_after_patch","seq":7,"groupId":"power_preview","itemId":"power","item":{"stateRev":7,"checked":false,"value":null,"enabled":true,"pending":null}}
+{"ts":"2026-12-28T16:55:49.992127+00:00","kind":"event_received","seq":8,"event":{"schemaVersion":4,"type":"toggle","groupId":"power_preview","itemId":"power","opId":"o18fcx17f678c:8","value":true}}
+{"ts":"2026-12-28T16:55:50.024035+00:00","kind":"patch_result","seq":8,"type":"toggle","groupId":"power_preview","itemId":"power","httpStatus":200,"result":"acked","applied":true,"acked":true,"stateRev":8,"snapshotSeq":17,"errorCode":null}
+{"ts":"2026-12-28T16:55:50.039901+00:00","kind":"snapshot_after_patch","seq":8,"groupId":"power_preview","itemId":"power","item":{"stateRev":8,"checked":true,"value":null,"enabled":true,"pending":null}}
+{"ts":"2026-12-28T16:57:58.248320+00:00","kind":"event_received","seq":9,"event":{"schemaVersion":4,"type":"change","groupId":"power_preview","itemId":"level","gestureId":"g18fcx17f678c:1","value":6}}
+{"ts":"2026-12-28T16:57:58.876804+00:00","kind":"event_received","seq":12,"event":{"schemaVersion":4,"type":"change","groupId":"power_preview","itemId":"level","gestureId":"g18fcx17f678c:1","value":3}}
+{"ts":"2026-12-28T16:57:59.487666+00:00","kind":"event_received","seq":13,"event":{"schemaVersion":4,"type":"commit","groupId":"power_preview","itemId":"level","opId":"o18fcx17f678c:9","gestureId":"g18fcx17f678c:1","value":3}}
+{"ts":"2026-12-28T16:57:59.488931+00:00","kind":"patch_result","seq":13,"type":"commit","groupId":"power_preview","itemId":"level","httpStatus":200,"result":"acked","applied":true,"acked":true,"stateRev":1,"snapshotSeq":19,"errorCode":null}
+{"ts":"2026-12-28T16:57:59.502668+00:00","kind":"snapshot_after_patch","seq":13,"groupId":"power_preview","itemId":"level","item":{"stateRev":1,"checked":null,"value":3,"enabled":true,"pending":null}}
+

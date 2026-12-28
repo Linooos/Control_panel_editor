@@ -1,0 +1,82 @@
+﻿appPid=2464
+tStatus=0.11 hubPid=6808 runtime=csharp hook.injected=True targetPid=6396 lastError= bridge.hookConnected=False deployments.active=1
+timings: hubProcess=0.04 s, hub.json=0.05 s, status=0.11s, hookInjected+connected=0.32s, providerOnline=0.32s (relative to poll script start just after click)
+--- final poll status ---
+ok=True runtime=csharp runtimeVersion=0.1.0-foundation pid=6808 uptime=0.42 hook.enabled=True hook.injected=True targetPid=6396 lastError= bridge.hookConnected=True deployments.active=1 providers={"id":"s1s2.demo","online":true,"registered":true,"leaseEpoch":1,"leaseExpiresAt":1798476898.1273992}
+--- hub process details ---
+
+
+ProcessId       : 6808
+ParentProcessId : 2464
+SessionId       : 1
+CreationDate    : 2026/12/29 0:54:51
+CommandLine     : "C:\Program Files\WinControlBar\WinControlBar.Hub.exe" --background
+
+
+
+
+hubProcess: pid=6808 mainWindowHandle=0 mainWindowTitle='' responding=True
+conhost children of hub: 1
+hub top-level windows count=0
+--- all processes ---
+AppCount=1 HubCount=1 ShellHostCount=1 PythonCount=1
+
+ProcessId ParentProcessId Name                  CreationDate       Cmd                                                                
+--------- --------------- ----                  ------------       ---                                                                
+     3892            3244 python.exe            2026/12/29 0:31:49 "C:\WCB\python\python.exe" C:\WCB\e2e_provider.py                  
+     6396            3608 ShellHost.exe         2026/12/29 0:53:39 "C:\Windows\System32\ShellHost.exe"                                
+     2464            3244 WinControlBar.exe     2026/12/29 0:54:07 "C:\Program Files\WinControlBar\WinControlBar.exe"                 
+     6808            2464 WinControlBar.Hub.exe 2026/12/29 0:54:51 "C:\Program Files\WinControlBar\WinControlBar.Hub.exe" --background
+
+
+
+python command lines (confirm no Python Hub): 3892:"C:\WCB\python\python.exe" C:\WCB\e2e_provider.py
+--- hub.json sanitized ---
+pid=6808 port=52153 runtime=wincontrolbar-hub-native runtimeVersion=0.1.0-foundation hubInstanceId=a291beda9a77efdbbc9ea148cabd2c69 tokens: tokenLen=64 readLen=64 manageLen=64 distinct=True
+bridge: port=52154 hubInstanceIdMatch=True bridgeTokenLen=64
+v2 files: bridge.json,bridge.json.before-native,deployments.json,hub.json,hub.json.before-native,hub.lock,hub.log
+--- listeners ---
+
+LocalAddress LocalPort OwningProcess
+------------ --------- -------------
+127.0.0.1        52154          6808
+127.0.0.1        52153          6808
+
+
+
+--- hub.log new start lines ---
+hub_starting_count=2
+{"ts":"2026-12-28T16:50:54.299Z","event":"hook_supervisor","detail":"hook.injected pid=1592"}
+{"ts":"2026-12-28T16:53:38.816Z","event":"hub_stopping"}
+{"ts":"2026-12-28T16:53:39.041Z","event":"hook_supervisor","detail":"hook.restore.terminated pid=1592"}
+{"ts":"2026-12-28T16:53:39.352Z","event":"hub_stopped"}
+{"ts":"2026-12-28T16:54:51.789Z","event":"hub_starting","requestedPort":0,"leaseTtlSec":6,"noBridge":false,"legacyProviderPublish":false,"noHook":false,"background":true,"runtimeVersion":"0.1.0-foundation"}
+{"ts":"2026-12-28T16:54:51.846Z","event":"http_listening","port":52153}
+{"ts":"2026-12-28T16:54:51.861Z","event":"hook_supervisor","detail":"hook.injected pid=6396"}
+{"ts":"2026-12-28T16:54:51.870Z","event":"hub_started","port":52153,"bridgePort":52154,"bridgeEnabled":true,"hookEnabled":true,"hubInstanceId":"a291beda9a77efdbbc9ea148cabd2c69","leaseTtlSec":6,"legacyCatalogAvailable":true}
+--- hook.log tail ---
+[00:50:54.303] v2_bridge_authenticated
+[00:50:54.308] v4_poll_connected seq=10 providers=1 groups=1 items=3 pending=0 linkGen=1 truncated=0
+[00:54:51.862] WinControlBar.Hook v2 (renderer-v2/proto2) attached! PID=6396 epoch=1
+[00:54:51.862] v2_catalog_loaded schemaVersion=2 catalogVersion=2026.12.26.2 catalogHash=42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0 file=C:\Program Files\WinControlBar\renderer\catalog.json
+[00:54:51.862] v2 Hook catalog gate=ok catalogVersion=2026.12.26.2 catalogHash=42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0
+[00:54:51.862] AdviseVisualTreeChange OK
+[00:54:51.862] Subclassed ControlCenterWindow (rcMonitor mode, topInset=0, y=0->0)
+[00:54:51.862] v2_bridge_starting proto=2 schemaVersion=2 catalogVersion=2026.12.26.2 catalogHash=42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0 bridgeConfig=C:\Users\pc\AppData\Local\WinControlBarDeck\v2\bridge.json epoch=1
+[00:54:51.862] v2_bridge_started
+[00:54:51.862] v4_poller_started bridgeConfig=C:\Users\pc\AppData\Local\WinControlBarDeck\v2\bridge.json
+[00:54:51.862] v4_renderer_started
+[00:54:51.862] v4_poll_error code=hub_json_unavailable
+[00:54:52.079] v2_bridge_authenticated
+[00:54:52.255] v4_poll_connected seq=1 providers=1 groups=1 items=3 pending=0 linkGen=1 truncated=0
+--- provider tail ---
+{"ts":"2026-12-28T16:54:46.025362+00:00","kind":"loop_exception","error":"FileNotFoundError(2, 'No such file or directory')","trace":"Traceback (most recent call last):\n  File \"C:\\WCB\\e2e_provider.py\", line 171, in main\n    st, body = http(\"GET\", \"/v4/providers/%s/events\" % PIDV)\n               ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\WCB\\e2e_provider.py\", line 47, in http\n    hub = load_hub()\n  File \"C:\\WCB\\e2e_provider.py\", line 42, in load_hub\n    with open(HUB, \"r\", encoding=\"utf-8\") as f:\n         ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nFileNotFoundError: [Errno 2] No such file or directory: 'C:\\\\Users\\\\pc\\\\AppData\\\\Local\\\\WinControlBarDeck\\\\v2\\\\hub.json'\n"}
+{"ts":"2026-12-28T16:54:47.032221+00:00","kind":"loop_exception","error":"FileNotFoundError(2, 'No such file or directory')","trace":"Traceback (most recent call last):\n  File \"C:\\WCB\\e2e_provider.py\", line 171, in main\n    st, body = http(\"GET\", \"/v4/providers/%s/events\" % PIDV)\n               ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\WCB\\e2e_provider.py\", line 47, in http\n    hub = load_hub()\n  File \"C:\\WCB\\e2e_provider.py\", line 42, in load_hub\n    with open(HUB, \"r\", encoding=\"utf-8\") as f:\n         ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nFileNotFoundError: [Errno 2] No such file or directory: 'C:\\\\Users\\\\pc\\\\AppData\\\\Local\\\\WinControlBarDeck\\\\v2\\\\hub.json'\n"}
+{"ts":"2026-12-28T16:54:48.044259+00:00","kind":"loop_exception","error":"FileNotFoundError(2, 'No such file or directory')","trace":"Traceback (most recent call last):\n  File \"C:\\WCB\\e2e_provider.py\", line 171, in main\n    st, body = http(\"GET\", \"/v4/providers/%s/events\" % PIDV)\n               ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\WCB\\e2e_provider.py\", line 47, in http\n    hub = load_hub()\n  File \"C:\\WCB\\e2e_provider.py\", line 42, in load_hub\n    with open(HUB, \"r\", encoding=\"utf-8\") as f:\n         ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nFileNotFoundError: [Errno 2] No such file or directory: 'C:\\\\Users\\\\pc\\\\AppData\\\\Local\\\\WinControlBarDeck\\\\v2\\\\hub.json'\n"}
+{"ts":"2026-12-28T16:54:49.054378+00:00","kind":"loop_exception","error":"FileNotFoundError(2, 'No such file or directory')","trace":"Traceback (most recent call last):\n  File \"C:\\WCB\\e2e_provider.py\", line 171, in main\n    st, body = http(\"GET\", \"/v4/providers/%s/events\" % PIDV)\n               ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\WCB\\e2e_provider.py\", line 47, in http\n    hub = load_hub()\n  File \"C:\\WCB\\e2e_provider.py\", line 42, in load_hub\n    with open(HUB, \"r\", encoding=\"utf-8\") as f:\n         ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nFileNotFoundError: [Errno 2] No such file or directory: 'C:\\\\Users\\\\pc\\\\AppData\\\\Local\\\\WinControlBarDeck\\\\v2\\\\hub.json'\n"}
+{"ts":"2026-12-28T16:54:50.062897+00:00","kind":"loop_exception","error":"FileNotFoundError(2, 'No such file or directory')","trace":"Traceback (most recent call last):\n  File \"C:\\WCB\\e2e_provider.py\", line 171, in main\n    st, body = http(\"GET\", \"/v4/providers/%s/events\" % PIDV)\n               ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\WCB\\e2e_provider.py\", line 47, in http\n    hub = load_hub()\n  File \"C:\\WCB\\e2e_provider.py\", line 42, in load_hub\n    with open(HUB, \"r\", encoding=\"utf-8\") as f:\n         ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nFileNotFoundError: [Errno 2] No such file or directory: 'C:\\\\Users\\\\pc\\\\AppData\\\\Local\\\\WinControlBarDeck\\\\v2\\\\hub.json'\n"}
+{"ts":"2026-12-28T16:54:51.070844+00:00","kind":"loop_exception","error":"FileNotFoundError(2, 'No such file or directory')","trace":"Traceback (most recent call last):\n  File \"C:\\WCB\\e2e_provider.py\", line 171, in main\n    st, body = http(\"GET\", \"/v4/providers/%s/events\" % PIDV)\n               ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\WCB\\e2e_provider.py\", line 47, in http\n    hub = load_hub()\n  File \"C:\\WCB\\e2e_provider.py\", line 42, in load_hub\n    with open(HUB, \"r\", encoding=\"utf-8\") as f:\n         ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nFileNotFoundError: [Errno 2] No such file or directory: 'C:\\\\Users\\\\pc\\\\AppData\\\\Local\\\\WinControlBarDeck\\\\v2\\\\hub.json'\n"}
+{"ts":"2026-12-28T16:54:52.100201+00:00","kind":"events_error","httpStatus":404,"code":"unknown_provider"}
+{"ts":"2026-12-28T16:54:52.127810+00:00","kind":"re_register","httpStatus":201,"code":null,"leaseEpoch":1}
+--- App started python hub? python count=1
+

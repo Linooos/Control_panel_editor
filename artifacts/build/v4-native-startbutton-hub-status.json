@@ -1,0 +1,46 @@
+﻿{
+    "ok":  true,
+    "name":  "wincontrolbar-hub-native",
+    "runtime":  "csharp",
+    "runtimeVersion":  "0.1.0-foundation",
+    "runtimeApiVersion":  1,
+    "hubInstanceId":  "a291beda9a77efdbbc9ea148cabd2c69",
+    "pid":  6808,
+    "startedAt":  1798476891.783,
+    "uptimeSec":  269.906,
+    "stateDir":  "C:\\Users\\pc\\AppData\\Local\\WinControlBarDeck\\v2",
+    "port":  52153,
+    "leaseTtlSec":  6,
+    "legacyProviderPublish":  false,
+    "bridge":  {
+                   "enabled":  true,
+                   "port":  52154,
+                   "hookConnected":  true
+               },
+    "hook":  {
+                 "enabled":  true,
+                 "injected":  true,
+                 "targetPid":  6396,
+                 "lastError":  null
+             },
+    "deployments":  {
+                        "active":  1,
+                        "retired":  0,
+                        "revisionsRetained":  1
+                    },
+    "providers":  [
+                      {
+                          "id":  "s1s2.demo",
+                          "online":  true,
+                          "registered":  true,
+                          "leaseEpoch":  1,
+                          "leaseExpiresAt":  1798477167.5593655
+                      }
+                  ],
+    "catalog":  {
+                    "v4Available":  true,
+                    "v4Version":  "2026.12.27.1",
+                    "v4Hash":  "5a8c37c6ddaa480ae8e695a14d0b346e144b331dcc8aa46cccbe21df45198b88",
+                    "legacyAvailable":  true
+                }
+}

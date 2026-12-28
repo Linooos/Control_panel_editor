@@ -1,0 +1,102 @@
+﻿=== START-BUTTON FOLLOW-UP FINAL STATE 2026-12-29T00:58:40.9927298+08:00 ===
+--- sanitized hub status ---
+{
+    "ok":  true,
+    "name":  "wincontrolbar-hub-native",
+    "runtime":  "csharp",
+    "runtimeVersion":  "0.1.0-foundation",
+    "runtimeApiVersion":  1,
+    "hubInstanceId":  "a291beda9a77efdbbc9ea148cabd2c69",
+    "pid":  6808,
+    "startedAt":  1798476891.783,
+    "uptimeSec":  229.209,
+    "stateDir":  "C:\\Users\\pc\\AppData\\Local\\WinControlBarDeck\\v2",
+    "port":  52153,
+    "leaseTtlSec":  6,
+    "legacyProviderPublish":  false,
+    "bridge":  {
+                   "enabled":  true,
+                   "port":  52154,
+                   "hookConnected":  true
+               },
+    "hook":  {
+                 "enabled":  true,
+                 "injected":  true,
+                 "targetPid":  6396,
+                 "lastError":  null
+             },
+    "deployments":  {
+                        "active":  1,
+                        "retired":  0,
+                        "revisionsRetained":  1
+                    },
+    "providers":  [
+                      {
+                          "id":  "s1s2.demo",
+                          "online":  true,
+                          "registered":  true,
+                          "leaseEpoch":  1,
+                          "leaseExpiresAt":  1798477126.8161361
+                      }
+                  ],
+    "catalog":  {
+                    "v4Available":  true,
+                    "v4Version":  "2026.12.27.1",
+                    "v4Hash":  "5a8c37c6ddaa480ae8e695a14d0b346e144b331dcc8aa46cccbe21df45198b88",
+                    "legacyAvailable":  true
+                }
+}
+--- hub discovery ---
+runtime=wincontrolbar-hub-native runtimeVersion=0.1.0-foundation pid=6808 port=52153 hubInstanceId=a291beda9a77efdbbc9ea148cabd2c69 tokenLen=64 readLen=64 manageLen=64 distinct=True
+bridge.port=52154 hubInstanceIdMatch=True bridgeTokenLen=64
+--- processes ---
+
+ProcessId ParentProcessId Name                  SessionId CreationDate       Cmd                                                                
+--------- --------------- ----                  --------- ------------       ---                                                                
+     3892            3244 python.exe                    1 2026/12/29 0:31:49 "C:\WCB\python\python.exe" C:\WCB\e2e_provider.py                  
+     6396            3608 ShellHost.exe                 1 2026/12/29 0:53:39 "C:\Windows\System32\ShellHost.exe"                                
+     2464            3244 WinControlBar.exe             1 2026/12/29 0:54:07 "C:\Program Files\WinControlBar\WinControlBar.exe"                 
+     6808            2464 WinControlBar.Hub.exe         1 2026/12/29 0:54:51 "C:\Program Files\WinControlBar\WinControlBar.Hub.exe" --background
+
+
+
+hub: pid=6808 mainWindowHandle=0 mainWindowTitle='' responding=True
+HubCount=1 AppCount=1 ShellHostCount=1 PythonCount=1
+python cmdlines=3892:"C:\WCB\python\python.exe" C:\WCB\e2e_provider.py
+--- listeners ---
+
+LocalAddress LocalPort OwningProcess
+------------ --------- -------------
+127.0.0.1        52154          6808
+127.0.0.1        52153          6808
+
+
+
+--- hub.log lifecycle lines ---
+hub_starting_count=0 hub_stopping_count=0 hub_stopped_count=0
+--- hook.log ---
+hook_attached_count=8
+[00:57:58.922] v4_event_queued type=commit provider=s1s2.demo group=power_preview item=level opId=o18fcx17f678c:9
+[00:57:58.922] v4_pending_begin item=power_preview.level type=commit opId=o18fcx17f678c:9
+[00:57:59.250] v4_snapshot_seq seq=18 groups=1 items=3 pending=1 truncated=0
+[00:57:59.628] v4_snapshot_seq seq=19 groups=1 items=3 pending=0 truncated=0
+[00:57:59.706] v4_pending_end item=power_preview.level
+--- snapshot summary ---
+seq=19 providers=1 truncated=False provider=Native Power Demo online=True
+  lead stateRev=0 pending= checked= value=
+  level stateRev=1 pending= checked= value=3
+  power stateRev=8 pending= checked=True value=
+--- App / autostart / config ---
+minimizeToTray=False showTrayIcon=False language=zh-CN hubAutoStart=True
+Run=WinControlBar.Hub="C:\Program Files\WinControlBar\WinControlBar.Hub.exe" --background
+--- installed dir test-provider isolation ---
+installedFiles=453 pyOrTestProviderMatches=0
+guestTempProviderExists=True tempProviderDir=C:\WCB (outside Program Files)
+providerProcessPid=6808 — actual provider: 3892 "C:\WCB\python\python.exe" C:\WCB\e2e_provider.py
+--- token leak scan in guest logs ---
+v4-native-provider.jsonl: tokenHits=0 bytes=61268
+v4-native-provider-state.json: tokenHits=0 bytes=904
+v4-native-deploy.log: tokenHits=0 bytes=3267
+hook.log: tokenHits=0 bytes=35390
+hub.log: tokenHits=0 bytes=66460
+

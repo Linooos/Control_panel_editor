@@ -389,3 +389,18 @@
   - `smoke-release.py` **127 checks PASS**（exit 0）：临时状态目录启动 `--no-hook --no-bridge --no-log-file --port 0 --catalog-file <pkg>/app/renderer/catalog.json`；catalog 4/8/5；`hub.json.runtime=wincontrolbar-hub-native`、status.runtime=`csharp`、manageToken 存在且互异；状态 `providers=[]`；Provider register 201；publish 403 `provider_publish_forbidden`；Provider 调 `/control/v1/status` 与 `/control/v1/deployments` 403；manageToken PUT 部署 201 active；snapshot 闭集 1 provider `smoke.provider` `online=true`、group `smoke`（`v4.action_tile`）、item `go`（`v4.button`，`{label:"Go",glyph:"\ue713"}`）；`CTRL_BREAK_EVENT` exit 0 并删除自身 `hub.json`；Hub 输出无 token；包目录 456 文件前后 SHA-256 完全一致。
   - 日志：`artifacts/build/release-native-build.log`、`release-native-verify.log`、`release-native-smoke.log`（同步覆盖/新增 `release-v4-build.log`、`release-v4-verify.log`、`release-v4-smoke.log`）。
 - 本轮未实机验证：真实 App 启动按钮/`--background`/Hook 注入看护/HKCU 自启写入与登录拉起/关闭 App 后继续运行/升级回滚/真实 Provider→Hook 闭环，留 VM/lead；High Contrast、DPI 150%、legacy 强杀陈旧行等已知边界仍按 `KNOWN-LIMITATIONS.md`。候选包为 dirty 构建，lead 提交后需干净重建并更新 hash。
+
+## 最终原生 C# Hub + 薄 App 实机验收（2026-12-29 00:25–01:01）
+
+- 上述候选段为迁移中记录；最终提交 `6fda224` 将 Hub 版本定为 `1.0.0`，干净树重建包：`.runtime/release-v4.zip` 67,669,432 B，SHA-256 `83F9DCF9BFE6C081AE55C19B9964B9918ECD3B55C05355256CBF2AB82A98855F`；manifest `dirty=false`，SHA-256 `8909763680BC90C474ED87926EC212BF1E6D9C72D1FDD2D495181CEE336C546C`；verify 169 PASS、smoke 127 PASS。
+- 构建/测试：native Hub solution 0 warnings/errors；`hub-native-tests` 221、`hub-v4-tests` 2094、`hub-legacy-tests` 2305、`hub-host-tests` 1041、`hub-hook-tests` 376 全 PASS；App 侧 `app-v4-deploy` 14、`app-v4-lifecycle` 370、`app-v4-live` 19、`app-v4-l10n` 1848、`app-v4-draft` 64、`app-v4-client` 18、`app-v3-config` 45、`app-v3-mcp` 55+231、model 130；App Release build 0 warnings/errors。日志 `artifacts/build/hub-rc2-*`、`hub-rc-*`、`app-rc-*`。
+- VM 实机（[v4-native-e2e.md](reviews/v4-native-e2e.md)）：
+  - App 从随包原生 Hub 启动 `--background`，无 Python Hub；`hub.json.runtime=wincontrolbar-hub-native`、status.runtime=csharp、Hook 自动注入 ShellHost 并连接。
+  - 新控件组预览：4 张待审草稿按模板实际外观显示（模板类型/组件 id/名称元数据头 + 358 DIP 水平预览表面），含真实模板几何与只读；About 空白。
+  - Provider 仅注册/拉事件/状态 patch：`register {"title":…}` → 422 `provider_metadata_forbidden`；`publish` 部署前后 403 `provider_publish_forbidden`；改静态 `label` 422 `state_field_forbidden`；Provider token 调管理 API 403。
+  - App 真实确认框审批部署 `power_preview` → `s1s2.demo`（rev1，approvedBy=local-operator）：界面点击“批准并部署”，Hub 产生 active deployment、snapshot `seq=2`、Hook `v4_rows_mounted groups=1 items=3`，Control Center 实际显示该组；草稿仍保持待审只读。
+  - 事件闭环：UI Power toggle → ack checked=false；拖拽 slider → change/commit → Provider 白名单 patch ack → App 预览和 CC 更新（最终值 9）；Provider 共见 7 事件、4 次成功 patch。
+  - 薄 App 生命周期：点击 X 后 `WinControlBar.exe` 退出（默认非驻留，无托盘、无 MCP 47893 监听）；Hub 同 instance 继续运行，Hook/Provider 在线；无 App 时仍可在 Control Center 拖拽 slider → Provider ack；重开 App 显示 Hub 运行中/已发布+草稿且不重复注入。
+  - 首启“启动后台服务”：Hub 停止并清理 discovery 后重开 App，Overview 显示“未启动”且按钮可用；真实点击后 <0.5s 出现由 App 启动的 `WinControlBar.Hub.exe --background` 子进程（无窗口），`runtime=csharp`、Hook 重新注入连接、磁盘部署恢复 active=1、Provider 自动重注册、Overview 变“运行中”；重启后 CC 重新显示并能继续事件 ack。
+  - 自启：`WinControlBar.Hub.exe autostart status/install/remove` 幂等；仅 HKCU Run 值 `WinControlBar.Hub` = `"…\WinControlBar.Hub.exe" --background`，无 secrets、不改旧 `WinControlBar`；Overview 开关可安装/删除。注销重登后的实际自动拉起未单独测试。
+  - 观察/未测：审批确认框蓝色强调落在右侧“取消”安全默认（Primary/Close 视觉顺序与文档描述略异，不影响功能）；accent 状态按钮 checked 前后同调色板（按设计）；未重测 native-only VM 的 Dark/125%/legacy 混合/完整故障矩阵；DPI 150%、High Contrast 仍 NOT-RUN；legacy v2 provider 写入默认关闭，显式 --legacy-provider-publish 为兼容选项。

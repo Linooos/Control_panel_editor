@@ -1,0 +1,25 @@
+﻿--- provider log tail 8 (actionable) ---
+{"ts":"2026-12-28T16:55:49.992127+00:00","kind":"event_received","seq":8,"event":{"schemaVersion":4,"type":"toggle","groupId":"power_preview","itemId":"power","opId":"o18fcx17f678c:8","value":true}}
+{"ts":"2026-12-28T16:55:50.024035+00:00","kind":"patch_result","seq":8,"type":"toggle","groupId":"power_preview","itemId":"power","httpStatus":200,"result":"acked","applied":true,"acked":true,"stateRev":8,"snapshotSeq":17,"errorCode":null}
+{"ts":"2026-12-28T16:55:50.039901+00:00","kind":"snapshot_after_patch","seq":8,"groupId":"power_preview","itemId":"power","item":{"stateRev":8,"checked":true,"value":null,"enabled":true,"pending":null}}
+{"ts":"2026-12-28T16:57:58.248320+00:00","kind":"event_received","seq":9,"event":{"schemaVersion":4,"type":"change","groupId":"power_preview","itemId":"level","gestureId":"g18fcx17f678c:1","value":6}}
+{"ts":"2026-12-28T16:57:58.876804+00:00","kind":"event_received","seq":12,"event":{"schemaVersion":4,"type":"change","groupId":"power_preview","itemId":"level","gestureId":"g18fcx17f678c:1","value":3}}
+{"ts":"2026-12-28T16:57:59.487666+00:00","kind":"event_received","seq":13,"event":{"schemaVersion":4,"type":"commit","groupId":"power_preview","itemId":"level","opId":"o18fcx17f678c:9","gestureId":"g18fcx17f678c:1","value":3}}
+{"ts":"2026-12-28T16:57:59.488931+00:00","kind":"patch_result","seq":13,"type":"commit","groupId":"power_preview","itemId":"level","httpStatus":200,"result":"acked","applied":true,"acked":true,"stateRev":1,"snapshotSeq":19,"errorCode":null}
+{"ts":"2026-12-28T16:57:59.502668+00:00","kind":"snapshot_after_patch","seq":13,"groupId":"power_preview","itemId":"level","item":{"stateRev":1,"checked":null,"value":3,"enabled":true,"pending":null}}
+--- state ---
+registered=True eventsSeen=18 patches=13 lastEvent={"seq":13,"type":"commit","groupId":"power_preview","itemId":"level","value":3,"hasOpId":true,"opId":"o18fcx17f678c:9"} lastPatch={"seq":13,"type":"commit","groupId":"power_preview","itemId":"level","httpStatus":200,"result":"acked","applied":true,"acked":true,"stateRev":1,"snapshotSeq":19,"errorCode":null}
+snapshot seq=19 provider.online=True title=Native Power Demo
+  lead stateRev=0 pending= checked= value=
+  level stateRev=1 pending= checked= value=3
+  power stateRev=8 pending= checked=True value=
+--- hook tail 8 ---
+[00:55:49.525] v4_snapshot_seq seq=16 groups=1 items=3 pending=1 truncated=0
+[00:55:50.261] v4_snapshot_seq seq=17 groups=1 items=3 pending=0 truncated=0
+[00:55:50.276] v4_pending_end item=power_preview.power
+[00:57:58.922] v4_event_queued type=commit provider=s1s2.demo group=power_preview item=level opId=o18fcx17f678c:9
+[00:57:58.922] v4_pending_begin item=power_preview.level type=commit opId=o18fcx17f678c:9
+[00:57:59.250] v4_snapshot_seq seq=18 groups=1 items=3 pending=1 truncated=0
+[00:57:59.628] v4_snapshot_seq seq=19 groups=1 items=3 pending=0 truncated=0
+[00:57:59.706] v4_pending_end item=power_preview.level
+

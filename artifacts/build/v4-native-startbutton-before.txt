@@ -1,0 +1,29 @@
+﻿--- before launching App (after graceful Hub stop) ---
+AppCount=0 HubCount=0 ShellHostCount=1 PythonCount=1
+
+ProcessId ParentProcessId Name          CreationDate      
+--------- --------------- ----          ------------      
+     3892            3244 python.exe    2026/12/29 0:31:49
+     6396            3608 ShellHost.exe 2026/12/29 0:53:39
+
+
+
+v2 files: bridge.json.before-native,deployments.json,hub.json.before-native,hub.lock,hub.log
+App WMI create returnValue=0 pid=2464
+--- after launching App with no Hub ---
+App pid=2464 title=WinControlBar hwnd=1573234 responding=True
+AppCount=1 HubCount=0 ShellHostCount=1 PythonCount=1
+
+ProcessId ParentProcessId Name              CreationDate       Cmd                                               
+--------- --------------- ----              ------------       ---                                               
+     3892            3244 python.exe        2026/12/29 0:31:49 "C:\WCB\python\python.exe" C:\WCB\e2e_provider.py 
+     6396            3608 ShellHost.exe     2026/12/29 0:53:39 "C:\Windows\System32\ShellHost.exe"               
+     2464            3244 WinControlBar.exe 2026/12/29 0:54:07 "C:\Program Files\WinControlBar\WinControlBar.exe"
+
+
+
+v2 files: bridge.json.before-native,deployments.json,hub.json.before-native,hub.lock,hub.log
+ports listening (47893 / app pid):
+
+Run key: "C:\Program Files\WinControlBar\WinControlBar.Hub.exe" --background
+

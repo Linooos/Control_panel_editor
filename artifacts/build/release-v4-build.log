@@ -1,265 +1,265 @@
-[00:32:46] 
-[00:32:46] === Step 1/10 - Resolve inputs and prerequisites ===
-[00:32:46] Repo root      : D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor
-[00:32:46] Release version: 4.0.0
-[00:32:46] Configuration  : Release / win-x64 / self-contained
-[00:32:46] HookDll        : D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\artifacts\build\WinControlBar.Hook-v4-p3-theme.dll
-[00:32:46] Hook SHA-256   : b8a1916c1f24afcd9e51919944e1f0320191fdb35975507ce150c379fb89687e (1260032 bytes)
-[00:32:46] OutputDir      : D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4
-[00:32:46] 
-[00:32:46] === Step 2/10 - Configure isolated .NET environment ===
-[00:32:46] DOTNET_ROOT        = D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\dotnet
-[00:32:46] DOTNET_CLI_HOME    = D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\dotnet-home
-[00:32:46] NUGET_PACKAGES     = D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\nuget
-[00:32:46] DOTNET_CLI_TELEMETRY_OPTOUT = 1
-[00:32:46] dotnet SDK         = 10.0.100
-[00:32:46] 
-[00:32:46] === Step 3/10 - Clean staging directory and Hub publish stage ===
-[00:32:46] Staging cleared and recreated: D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4
-[00:32:46] 
-[00:32:46] === Step 4/10 - Publish self-contained x64 App ===
-[00:32:46]   > D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\dotnet\dotnet.exe publish D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\src\app-v3\WinControlBar.App.csproj -c Release -p:Platform=x64 -r win-x64 --self-contained true -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -o D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4\app
-[00:32:47]     正在确定要还原的项目…
-[00:32:47]     所有项目均是最新的，无法还原。
-[00:32:48]     WinControlBar.App -> D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\src\app-v3\bin\x64\Release\net10.0-windows10.0.22621.0\win-x64\WinControlBar.dll
-[00:32:48]     WinControlBar.App -> D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4\app\
-[00:32:48] Removed debug symbol from package: app/WinControlBar.pdb
-[00:32:48] 
-[00:32:48] === Step 5/10 - Publish native Hub and copy only the five shared-runtime files ===
-[00:32:48]   > D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\dotnet\dotnet.exe publish D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\src\hub-native\WinControlBar.Hub\WinControlBar.Hub.csproj -c Release -r win-x64 --self-contained true -o D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\hub-publish-stage-dbf465dc3cd740e3811869a4ff288db6
-[00:32:48]     正在确定要还原的项目…
-[00:32:48]     所有项目均是最新的，无法还原。
-[00:32:48]     WinControlBar.Hub.Core -> D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\src\hub-native\WinControlBar.Hub.Core\bin\Release\net10.0\WinControlBar.Hub.Core.dll
-[00:32:48]     WinControlBar.Hub -> D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\src\hub-native\WinControlBar.Hub\bin\Release\net10.0-windows\win-x64\WinControlBar.Hub.dll
-[00:32:49]     WinControlBar.Hub -> D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\hub-publish-stage-dbf465dc3cd740e3811869a4ff288db6\
-[00:32:49] Hub stage produced its own runtime (not copied): coreclr.dll count=1
-[00:32:49] Hub publish stage removed; only exe/assembly/core/deps/runtimeconfig copied into app/.
-[00:32:49] Packaged native Hub --version OK without DOTNET_ROOT: WinControlBar.Hub 0.1.0-foundation
-[00:32:49] Hub runtime name  : wincontrolbar-hub-native
-[00:32:49] Hub files in app/ : WinControlBar.Hub.Core.dll, WinControlBar.Hub.deps.json, WinControlBar.Hub.dll, WinControlBar.Hub.exe, WinControlBar.Hub.runtimeconfig.json
-[00:32:49] 
-[00:32:49] === Step 6/10 - Force overwrite final v4 Hook and validate SHA-256 ===
-[00:32:49] Published (pre-override) Hook SHA-256: 8c8a042bad329418a66c4a4cdcd76737d3bf6dfe8968a1bdccea2e590551e86e
-[00:32:49] Final Hook SHA-256: b8a1916c1f24afcd9e51919944e1f0320191fdb35975507ce150c379fb89687e (1260032 bytes)
-[00:32:49] 
-[00:32:49] === Step 7/10 - Validate catalog, copy docs and reject Python payload ===
-[00:32:49] Catalog SHA-256    : 42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0 (app/renderer/catalog.json)
-[00:32:49] Docs copied; no Python files and no PDBs in package.
-[00:32:49] 
-[00:32:49] === Step 8/10 - Generate RELEASE-MANIFEST.json and SHA256SUMS.txt ===
-[00:32:49] WARNING: building from a dirty worktree (18 changed/untracked paths; see manifest.source)
-[00:32:49] Manifest written   : D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4\RELEASE-MANIFEST.json
-[00:32:49] Manifest SHA-256   : 718c362eda718099ddfe51821062390ca21c7d798eecfe46683dbf41512081ce
-[00:32:49] Payload files/bytes: 454 / 178052252
-[00:32:49] Versions           : app=11.26300.2612.2503 / mcp=11.26300.2612.2503-appv4 / hook=WinControlBar.Hook-v4-p3-theme.dll
-[00:32:49]                       nativeHub=0.1.0-foundation (wincontrolbar-hub-native) / v4catalog=2026.12.27.1 / legacyV2catalog=2026.12.26.2
-[00:32:49]                       v4 primitives=8 templates=5 maxItems=5 maxSlots=5
-[00:32:49] Source commit      : ed8675a64ce50dcdf7aeded211b9a49390704049 dirty=True
-[00:32:49] 
-[00:32:49] === Step 9/10 - Run independent read-only verification ===
-[00:32:49]   > C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\scripts\verify-release.ps1 -PackageDir D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4 -ExpectedHookSha256 b8a1916c1f24afcd9e51919944e1f0320191fdb35975507ce150c379fb89687e
-[00:32:50]   === verify-release: D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4 ===
-[00:32:50]   -- package tree --
-[00:32:50]     [PASS] no reparse points / symlinks inside package
-[00:32:50]     [PASS] no duplicate relative paths in package
-[00:32:50]   -- manifest schema and metadata --
-[00:32:50]     [PASS] manifest has field 'manifestSchemaVersion'
-[00:32:50]     [PASS] manifest has field 'release'
-[00:32:50]     [PASS] manifest has field 'releaseVersion'
-[00:32:50]     [PASS] manifest has field 'builtAtUtc'
-[00:32:50]     [PASS] manifest has field 'dotnetSdk'
-[00:32:50]     [PASS] manifest has field 'runtime'
-[00:32:50]     [PASS] manifest has field 'components'
-[00:32:50]     [PASS] manifest has field 'hook'
-[00:32:50]     [PASS] manifest has field 'app'
-[00:32:50]     [PASS] manifest has field 'hub'
-[00:32:50]     [PASS] manifest has field 'protocols'
-[00:32:50]     [PASS] manifest has field 'models'
-[00:32:50]     [PASS] manifest has field 'files'
-[00:32:50]     [PASS] manifest has field 'fileCount'
-[00:32:50]     [PASS] manifest has field 'totalBytes'
-[00:32:50]     [PASS] manifest has field 'knownLimitations'
-[00:32:50]     [PASS] manifest has field 'source'
-[00:32:50]     [PASS] manifest.manifestSchemaVersion == 2 (native Hub schema)
-[00:32:50]     [PASS] legacy Python manifest.sdk field is absent
-[00:32:50]     [PASS] manifest.release == wincontrolbar-v4
-[00:32:50]     [PASS] manifest.builtAtUtc is UTC ISO-8601
-[00:32:50]     [PASS] manifest.dotnetSdk is non-empty
-[00:32:50]     [PASS] manifest.runtime.hub == csharp
-[00:32:50]     [PASS] manifest.runtime.deployment == app-only
-[00:32:50]     [PASS] manifest.runtime.hubDeployment == app-shared-dotnet-runtime
-[00:32:50]     [PASS] manifest.runtime.pythonRequired == false
-[00:32:50]     [PASS] manifest.runtime.dotnetInstallRequired == false
-[00:32:50]     [PASS] manifest.runtime.hubVersion present
-[00:32:50]     [PASS] ExpectedHookSha256 is 64 hex characters
-[00:32:50]   -- components --
-[00:32:50]     [PASS] component 'app-exe' bytes/SHA-256 match (app/WinControlBar.exe)
-[00:32:50]     [PASS] component 'app-assembly' bytes/SHA-256 match (app/WinControlBar.dll)
-[00:32:50]     [PASS] component 'hook' bytes/SHA-256 match (app/WinControlBar.Hook.dll)
-[00:32:50]     [PASS] component 'app-deps' bytes/SHA-256 match (app/WinControlBar.deps.json)
-[00:32:50]     [PASS] component 'app-runtimeconfig' bytes/SHA-256 match (app/WinControlBar.runtimeconfig.json)
-[00:32:50]     [PASS] component 'app-catalog-v2' bytes/SHA-256 match (app/renderer/catalog.json)
-[00:32:50]     [PASS] component 'native-hub-exe' bytes/SHA-256 match (app/WinControlBar.Hub.exe)
-[00:32:50]     [PASS] component 'native-hub-assembly' bytes/SHA-256 match (app/WinControlBar.Hub.dll)
-[00:32:50]     [PASS] component 'native-hub-core' bytes/SHA-256 match (app/WinControlBar.Hub.Core.dll)
-[00:32:50]     [PASS] component 'native-hub-deps' bytes/SHA-256 match (app/WinControlBar.Hub.deps.json)
-[00:32:50]     [PASS] component 'native-hub-runtimeconfig' bytes/SHA-256 match (app/WinControlBar.Hub.runtimeconfig.json)
-[00:32:50]     [PASS] component 'release-readme' bytes/SHA-256 match (README.md)
-[00:32:50]     [PASS] component 'known-limitations' bytes/SHA-256 match (KNOWN-LIMITATIONS.md)
-[00:32:50]     [PASS] manifest declares required component 'app-exe'
-[00:32:50]     [PASS] manifest declares required component 'app-assembly'
-[00:32:50]     [PASS] manifest declares required component 'hook'
-[00:32:50]     [PASS] manifest declares required component 'app-deps'
-[00:32:50]     [PASS] manifest declares required component 'app-runtimeconfig'
-[00:32:50]     [PASS] manifest declares required component 'app-catalog-v2'
-[00:32:50]     [PASS] manifest declares required component 'native-hub-exe'
-[00:32:50]     [PASS] manifest declares required component 'native-hub-assembly'
-[00:32:50]     [PASS] manifest declares required component 'native-hub-core'
-[00:32:50]     [PASS] manifest declares required component 'native-hub-deps'
-[00:32:50]     [PASS] manifest declares required component 'native-hub-runtimeconfig'
-[00:32:50]     [PASS] manifest declares required component 'release-readme'
-[00:32:50]     [PASS] manifest declares required component 'known-limitations'
-[00:32:50]     [PASS] legacy Python component 'hub-main' is absent
-[00:32:50]     [PASS] legacy Python component 'hub-runtime-v4' is absent
-[00:32:50]     [PASS] legacy Python component 'sdk-v4' is absent
-[00:32:50]     [PASS] legacy Python component 'example-v4-demo' is absent
-[00:32:50]     [PASS] legacy Python component 'hub-launcher' is absent
-[00:32:50]     [PASS] legacy Python component 'demo-launcher' is absent
-[00:32:50]     [PASS] legacy Python component 'resource-catalog-v2' is absent
-[00:32:50]     [PASS] component 'native-hub-assembly' path == app/WinControlBar.Hub.dll
-[00:32:50]     [PASS] component 'native-hub-assembly' version matches runtime.hubVersion
-[00:32:50]     [PASS] component 'native-hub-core' path == app/WinControlBar.Hub.Core.dll
-[00:32:50]     [PASS] component 'native-hub-core' version matches runtime.hubVersion
-[00:32:50]     [PASS] component 'native-hub-deps' path == app/WinControlBar.Hub.deps.json
-[00:32:50]     [PASS] component 'native-hub-deps' version matches runtime.hubVersion
-[00:32:50]     [PASS] component 'native-hub-exe' path == app/WinControlBar.Hub.exe
-[00:32:50]     [PASS] component 'native-hub-exe' version matches runtime.hubVersion
-[00:32:50]     [PASS] component 'native-hub-runtimeconfig' path == app/WinControlBar.Hub.runtimeconfig.json
-[00:32:50]     [PASS] component 'native-hub-runtimeconfig' version matches runtime.hubVersion
-[00:32:50]   -- hook, app and native Hub metadata --
-[00:32:50]     [PASS] manifest.hook.path present
-[00:32:50]     [PASS] manifest.hook.sha256 present
-[00:32:50]     [PASS] hook.path is app/WinControlBar.Hook.dll
-[00:32:50]     [PASS] hook.sha256 matches app/WinControlBar.Hook.dll
-[00:32:50]     [PASS] Hook SHA-256 matches ExpectedHookSha256
-[00:32:50]     [PASS] components[hook].sha256 matches Hook file
-[00:32:50]     [PASS] hook.bytes matches Hook file size
-[00:32:50]     [PASS] manifest.app.mcpServerVersion present
-[00:32:50]     [PASS] manifest.app.projectVersion present
-[00:32:50]     [PASS] manifest.app.exe points to app/WinControlBar.exe
-[00:32:50]     [PASS] manifest.app.hookDll points to app/WinControlBar.Hook.dll
-[00:32:50]     [PASS] manifest.hub.name == WinControlBar.Hub
-[00:32:50]     [PASS] manifest.hub.runtime == csharp
-[00:32:50]     [PASS] manifest.hub.deployment == app-only
-[00:32:50]     [PASS] manifest.hub.version present
-[00:32:50]     [PASS] manifest.hub.version matches runtime.hubVersion
-[00:32:50]     [PASS] manifest.hub.runtimeName == wincontrolbar-hub-native
-[00:32:50]     [PASS] manifest.hub.runtimeSharing == app-self-contained-dotnet
-[00:32:50]     [PASS] manifest.hub.pythonRequired == false
-[00:32:50]     [PASS] manifest.hub.legacyV2RoutesRetained == true
-[00:32:50]     [PASS] manifest.hub.legacyProviderPublishDefault == false
-[00:32:50]     [PASS] manifest.hub.providerPublish == permanently-forbidden
-[00:32:50]     [PASS] manifest.hub.deploymentAuthority == app-only-manage-token
-[00:32:50]     [PASS] manifest.hub.executable == app/WinControlBar.Hub.exe
-[00:32:50]     [PASS] manifest.hub.assembly == app/WinControlBar.Hub.dll
-[00:32:50]     [PASS] manifest.hub.coreAssembly == app/WinControlBar.Hub.Core.dll
-[00:32:50]     [PASS] manifest.hub.depsJson == app/WinControlBar.Hub.deps.json
-[00:32:50]     [PASS] manifest.hub.runtimeConfigJson == app/WinControlBar.Hub.runtimeconfig.json
-[00:32:50]     [PASS] manifest.protocols.v4.catalogVersion present
-[00:32:50]     [PASS] manifest.protocols.v4.runtime == csharp
-[00:32:50]     [PASS] manifest.protocols.v4.deploymentMode == app-only
-[00:32:50]     [PASS] manifest.protocols.v4.runtimeVersion matches hub.version
-[00:32:50]     [PASS] manifest.protocols.v4.providerPublish == permanently-forbidden
-[00:32:50]     [PASS] manifest.protocols.legacyV2.catalogVersion present
-[00:32:50]     [PASS] manifest.protocols.legacyV2.catalogPath == app/renderer/catalog.json
-[00:32:50]     [PASS] manifest.models.v4.schemaVersion == 4
-[00:32:50]     [PASS] manifest.models.v4.primitives == 8
-[00:32:50]     [PASS] manifest.models.v4.templates == 5
-[00:32:50]     [PASS] manifest.models.v4.maxItemsPerGroup == 5
-[00:32:50]     [PASS] manifest.models.v4.maxSlotsPerTemplate == 5
-[00:32:50]   -- full file inventory --
-[00:32:51]     [PASS] manifest.files entries are unique and safe
-[00:32:51]     [PASS] manifest.files count equals payload file count
-[00:32:51]     [PASS] no payload file is missing from manifest.files
-[00:32:51]     [PASS] no manifest.files entry is missing on disk
-[00:32:51]     [PASS] every manifest.files entry has matching bytes and SHA-256
-[00:32:51]     [PASS] manifest.fileCount matches manifest.files length
-[00:32:51]     [PASS] manifest.totalBytes matches actual payload bytes
-[00:32:51]   -- SHA256SUMS.txt --
-[00:32:51]     [PASS] SHA256SUMS.txt uses "<64-hex>  <relative-path>" lines
-[00:32:51]     [PASS] SHA256SUMS.txt covers every file except itself
-[00:32:51]     [PASS] SHA256SUMS.txt contains no unknown paths
-[00:32:51]     [PASS] SHA256SUMS.txt hashes match every file
-[00:32:51]     [PASS] SHA256SUMS.txt includes RELEASE-MANIFEST.json
-[00:32:51]   -- package layout and required files --
-[00:32:51]     [PASS] no unexpected top-level entries
-[00:32:51]     [PASS] all required top-level entries exist
-[00:32:51]     [PASS] legacy top-level path absent: hub
-[00:32:51]     [PASS] legacy top-level path absent: sdk-v4
-[00:32:51]     [PASS] legacy top-level path absent: examples
-[00:32:51]     [PASS] legacy top-level path absent: resources
-[00:32:51]     [PASS] legacy top-level path absent: run_hub_v4.py
-[00:32:51]     [PASS] legacy top-level path absent: run_v4_demo.py
-[00:32:51]     [PASS] legacy top-level path absent: controls
-[00:32:51]     [PASS] legacy top-level path absent: launcher
-[00:32:51]     [PASS] legacy top-level path absent: launchers
-[00:32:51]     [PASS] legacy top-level path absent: sdk
-[00:32:51]     [PASS] all required native Hub / App files exist
-[00:32:51]     [PASS] app/ carries exactly the five native Hub files (no Hub runtime/PDB duplicates)
-[00:32:51]     [PASS] Hub files live directly in app/ (no nested native-hub/ or hub/ directory)
-[00:32:51]     [PASS] single shared coreclr.dll in package (no duplicated Hub runtime)
-[00:32:51]     [PASS] single shared hostpolicy.dll in package (no duplicated Hub runtime)
-[00:32:51]     [PASS] manifest.protocols.legacyV2.catalogSha256 matches app/renderer/catalog.json
-[00:32:51]     [PASS] app/renderer/catalog.json catalogVersion matches manifest
-[00:32:51]     [PASS] app/renderer/catalog.json schemaVersion matches manifest
-[00:32:51]   -- PE and shared self-contained runtime --
-[00:32:51]     [PASS] app/WinControlBar.exe is a valid x64 PE image
-[00:32:51]     [PASS] app/WinControlBar.dll is a valid x64 PE image
-[00:32:51]     [PASS] app/WinControlBar.Hook.dll is a valid x64 PE image
-[00:32:51]     [PASS] app/WinControlBar.Hub.exe is a valid x64 PE image
-[00:32:51]     [PASS] app/WinControlBar.Hub.dll is a valid x64 PE image
-[00:32:51]     [PASS] app/WinControlBar.Hub.Core.dll is a valid managed PE image (AnyCPU/x64)
-[00:32:51]     [PASS] App runtimeconfig.json declares included Microsoft.NETCore.App
-[00:32:51]     [PASS] App runtimeconfig.json targets net10.0
-[00:32:51]     [PASS] native Hub runtimeconfig.json declares included Microsoft.NETCore.App (shares App runtime)
-[00:32:51]     [PASS] native Hub runtimeconfig.json has no separate framework-reference download
-[00:32:51]     [PASS] native Hub runtimeconfig.json tfm matches App runtimeconfig.json
-[00:32:51]     [PASS] native Hub runtimeconfig.json Microsoft.NETCore.App version matches App
-[00:32:51]     [PASS] WinControlBar.deps.json is present and references WinControlBar.dll
-[00:32:51]     [PASS] WinControlBar.Hub.deps.json references WinControlBar.Hub.dll
-[00:32:51]     [PASS] WinControlBar.Hub.deps.json references WinControlBar.Hub.Core.dll
-[00:32:51]     [PASS] self-contained .NET and Windows App SDK runtime files present
-[00:32:51]   -- forbidden legacy / Python payload --
-[00:32:51]     [PASS] no frozen M2 / legacy controls / launcher / old SDK / duplicate Hub files
-[00:32:51]     [PASS] no Python source or bytecode files anywhere in package
-[00:32:51]     [PASS] package docs/catalog contain no Python Hub / legacy SDK payload references
-[00:32:51]   -- About / external-information scan --
-[00:32:51]     [PASS] no About-named files or resources in package
-[00:32:51]     [PASS] package docs/manifest contain no external URLs, project, license or About-page info
-[00:32:51]   -- secret / credential scan --
-[00:32:51]     [PASS] no runtime secret / credential / log filenames in package
-[00:32:51]     [PASS] no token / credential patterns in text files
-[00:32:51]   
-[00:32:51]   RELEASE VERIFY: PASS (169 checks)
-[00:32:51]     package   : D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4
-[00:32:51]     files     : 456 (178052252 payload bytes)
-[00:32:51]     hook sha  : b8a1916c1f24afcd9e51919944e1f0320191fdb35975507ce150c379fb89687e
-[00:32:51]     hub exe   : 15a76c223572e3326ac48ce05c9a706583812bc5a020f521e9c66ae002e8b2cd
-[00:32:51] Independent verification passed.
-[00:32:51] 
-[00:32:51] === Step 10/10 - Optional archive and final summary ===
-[00:32:56] Zip archive        : D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4.zip (67669703 bytes, sha256 b0f2df988b0211cf2c8c11274cd2972a3727f5dbc35aec3e9901a0dc2f67b893)
-[00:32:56] 
-[00:32:56] === Release build complete ===
-[00:32:56] Package directory : D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4
-[00:32:56] Manifest          : D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4\RELEASE-MANIFEST.json
-[00:32:56] Manifest SHA-256  : 718c362eda718099ddfe51821062390ca21c7d798eecfe46683dbf41512081ce
-[00:32:56] Hook SHA-256      : b8a1916c1f24afcd9e51919944e1f0320191fdb35975507ce150c379fb89687e
-[00:32:56] App exe SHA-256   : 0b595fae065d90a3cd4326a350b42f59c21b0dc9c00e5551e86ffa9e8dd4d55f
-[00:32:56] App DLL SHA-256   : 4cfdaa73c2ed1220c78945e46dc828900dd7f2dcd2c854fa3f319522fe6986b9
-[00:32:56] Hub exe SHA-256   : 15a76c223572e3326ac48ce05c9a706583812bc5a020f521e9c66ae002e8b2cd
-[00:32:56] Hub DLL SHA-256   : de7351fc4e70941a4b556c302f07f340975e03c8abe1b049f978e6059d8fa2c5
-[00:32:56] Hub Core SHA-256  : e0f1dd52012c0c2bd84447bd3fbed28f3e9d1332b9bbe20604bec87cbe39e709
-[00:32:56] Catalog SHA-256   : 42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0
-[00:32:56] Files / bytes     : 454 / 178052252
-[00:32:56] Zip SHA-256       : b0f2df988b0211cf2c8c11274cd2972a3727f5dbc35aec3e9901a0dc2f67b893
+[00:50:48] 
+[00:50:48] === Step 1/10 - Resolve inputs and prerequisites ===
+[00:50:48] Repo root      : D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor
+[00:50:48] Release version: 4.0.0
+[00:50:48] Configuration  : Release / win-x64 / self-contained
+[00:50:48] HookDll        : D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\artifacts\build\WinControlBar.Hook-v4-p3-theme.dll
+[00:50:48] Hook SHA-256   : b8a1916c1f24afcd9e51919944e1f0320191fdb35975507ce150c379fb89687e (1260032 bytes)
+[00:50:48] OutputDir      : D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4
+[00:50:48] 
+[00:50:48] === Step 2/10 - Configure isolated .NET environment ===
+[00:50:48] DOTNET_ROOT        = D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\dotnet
+[00:50:48] DOTNET_CLI_HOME    = D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\dotnet-home
+[00:50:48] NUGET_PACKAGES     = D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\nuget
+[00:50:48] DOTNET_CLI_TELEMETRY_OPTOUT = 1
+[00:50:48] dotnet SDK         = 10.0.100
+[00:50:48] 
+[00:50:48] === Step 3/10 - Clean staging directory and Hub publish stage ===
+[00:50:48] Staging cleared and recreated: D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4
+[00:50:48] 
+[00:50:48] === Step 4/10 - Publish self-contained x64 App ===
+[00:50:48]   > D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\dotnet\dotnet.exe publish D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\src\app-v3\WinControlBar.App.csproj -c Release -p:Platform=x64 -r win-x64 --self-contained true -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true -o D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4\app
+[00:50:48]     正在确定要还原的项目…
+[00:50:48]     所有项目均是最新的，无法还原。
+[00:50:51]     WinControlBar.App -> D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\src\app-v3\bin\x64\Release\net10.0-windows10.0.22621.0\win-x64\WinControlBar.dll
+[00:50:51]     WinControlBar.App -> D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4\app\
+[00:50:51] Removed debug symbol from package: app/WinControlBar.pdb
+[00:50:51] 
+[00:50:51] === Step 5/10 - Publish native Hub and copy only the five shared-runtime files ===
+[00:50:51]   > D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\dotnet\dotnet.exe publish D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\src\hub-native\WinControlBar.Hub\WinControlBar.Hub.csproj -c Release -r win-x64 --self-contained true -o D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\hub-publish-stage-40c98d9db529400bb9113320a3844b29
+[00:50:51]     正在确定要还原的项目…
+[00:50:54]     已还原 D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\src\hub-native\WinControlBar.Hub\WinControlBar.Hub.csproj (用时 2.44 秒)。
+[00:50:54]     1 个项目(共 2 个)是最新的，无法还原。
+[00:50:54]     WinControlBar.Hub.Core -> D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\src\hub-native\WinControlBar.Hub.Core\bin\Release\net10.0\WinControlBar.Hub.Core.dll
+[00:50:55]     WinControlBar.Hub -> D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\src\hub-native\WinControlBar.Hub\bin\Release\net10.0-windows\win-x64\WinControlBar.Hub.dll
+[00:50:55]     WinControlBar.Hub -> D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\hub-publish-stage-40c98d9db529400bb9113320a3844b29\
+[00:50:55] Hub stage produced its own runtime (not copied): coreclr.dll count=1
+[00:50:55] Hub publish stage removed; only exe/assembly/core/deps/runtimeconfig copied into app/.
+[00:50:55] Packaged native Hub --version OK without DOTNET_ROOT: WinControlBar.Hub 1.0.0
+[00:50:55] Hub runtime name  : wincontrolbar-hub-native
+[00:50:55] Hub files in app/ : WinControlBar.Hub.Core.dll, WinControlBar.Hub.deps.json, WinControlBar.Hub.dll, WinControlBar.Hub.exe, WinControlBar.Hub.runtimeconfig.json
+[00:50:55] 
+[00:50:55] === Step 6/10 - Force overwrite final v4 Hook and validate SHA-256 ===
+[00:50:55] Published (pre-override) Hook SHA-256: 8c8a042bad329418a66c4a4cdcd76737d3bf6dfe8968a1bdccea2e590551e86e
+[00:50:55] Final Hook SHA-256: b8a1916c1f24afcd9e51919944e1f0320191fdb35975507ce150c379fb89687e (1260032 bytes)
+[00:50:55] 
+[00:50:55] === Step 7/10 - Validate catalog, copy docs and reject Python payload ===
+[00:50:55] Catalog SHA-256    : 42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0 (app/renderer/catalog.json)
+[00:50:55] Docs copied; no Python files and no PDBs in package.
+[00:50:55] 
+[00:50:55] === Step 8/10 - Generate RELEASE-MANIFEST.json and SHA256SUMS.txt ===
+[00:50:56] Manifest written   : D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4\RELEASE-MANIFEST.json
+[00:50:56] Manifest SHA-256   : 8909763680bc90c474ed87926ec212bf1e6d9c72d1fdd2d495181cee336c546c
+[00:50:56] Payload files/bytes: 454 / 178052252
+[00:50:56] Versions           : app=11.26300.2612.2503 / mcp=11.26300.2612.2503-appv4 / hook=WinControlBar.Hook-v4-p3-theme.dll
+[00:50:56]                       nativeHub=1.0.0 (wincontrolbar-hub-native) / v4catalog=2026.12.27.1 / legacyV2catalog=2026.12.26.2
+[00:50:56]                       v4 primitives=8 templates=5 maxItems=5 maxSlots=5
+[00:50:56] Source commit      : 6fda2240269c4db7ac57795c07fb7b5e4ba4c8d9 dirty=False
+[00:50:56] 
+[00:50:56] === Step 9/10 - Run independent read-only verification ===
+[00:50:56]   > C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\scripts\verify-release.ps1 -PackageDir D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4 -ExpectedHookSha256 b8a1916c1f24afcd9e51919944e1f0320191fdb35975507ce150c379fb89687e
+[00:50:56]   === verify-release: D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4 ===
+[00:50:56]   -- package tree --
+[00:50:56]     [PASS] no reparse points / symlinks inside package
+[00:50:56]     [PASS] no duplicate relative paths in package
+[00:50:56]   -- manifest schema and metadata --
+[00:50:56]     [PASS] manifest has field 'manifestSchemaVersion'
+[00:50:56]     [PASS] manifest has field 'release'
+[00:50:56]     [PASS] manifest has field 'releaseVersion'
+[00:50:56]     [PASS] manifest has field 'builtAtUtc'
+[00:50:56]     [PASS] manifest has field 'dotnetSdk'
+[00:50:56]     [PASS] manifest has field 'runtime'
+[00:50:56]     [PASS] manifest has field 'components'
+[00:50:56]     [PASS] manifest has field 'hook'
+[00:50:56]     [PASS] manifest has field 'app'
+[00:50:56]     [PASS] manifest has field 'hub'
+[00:50:56]     [PASS] manifest has field 'protocols'
+[00:50:56]     [PASS] manifest has field 'models'
+[00:50:56]     [PASS] manifest has field 'files'
+[00:50:56]     [PASS] manifest has field 'fileCount'
+[00:50:56]     [PASS] manifest has field 'totalBytes'
+[00:50:56]     [PASS] manifest has field 'knownLimitations'
+[00:50:56]     [PASS] manifest has field 'source'
+[00:50:56]     [PASS] manifest.manifestSchemaVersion == 2 (native Hub schema)
+[00:50:56]     [PASS] legacy Python manifest.sdk field is absent
+[00:50:56]     [PASS] manifest.release == wincontrolbar-v4
+[00:50:56]     [PASS] manifest.builtAtUtc is UTC ISO-8601
+[00:50:56]     [PASS] manifest.dotnetSdk is non-empty
+[00:50:56]     [PASS] manifest.runtime.hub == csharp
+[00:50:56]     [PASS] manifest.runtime.deployment == app-only
+[00:50:56]     [PASS] manifest.runtime.hubDeployment == app-shared-dotnet-runtime
+[00:50:56]     [PASS] manifest.runtime.pythonRequired == false
+[00:50:56]     [PASS] manifest.runtime.dotnetInstallRequired == false
+[00:50:56]     [PASS] manifest.runtime.hubVersion present
+[00:50:56]     [PASS] ExpectedHookSha256 is 64 hex characters
+[00:50:56]   -- components --
+[00:50:56]     [PASS] component 'app-exe' bytes/SHA-256 match (app/WinControlBar.exe)
+[00:50:56]     [PASS] component 'app-assembly' bytes/SHA-256 match (app/WinControlBar.dll)
+[00:50:56]     [PASS] component 'hook' bytes/SHA-256 match (app/WinControlBar.Hook.dll)
+[00:50:56]     [PASS] component 'app-deps' bytes/SHA-256 match (app/WinControlBar.deps.json)
+[00:50:56]     [PASS] component 'app-runtimeconfig' bytes/SHA-256 match (app/WinControlBar.runtimeconfig.json)
+[00:50:56]     [PASS] component 'app-catalog-v2' bytes/SHA-256 match (app/renderer/catalog.json)
+[00:50:56]     [PASS] component 'native-hub-exe' bytes/SHA-256 match (app/WinControlBar.Hub.exe)
+[00:50:56]     [PASS] component 'native-hub-assembly' bytes/SHA-256 match (app/WinControlBar.Hub.dll)
+[00:50:56]     [PASS] component 'native-hub-core' bytes/SHA-256 match (app/WinControlBar.Hub.Core.dll)
+[00:50:56]     [PASS] component 'native-hub-deps' bytes/SHA-256 match (app/WinControlBar.Hub.deps.json)
+[00:50:56]     [PASS] component 'native-hub-runtimeconfig' bytes/SHA-256 match (app/WinControlBar.Hub.runtimeconfig.json)
+[00:50:56]     [PASS] component 'release-readme' bytes/SHA-256 match (README.md)
+[00:50:56]     [PASS] component 'known-limitations' bytes/SHA-256 match (KNOWN-LIMITATIONS.md)
+[00:50:56]     [PASS] manifest declares required component 'app-exe'
+[00:50:56]     [PASS] manifest declares required component 'app-assembly'
+[00:50:56]     [PASS] manifest declares required component 'hook'
+[00:50:56]     [PASS] manifest declares required component 'app-deps'
+[00:50:56]     [PASS] manifest declares required component 'app-runtimeconfig'
+[00:50:56]     [PASS] manifest declares required component 'app-catalog-v2'
+[00:50:56]     [PASS] manifest declares required component 'native-hub-exe'
+[00:50:56]     [PASS] manifest declares required component 'native-hub-assembly'
+[00:50:56]     [PASS] manifest declares required component 'native-hub-core'
+[00:50:56]     [PASS] manifest declares required component 'native-hub-deps'
+[00:50:56]     [PASS] manifest declares required component 'native-hub-runtimeconfig'
+[00:50:56]     [PASS] manifest declares required component 'release-readme'
+[00:50:56]     [PASS] manifest declares required component 'known-limitations'
+[00:50:56]     [PASS] legacy Python component 'hub-main' is absent
+[00:50:56]     [PASS] legacy Python component 'hub-runtime-v4' is absent
+[00:50:56]     [PASS] legacy Python component 'sdk-v4' is absent
+[00:50:56]     [PASS] legacy Python component 'example-v4-demo' is absent
+[00:50:56]     [PASS] legacy Python component 'hub-launcher' is absent
+[00:50:56]     [PASS] legacy Python component 'demo-launcher' is absent
+[00:50:56]     [PASS] legacy Python component 'resource-catalog-v2' is absent
+[00:50:56]     [PASS] component 'native-hub-assembly' path == app/WinControlBar.Hub.dll
+[00:50:56]     [PASS] component 'native-hub-assembly' version matches runtime.hubVersion
+[00:50:56]     [PASS] component 'native-hub-core' path == app/WinControlBar.Hub.Core.dll
+[00:50:56]     [PASS] component 'native-hub-core' version matches runtime.hubVersion
+[00:50:56]     [PASS] component 'native-hub-deps' path == app/WinControlBar.Hub.deps.json
+[00:50:56]     [PASS] component 'native-hub-deps' version matches runtime.hubVersion
+[00:50:56]     [PASS] component 'native-hub-exe' path == app/WinControlBar.Hub.exe
+[00:50:56]     [PASS] component 'native-hub-exe' version matches runtime.hubVersion
+[00:50:56]     [PASS] component 'native-hub-runtimeconfig' path == app/WinControlBar.Hub.runtimeconfig.json
+[00:50:56]     [PASS] component 'native-hub-runtimeconfig' version matches runtime.hubVersion
+[00:50:56]   -- hook, app and native Hub metadata --
+[00:50:56]     [PASS] manifest.hook.path present
+[00:50:56]     [PASS] manifest.hook.sha256 present
+[00:50:56]     [PASS] hook.path is app/WinControlBar.Hook.dll
+[00:50:56]     [PASS] hook.sha256 matches app/WinControlBar.Hook.dll
+[00:50:56]     [PASS] Hook SHA-256 matches ExpectedHookSha256
+[00:50:56]     [PASS] components[hook].sha256 matches Hook file
+[00:50:57]     [PASS] hook.bytes matches Hook file size
+[00:50:57]     [PASS] manifest.app.mcpServerVersion present
+[00:50:57]     [PASS] manifest.app.projectVersion present
+[00:50:57]     [PASS] manifest.app.exe points to app/WinControlBar.exe
+[00:50:57]     [PASS] manifest.app.hookDll points to app/WinControlBar.Hook.dll
+[00:50:57]     [PASS] manifest.hub.name == WinControlBar.Hub
+[00:50:57]     [PASS] manifest.hub.runtime == csharp
+[00:50:57]     [PASS] manifest.hub.deployment == app-only
+[00:50:57]     [PASS] manifest.hub.version present
+[00:50:57]     [PASS] manifest.hub.version matches runtime.hubVersion
+[00:50:57]     [PASS] manifest.hub.runtimeName == wincontrolbar-hub-native
+[00:50:57]     [PASS] manifest.hub.runtimeSharing == app-self-contained-dotnet
+[00:50:57]     [PASS] manifest.hub.pythonRequired == false
+[00:50:57]     [PASS] manifest.hub.legacyV2RoutesRetained == true
+[00:50:57]     [PASS] manifest.hub.legacyProviderPublishDefault == false
+[00:50:57]     [PASS] manifest.hub.providerPublish == permanently-forbidden
+[00:50:57]     [PASS] manifest.hub.deploymentAuthority == app-only-manage-token
+[00:50:57]     [PASS] manifest.hub.executable == app/WinControlBar.Hub.exe
+[00:50:57]     [PASS] manifest.hub.assembly == app/WinControlBar.Hub.dll
+[00:50:57]     [PASS] manifest.hub.coreAssembly == app/WinControlBar.Hub.Core.dll
+[00:50:57]     [PASS] manifest.hub.depsJson == app/WinControlBar.Hub.deps.json
+[00:50:57]     [PASS] manifest.hub.runtimeConfigJson == app/WinControlBar.Hub.runtimeconfig.json
+[00:50:57]     [PASS] manifest.protocols.v4.catalogVersion present
+[00:50:57]     [PASS] manifest.protocols.v4.runtime == csharp
+[00:50:57]     [PASS] manifest.protocols.v4.deploymentMode == app-only
+[00:50:57]     [PASS] manifest.protocols.v4.runtimeVersion matches hub.version
+[00:50:57]     [PASS] manifest.protocols.v4.providerPublish == permanently-forbidden
+[00:50:57]     [PASS] manifest.protocols.legacyV2.catalogVersion present
+[00:50:57]     [PASS] manifest.protocols.legacyV2.catalogPath == app/renderer/catalog.json
+[00:50:57]     [PASS] manifest.models.v4.schemaVersion == 4
+[00:50:57]     [PASS] manifest.models.v4.primitives == 8
+[00:50:57]     [PASS] manifest.models.v4.templates == 5
+[00:50:57]     [PASS] manifest.models.v4.maxItemsPerGroup == 5
+[00:50:57]     [PASS] manifest.models.v4.maxSlotsPerTemplate == 5
+[00:50:57]   -- full file inventory --
+[00:50:57]     [PASS] manifest.files entries are unique and safe
+[00:50:57]     [PASS] manifest.files count equals payload file count
+[00:50:57]     [PASS] no payload file is missing from manifest.files
+[00:50:57]     [PASS] no manifest.files entry is missing on disk
+[00:50:57]     [PASS] every manifest.files entry has matching bytes and SHA-256
+[00:50:57]     [PASS] manifest.fileCount matches manifest.files length
+[00:50:57]     [PASS] manifest.totalBytes matches actual payload bytes
+[00:50:57]   -- SHA256SUMS.txt --
+[00:50:57]     [PASS] SHA256SUMS.txt uses "<64-hex>  <relative-path>" lines
+[00:50:57]     [PASS] SHA256SUMS.txt covers every file except itself
+[00:50:57]     [PASS] SHA256SUMS.txt contains no unknown paths
+[00:50:57]     [PASS] SHA256SUMS.txt hashes match every file
+[00:50:57]     [PASS] SHA256SUMS.txt includes RELEASE-MANIFEST.json
+[00:50:57]   -- package layout and required files --
+[00:50:57]     [PASS] no unexpected top-level entries
+[00:50:57]     [PASS] all required top-level entries exist
+[00:50:57]     [PASS] legacy top-level path absent: hub
+[00:50:57]     [PASS] legacy top-level path absent: sdk-v4
+[00:50:57]     [PASS] legacy top-level path absent: examples
+[00:50:57]     [PASS] legacy top-level path absent: resources
+[00:50:57]     [PASS] legacy top-level path absent: run_hub_v4.py
+[00:50:57]     [PASS] legacy top-level path absent: run_v4_demo.py
+[00:50:57]     [PASS] legacy top-level path absent: controls
+[00:50:57]     [PASS] legacy top-level path absent: launcher
+[00:50:57]     [PASS] legacy top-level path absent: launchers
+[00:50:57]     [PASS] legacy top-level path absent: sdk
+[00:50:57]     [PASS] all required native Hub / App files exist
+[00:50:57]     [PASS] app/ carries exactly the five native Hub files (no Hub runtime/PDB duplicates)
+[00:50:57]     [PASS] Hub files live directly in app/ (no nested native-hub/ or hub/ directory)
+[00:50:57]     [PASS] single shared coreclr.dll in package (no duplicated Hub runtime)
+[00:50:57]     [PASS] single shared hostpolicy.dll in package (no duplicated Hub runtime)
+[00:50:57]     [PASS] manifest.protocols.legacyV2.catalogSha256 matches app/renderer/catalog.json
+[00:50:57]     [PASS] app/renderer/catalog.json catalogVersion matches manifest
+[00:50:57]     [PASS] app/renderer/catalog.json schemaVersion matches manifest
+[00:50:57]   -- PE and shared self-contained runtime --
+[00:50:57]     [PASS] app/WinControlBar.exe is a valid x64 PE image
+[00:50:57]     [PASS] app/WinControlBar.dll is a valid x64 PE image
+[00:50:57]     [PASS] app/WinControlBar.Hook.dll is a valid x64 PE image
+[00:50:57]     [PASS] app/WinControlBar.Hub.exe is a valid x64 PE image
+[00:50:57]     [PASS] app/WinControlBar.Hub.dll is a valid x64 PE image
+[00:50:57]     [PASS] app/WinControlBar.Hub.Core.dll is a valid managed PE image (AnyCPU/x64)
+[00:50:57]     [PASS] App runtimeconfig.json declares included Microsoft.NETCore.App
+[00:50:57]     [PASS] App runtimeconfig.json targets net10.0
+[00:50:57]     [PASS] native Hub runtimeconfig.json declares included Microsoft.NETCore.App (shares App runtime)
+[00:50:57]     [PASS] native Hub runtimeconfig.json has no separate framework-reference download
+[00:50:57]     [PASS] native Hub runtimeconfig.json tfm matches App runtimeconfig.json
+[00:50:57]     [PASS] native Hub runtimeconfig.json Microsoft.NETCore.App version matches App
+[00:50:57]     [PASS] WinControlBar.deps.json is present and references WinControlBar.dll
+[00:50:57]     [PASS] WinControlBar.Hub.deps.json references WinControlBar.Hub.dll
+[00:50:57]     [PASS] WinControlBar.Hub.deps.json references WinControlBar.Hub.Core.dll
+[00:50:57]     [PASS] self-contained .NET and Windows App SDK runtime files present
+[00:50:57]   -- forbidden legacy / Python payload --
+[00:50:57]     [PASS] no frozen M2 / legacy controls / launcher / old SDK / duplicate Hub files
+[00:50:57]     [PASS] no Python source or bytecode files anywhere in package
+[00:50:57]     [PASS] package docs/catalog contain no Python Hub / legacy SDK payload references
+[00:50:57]   -- About / external-information scan --
+[00:50:57]     [PASS] no About-named files or resources in package
+[00:50:57]     [PASS] package docs/manifest contain no external URLs, project, license or About-page info
+[00:50:57]   -- secret / credential scan --
+[00:50:57]     [PASS] no runtime secret / credential / log filenames in package
+[00:50:57]     [PASS] no token / credential patterns in text files
+[00:50:57]   
+[00:50:57]   RELEASE VERIFY: PASS (169 checks)
+[00:50:57]     package   : D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4
+[00:50:57]     files     : 456 (178052252 payload bytes)
+[00:50:57]     hook sha  : b8a1916c1f24afcd9e51919944e1f0320191fdb35975507ce150c379fb89687e
+[00:50:57]     hub exe   : 87cbda57c2ca662f651d76c027d9f9aa8ecc977547febe32c88b015da3e0cbdb
+[00:50:57] Independent verification passed.
+[00:50:57] 
+[00:50:57] === Step 10/10 - Optional archive and final summary ===
+[00:51:02] Zip archive        : D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4.zip (67669432 bytes, sha256 83f9dcf9bfe6c081ae55c19b9964b9918ecd3b55c05355256cbf2ab82a98855f)
+[00:51:02] 
+[00:51:02] === Release build complete ===
+[00:51:02] Package directory : D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4
+[00:51:02] Manifest          : D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\.runtime\release-v4\RELEASE-MANIFEST.json
+[00:51:02] Manifest SHA-256  : 8909763680bc90c474ed87926ec212bf1e6d9c72d1fdd2d495181cee336c546c
+[00:51:02] Hook SHA-256      : b8a1916c1f24afcd9e51919944e1f0320191fdb35975507ce150c379fb89687e
+[00:51:02] App exe SHA-256   : 9bd89159c1c34e25f8de5b26e88528962b74904882c2fe6f3c61ce9b462b2f92
+[00:51:02] App DLL SHA-256   : 8a40e6deb5330cdcf35f0a689d698499ca1c1de34ddd8462840f19fb2cb56843
+[00:51:02] Hub exe SHA-256   : 87cbda57c2ca662f651d76c027d9f9aa8ecc977547febe32c88b015da3e0cbdb
+[00:51:02] Hub DLL SHA-256   : 2a4600914da1a83e23df0cb06bf63dfc36ceb6a897f932be4e5c1d4e0b685368
+[00:51:02] Hub Core SHA-256  : c8987a4cd4484034963b4c74e7cba18a7dc071b07ddd357570b329efcd7ab20b
+[00:51:02] Catalog SHA-256   : 42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0
+[00:51:02] Files / bytes     : 454 / 178052252
+[00:51:02] Zip SHA-256       : 83f9dcf9bfe6c081ae55c19b9964b9918ecd3b55c05355256cbf2ab82a98855f
