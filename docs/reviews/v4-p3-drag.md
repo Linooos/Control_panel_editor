@@ -151,3 +151,11 @@
 - 已部署 Hook：`C:\Program Files\WinControlBar\WinControlBar.Hook.dll` = **1,255,936 bytes / SHA-256 `49EB17580829BFF908A7B7E7248C32C2848A9A1ACD86BB6420F4EE3B3B60E9C2`**。
 - Guest 源码：`C:\WCB\wcb\src\renderer-v2\Hook\deck_primitives_v4.{cpp,h}`、`deck_v4_renderer.cpp`、`C:\WCB\wcb\tests\native\v4_primitives_tests.cpp` 已与宿主修改后文件一致（`deck_primitives_v4.cpp` SHA-256 `074608ADC1C33C586A284F01BEBAF4AA37F2F5394FE0BBD35B91F43B3DD5DCC9`）。
 - Demo 当前状态：Duty=10%，Power=on，Level=4，WiFi=true。Guest 日志：`C:\WCB\logs\v4-s1s2-provider-events.jsonl`、`C:\Users\pc\AppData\Local\WinControlBar\hook.log`。
+
+## 10. 后续：legacy custom tile Light 主题修复（最终 Hook 已替换）
+
+后续针对 `custom:lock` / `custom:screenshot` 在 Light Control Center 发灰的问题，修复了 `hook_tap.cpp` 的自定义动作叠层配色并新增 `deck_custom_tile_theme.h`。滑块拖拽/键盘修复代码未回退，仍包含在最终 Hook 中。详见 `docs/reviews/v4-p3-theme.md`。
+
+- 最终 Hook：`artifacts/build/WinControlBar.Hook-v4-p3-theme.dll`，**1,260,032 bytes / SHA-256 `B8A1916C1F24AFCD9E51919944E1F0320191FDB35975507CE150C379FB89687E`**（已部署到 guest；本文 §6 的 49EB 证据仍对应当次拖拽构建，项 1–6 的拖拽/键盘逻辑在最终二进制中保留）。
+- 最终原生测试：model 374 / layout 2658 / control 512 / snapshot 314 / primitives **531**，`ALL_NATIVE_TESTS_OK`。
+- 最终 guest 状态与 Light→Dark→Light 证据见 `docs/reviews/v4-p3-theme.md` §7。

@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "../../src/renderer-v2/Hook/deck_v4_theme.h"
+#include "../../src/renderer-v2/Hook/deck_custom_tile_theme.h"
 
 namespace wcbv4::detail {
 
@@ -492,6 +493,51 @@ static void TestKeyboardStepHelpers() {
     CHECK(Near(QuantizeForTest(0, 10, 1, 4 + SliderKeyboardStepForTest(1.0)), 5.0));
 }
 
+static void TestCustomTileThemePalette() {
+    using namespace wcb::custom_tile;
+    const Palette light = PaletteForTheme(true);
+    const Palette dark = PaletteForTheme(false);
+
+    // Dark keeps the original palette byte-for-byte (no dark-theme regression).
+    CHECK(dark.fg.a == 0xFF && dark.fg.r == 0xFF && dark.fg.g == 0xFF && dark.fg.b == 0xFF);
+    CHECK(dark.bg_normal.a == 0x10 && dark.bg_normal.r == 0xFF && dark.bg_normal.g == 0xFF &&
+          dark.bg_normal.b == 0xFF);
+    CHECK(dark.bg_hover.a == 0x19 && dark.bg_normal.a == 0x10 && dark.bg_press.a == 0x0B);
+    CHECK(dark.border_top.a == 0x26 && dark.border_bottom.a == 0x1D);
+    CHECK(dark.border_top.r == 0xFF && dark.border_bottom.r == 0xFF);
+
+    // Light: dark 0xE4-alpha foreground, near-white translucent surface, dark hairline borders.
+    CHECK(light.fg.a == 0xE4 && light.fg.r == 0 && light.fg.g == 0 && light.fg.b == 0);
+    CHECK(light.bg_normal.a > 0 && light.bg_normal.r == 0xFF && light.bg_normal.g == 0xFF &&
+          light.bg_normal.b == 0xFF);
+    CHECK(light.bg_hover.a > light.bg_normal.a && light.bg_normal.a > light.bg_press.a);
+    CHECK(light.border_top.a > 0 && light.border_top.r == 0 && light.border_top.g == 0 &&
+          light.border_top.b == 0);
+    CHECK(light.border_bottom.a > 0 && light.border_bottom.r == 0 && light.border_bottom.b == 0);
+
+    // Representative light card sampled from the Light Control Center capture (#F1F1F1).
+    const Argb lightCard{ 0xFF, 0xF1, 0xF1, 0xF1 };
+    const Argb lightTile = CompositeOver(light.bg_normal, lightCard);
+    CHECK(RelativeLuminance(lightTile) > RelativeLuminance(lightCard)); // tile lifts off the card
+    const Argb lightFg = CompositeOver(light.fg, lightTile);
+    CHECK(ContrastRatio(lightFg, lightTile) >= 7.0);
+    CHECK(ContrastRatio(lightFg, lightCard) >= 7.0);
+    const Argb lightHoverTile = CompositeOver(light.bg_hover, lightCard);
+    CHECK(ContrastRatio(CompositeOver(light.fg, lightHoverTile), lightHoverTile) >= 7.0);
+    const Argb lightPressTile = CompositeOver(light.bg_press, lightCard);
+    CHECK(ContrastRatio(CompositeOver(light.fg, lightPressTile), lightPressTile) >= 7.0);
+    CHECK(RelativeLuminance(CompositeOver(light.fg, lightTile)) < RelativeLuminance(lightTile));
+
+    // Regression: the old dark palette's white foreground on a light card was nearly invisible.
+    CHECK(ContrastRatio(CompositeOver(dark.fg, lightCard), lightCard) < 2.0);
+
+    // Dark: white foreground keeps strong contrast over a representative dark card (#2B2B2B).
+    const Argb darkCard{ 0xFF, 0x2B, 0x2B, 0x2B };
+    const Argb darkTile = CompositeOver(dark.bg_normal, darkCard);
+    CHECK(ContrastRatio(CompositeOver(dark.fg, darkTile), darkTile) >= 10.0);
+    CHECK(RelativeLuminance(CompositeOver(dark.fg, darkTile)) > RelativeLuminance(darkTile));
+}
+
 static void TestThemeContrast() {
     using namespace wcbv4;
     const ThemePaletteV4 light = LightPaletteV4();
@@ -569,6 +615,7 @@ int main() {
     TestTrailingProps();
     TestQuantizeAndFormat();
     TestKeyboardStepHelpers();
+    TestCustomTileThemePalette();
     TestIds();
     TestPendingAnimationHelpers();
     TestThemeContrast();

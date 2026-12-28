@@ -52,6 +52,7 @@
 #include "deck_bridge_v2.h"
 #include "deck_outbox_v2.h"
 #include "deck_v4_renderer.h"
+#include "deck_custom_tile_theme.h"
 
 #pragma comment(lib, "windowsapp.lib")
 #pragma comment(lib, "ole32.lib")
@@ -563,6 +564,10 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
     std::string m_lastDiscoveredJson;
     std::atomic<uint64_t> m_configGeneration{ 1 };
     uint64_t m_builtCustomUiGen = 0;
+    int m_builtCustomUiTheme = -1;
+    wux::FrameworkElement m_customTileThemeAnchor{ nullptr };
+    winrt::event_token m_customTileThemeToken{};
+    bool m_customTileThemeHooked = false;
     std::atomic<bool> m_initialCaptureDone{ false };
     std::atomic<bool> m_l2RefreshPending{ false };
     uint64_t m_myEpoch = 0;
@@ -3699,7 +3704,23 @@ private:
         m_brightnessInsertedRow = -1;
     }
 
+    // The custom action tiles pick their palette from the host's ActualTheme
+    // at build time; ActualThemeChanged schedules ApplyConfigOnUI(), which
+    // rebuilds the overlay when m_builtCustomUiTheme no longer matches.
+    void UnhookCustomTileThemeOnUI() {
+        try {
+            if (m_customTileThemeHooked && m_customTileThemeAnchor) {
+                m_customTileThemeAnchor.ActualThemeChanged(m_customTileThemeToken);
+            }
+        } catch (...) {}
+        m_customTileThemeHooked = false;
+        m_customTileThemeAnchor = nullptr;
+        m_customTileThemeToken = {};
+    }
+
     void RemoveCustomUIOnUI() {
+        UnhookCustomTileThemeOnUI();
+        m_builtCustomUiTheme = -1;
         UnhookScrollViewer();
         if (m_v4Renderer) {
             try { m_v4Renderer->ClearOnUI(); } catch (...) {}
@@ -3955,6 +3976,8 @@ private:
                 }
             }
             m_builtCustomUiGen = 0;
+            m_builtCustomUiTheme = -1;
+            UnhookCustomTileThemeOnUI();
             LogLine("RestoreAllOnUI restored native drag + original ItemsSource");
         } catch (const winrt::hresult_error& e) {
             LogLineW(L"RestoreAllOnUI error: " + std::wstring(e.message()));
@@ -4429,24 +4452,35 @@ private:
 
         wuxm::FontFamily uiFont(L"Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI");
 
-        wuxm::SolidColorBrush bgNormal(winrt::Windows::UI::ColorHelper::FromArgb(0x10, 0xFF, 0xFF, 0xFF));
-        wuxm::SolidColorBrush bgHover(winrt::Windows::UI::ColorHelper::FromArgb(0x19, 0xFF, 0xFF, 0xFF));
-        wuxm::SolidColorBrush bgPress(winrt::Windows::UI::ColorHelper::FromArgb(0x0B, 0xFF, 0xFF, 0xFF));
+        // The overlay draws with explicit brushes, so pick them from the host's
+        // ActualTheme instead of hard-coding the dark palette (white glyphs
+        // were nearly invisible on a Light Control Center card).
+        int tileTheme = static_cast<int>(wux::ElementTheme::Dark);
+        try { tileTheme = static_cast<int>(hostGrid.ActualTheme()); } catch (...) {}
+        const bool lightTheme = (tileTheme == static_cast<int>(wux::ElementTheme::Light));
+        const wcb::custom_tile::Palette pal = wcb::custom_tile::PaletteForTheme(lightTheme);
+        auto colorOf = [](const wcb::custom_tile::Argb& c) {
+            return winrt::Windows::UI::ColorHelper::FromArgb(c.a, c.r, c.g, c.b);
+        };
+
+        wuxm::SolidColorBrush bgNormal(colorOf(pal.bg_normal));
+        wuxm::SolidColorBrush bgHover(colorOf(pal.bg_hover));
+        wuxm::SolidColorBrush bgPress(colorOf(pal.bg_press));
 
         wuxm::LinearGradientBrush borderGrad;
         borderGrad.StartPoint({ 0.0f, 0.0f });
         borderGrad.EndPoint({ 0.0f, 1.0f });
         wuxm::GradientStop gsTop;
         gsTop.Offset(0.0);
-        gsTop.Color(winrt::Windows::UI::ColorHelper::FromArgb(0x26, 0xFF, 0xFF, 0xFF));
+        gsTop.Color(colorOf(pal.border_top));
         wuxm::GradientStop gsBot;
         gsBot.Offset(1.0);
-        gsBot.Color(winrt::Windows::UI::ColorHelper::FromArgb(0x1D, 0xFF, 0xFF, 0xFF));
+        gsBot.Color(colorOf(pal.border_bottom));
         borderGrad.GradientStops().Append(gsTop);
         borderGrad.GradientStops().Append(gsBot);
 
         wuxm::SolidColorBrush transparentBrush(winrt::Windows::UI::Colors::Transparent());
-        wuxm::SolidColorBrush fgWhite(winrt::Windows::UI::Colors::White());
+        wuxm::SolidColorBrush fgBrush(colorOf(pal.fg));
         m_overlayTileElements.clear();
 
         for (size_t i = 0; i < tileActions.size(); ++i) {
@@ -4467,7 +4501,7 @@ private:
             surface.BorderBrush(borderGrad);
             surface.BorderThickness(wux::ThicknessHelper::FromUniformLength(1));
 
-            surface.Child(CreateCustomIconVisual(act, surface, 16.0, fgWhite));
+            surface.Child(CreateCustomIconVisual(act, surface, 16.0, fgBrush));
 
             wuxc::Grid hit;
             hit.Width(tileW);
@@ -4529,6 +4563,7 @@ private:
             label.HorizontalAlignment(wux::HorizontalAlignment::Center);
             label.TextTrimming(wux::TextTrimming::CharacterEllipsis);
             label.MaxLines(1);
+            label.Foreground(fgBrush);
 
             tileRoot.Children().Append(hit);
             tileRoot.Children().Append(label);
@@ -4546,6 +4581,25 @@ private:
 
         m_customOverlayCanvas = overlay;
         m_customOverlayParent = hostGrid;
+
+        if (!m_customTileThemeHooked) {
+            try {
+                m_customTileThemeAnchor = hostGrid;
+                m_customTileThemeToken = hostGrid.ActualThemeChanged(
+                    [this](wux::FrameworkElement const&, wf::IInspectable const&) {
+                        // Theme flipped: ScheduleApply() runs ApplyConfigOnUI(),
+                        // which rebuilds the overlay once ActualTheme differs
+                        // from m_builtCustomUiTheme.
+                        ScheduleApply(16);
+                    });
+                m_customTileThemeHooked = true;
+            } catch (...) {
+                m_customTileThemeAnchor = nullptr;
+                m_customTileThemeHooked = false;
+            }
+        }
+        LogLine(std::string("custom_tiles_built theme=") + (lightTheme ? "light" : "dark") +
+                " count=" + std::to_string(tileActions.size()));
 
         if (sv) {
             m_trackedScrollViewer = winrt::make_weak(sv);
@@ -5242,7 +5296,10 @@ private:
                 (needBrightness && (!m_brightnessRow || !wuxm::VisualTreeHelper::GetParent(m_brightnessRow))) ||
                 (needFooter && (!m_footerHost || !wuxm::VisualTreeHelper::GetParent(m_footerHost)));
 
-            if (m_builtCustomUiGen != curGen || customUiDetached) {
+            int wantCustomTheme = static_cast<int>(wux::ElementTheme::Dark);
+            try { wantCustomTheme = static_cast<int>(gv.ActualTheme()); } catch (...) {}
+            if (m_builtCustomUiGen != curGen || customUiDetached ||
+                m_builtCustomUiTheme != wantCustomTheme) {
                 RemoveCustomUIOnUI();
                 gv.UpdateLayout();
 
@@ -5250,6 +5307,7 @@ private:
                 BuildFooterButtonsUI(footerActions);
                 gv.UpdateLayout();
                 m_builtCustomUiGen = curGen;
+                m_builtCustomUiTheme = wantCustomTheme;
             } else {
 
                 if (m_customOverlayCanvas) {

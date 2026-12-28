@@ -1,0 +1,33 @@
+[20:20:55.991] WinControlBar.Hook v2 (renderer-v2/proto2) attached! PID=5644 epoch=1
+[20:20:55.991] v2_catalog_loaded schemaVersion=2 catalogVersion=2026.12.26.2 catalogHash=42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0 file=C:\Program Files\WinControlBar\renderer\catalog.json
+[20:20:55.991] v2 Hook catalog gate=ok catalogVersion=2026.12.26.2 catalogHash=42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0
+[20:20:55.991] AdviseVisualTreeChange OK
+[20:20:55.993] Subclassed ControlCenterWindow (rcMonitor mode, topInset=0, y=0->0)
+[20:20:55.993] v2_bridge_starting proto=2 schemaVersion=2 catalogVersion=2026.12.26.2 catalogHash=42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0 bridgeConfig=C:\Users\pc\AppData\Local\WinControlBarDeck\v2\bridge.json epoch=1
+[20:20:55.993] v2_bridge_started
+[20:20:55.993] v4_poller_started bridgeConfig=C:\Users\pc\AppData\Local\WinControlBarDeck\v2\bridge.json
+[20:20:55.993] v4_renderer_started
+[20:20:55.995] v2_bridge_authenticated
+[20:20:56.000] v4_poll_connected seq=8 providers=1 groups=5 items=19 pending=0 linkGen=1 truncated=0
+[20:21:57.741] v2 UI timer started (33ms)
+[20:21:57.741] v4 UI timer started (120ms)
+[20:21:57.881] Captured original ItemsSource (6 items)
+[20:21:57.881] Applied unified slot order: native=5 custom=2 knownMeta=6
+[20:21:57.884] Stripped inner ScrollViewer from RootGridView via bare ItemsPresenter template
+[20:21:57.884] Wrapped RootGridView in clean outer ScrollViewer
+[20:21:57.905] OuterScrollMetrics: tiles=7 rows=3/3 extH=288.0 vpH=288.0 contentH=288.0 innerSv=0 fits1=1
+[20:21:57.907] custom_tiles_built theme=light count=2
+[20:21:57.907] FooterButtons placed at leftOffset=8.0 (count=1)
+[20:21:57.916] v4_host_ready sgRow=1 width=358.000000 contentLeft=17.000000 contentWidth=324.000000 sgX=0.000000 sgW=358.000000 sliderX=56.000000 sliderW=244.000000 gvX=17.000000 gvW=324.000000 geometry=root_grid_view
+[20:21:57.919] v4_rows_mounted groups=5 items=19 pending=0 insertRow=1 hostW=358.000000 theme=1
+[20:21:57.921] v2_bridge_status state=3 linkUp=1 attempts=1 authenticated=1 snapshots=1 lastError=
+[20:23:24.245] OuterScrollMetrics: tiles=7 rows=3/3 extH=288.0 vpH=288.0 contentH=288.0 innerSv=0 fits1=1
+[20:23:24.251] custom_tiles_built theme=dark count=2
+[20:23:24.251] FooterButtons placed at leftOffset=8.0 (count=1)
+[20:23:24.331] v4_host_ready sgRow=1 width=358.000000 contentLeft=17.000000 contentWidth=324.000000 sgX=0.000000 sgW=358.000000 sliderX=56.000000 sliderW=244.000000 gvX=17.000000 gvW=324.000000 geometry=root_grid_view
+[20:23:24.333] v4_rows_mounted groups=5 items=19 pending=0 insertRow=1 hostW=358.000000 theme=2
+[20:24:33.845] OuterScrollMetrics: tiles=7 rows=3/3 extH=288.0 vpH=288.0 contentH=288.0 innerSv=0 fits1=1
+[20:24:33.851] custom_tiles_built theme=light count=2
+[20:24:33.851] FooterButtons placed at leftOffset=8.0 (count=1)
+[20:24:33.882] v4_host_ready sgRow=1 width=358.000000 contentLeft=17.000000 contentWidth=324.000000 sgX=0.000000 sgW=358.000000 sliderX=56.000000 sliderW=244.000000 gvX=17.000000 gvW=324.000000 geometry=root_grid_view
+[20:24:33.885] v4_rows_mounted groups=5 items=19 pending=0 insertRow=1 hostW=358.000000 theme=1

@@ -1,0 +1,29 @@
+=== v4_model_tests === 
+v4_model_tests.cpp
+deck_v4_model.cpp
+deck_control_v4.cpp
+deck_snapshot_v4.cpp
+正在生成代码...
+v4_model_tests: PASS (374 checks)
+=== v2_layout_tests === 
+v2_layout_tests.cpp
+deck_layout_v2.cpp
+正在生成代码...
+PASS: 2658 checks, 0 failure(s)
+=== v4_control_tests === 
+v4_control_tests.cpp
+deck_control_v4.cpp
+正在生成代码...
+fixture: catalog=1 validGroups=8 invalidGroups=42 validEvents=5 invalidEvents=8 mismatches=0
+v4_control_tests: PASS (512 checks)
+=== v4_snapshot_tests === 
+v4_snapshot_tests.cpp
+deck_snapshot_v4.cpp
+deck_control_v4.cpp
+正在生成代码...
+v4_snapshot_tests: PASS (314 checks)
+=== v4_primitives_tests === 
+deck_primitives_v4.cpp
+v4_primitives_tests.cpp
+531 checks, 0 failures
+ALL_NATIVE_TESTS_OK 
