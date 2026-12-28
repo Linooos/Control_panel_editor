@@ -9,13 +9,19 @@ param(
     [string]$LogFile = ''
 )
 
-# Build a verifiable WinControlDeck v4 release package.
+# Build a verifiable WinControlDeck v4 release package (native C# Hub + thin App).
 # Compatible with Windows PowerShell 5.1 and PowerShell 7+.
 #
 # Defaults:
-#   -HookDll   artifacts/build/WinControlBar.Hook-v4-p3-spacer.dll
+#   -HookDll   artifacts/build/WinControlBar.Hook-v4-p3-theme.dll
 #   -OutputDir .runtime/release-v4   (ignored by .gitignore; not committed)
 #
+# Package layout:
+#   app/  self-contained x64 App + final Hook + renderer/catalog.json + 5 native Hub files
+#         (WinControlBar.Hub.exe/dll/Core.dll/deps.json/runtimeconfig.json share App's .NET runtime)
+#   README.md, KNOWN-LIMITATIONS.md, RELEASE-MANIFEST.json, SHA256SUMS.txt
+#
+# There is no Python Hub, Python SDK, example Provider or launcher in the package.
 # The script never commits. It fails with a non-zero exit code on any error.
 
 Set-StrictMode -Version 2.0
@@ -81,13 +87,15 @@ function Get-FirstMatch([string]$Text, [string]$Pattern, [string]$Description) {
 }
 
 function Invoke-Capture {
-    param([string]$FilePath, [string[]]$Arguments)
+    param([string]$FilePath, [string[]]$Arguments, [string]$WorkingDirectory = $RepoRoot)
     $old = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
+    Push-Location -LiteralPath $WorkingDirectory
     try {
         $out = @(& $FilePath @Arguments 2>$null)
         $code = $LASTEXITCODE
     } finally {
+        Pop-Location
         $ErrorActionPreference = $old
     }
     $text = (($out | ForEach-Object { [string]$_ }) -join "`n").Trim()
@@ -128,26 +136,14 @@ function Invoke-NativeLogged {
     }
 }
 
-function Copy-FilteredTree {
-    param(
-        [string]$Source,
-        [string]$Destination,
-        [string[]]$ExcludeDirs = @('__pycache__'),
-        [string[]]$ExcludeExts = @('.pyc', '.pyo')
-    )
-    if (-not (Test-Path -LiteralPath $Destination)) {
-        New-Item -ItemType Directory -Force -Path $Destination | Out-Null
-    }
-    Get-ChildItem -LiteralPath $Source -Force | ForEach-Object {
-        if ($_.PSIsContainer) {
-            if ($ExcludeDirs -contains $_.Name) { return }
-            Copy-FilteredTree -Source $_.FullName -Destination (Join-Path $Destination $_.Name) -ExcludeDirs $ExcludeDirs -ExcludeExts $ExcludeExts
-        } else {
-            $ext = $_.Extension.ToLowerInvariant()
-            if ($ExcludeExts -contains $ext) { return }
-            Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $Destination $_.Name) -Force
+function Remove-TreeForce([string]$PathValue) {
+    if (Test-Path -LiteralPath $PathValue) {
+        Get-ChildItem -LiteralPath $PathValue -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object {
+            try { $_.Attributes = [IO.FileAttributes]::Normal } catch { }
         }
+        Remove-Item -LiteralPath $PathValue -Recurse -Force
     }
+    if (Test-Path -LiteralPath $PathValue) { throw ('Failed to remove directory: ' + $PathValue) }
 }
 
 # Resolve log path first so early errors are recorded when -LogFile is used.
@@ -160,10 +156,12 @@ if ($LogFile) {
     [IO.File]::WriteAllText($script:LogPath, '', [Text.UTF8Encoding]::new($false))
 }
 
+$hubStage = $null
+$hubStageRoot = Join-Path $RepoRoot '.runtime'
 try {
     # -----------------------------------------------------------------------
-    Write-Section 'Step 1/9 - Resolve inputs and prerequisites'
-    if (-not $HookDll) { $HookDll = 'artifacts/build/WinControlBar.Hook-v4-p3-spacer.dll' }
+    Write-Section 'Step 1/10 - Resolve inputs and prerequisites'
+    if (-not $HookDll) { $HookDll = 'artifacts/build/WinControlBar.Hook-v4-p3-theme.dll' }
     if (-not $OutputDir) { $OutputDir = '.runtime/release-v4' }
     if ($Configuration -notmatch '^(Release|Debug)$') { throw ('Unsupported Configuration: ' + $Configuration) }
     if ($ReleaseVersion -notmatch '^[0-9A-Za-z._-]+$') { throw ('Invalid ReleaseVersion: ' + $ReleaseVersion) }
@@ -191,18 +189,23 @@ try {
     }
 
     $dotnetExe = Join-Path $RepoRoot '.runtime\dotnet\dotnet.exe'
-    $csproj = Join-Path $RepoRoot 'src\app-v3\WinControlBar.App.csproj'
-    $hubSrc = Join-Path $RepoRoot 'src\deckhub2'
-    $sdkSrc = Join-Path $RepoRoot 'src\sdk\wcb\v4'
-    $demoSrc = Join-Path $RepoRoot 'examples\v4_demo\provider.py'
+    $appCsproj = Join-Path $RepoRoot 'src\app-v3\WinControlBar.App.csproj'
+    $hubCsproj = Join-Path $RepoRoot 'src\hub-native\WinControlBar.Hub\WinControlBar.Hub.csproj'
+    $hubCoreDir = Join-Path $RepoRoot 'src\hub-native\WinControlBar.Hub.Core'
+    $hubOptionsSrc = Join-Path $hubCoreDir 'Models\HubOptions.cs'
+    $v4CatalogSrc = Join-Path $hubCoreDir 'Runtime\V4Catalog.cs'
+    $v4ValidatorSrc = Join-Path $hubCoreDir 'Validation\ControlV4Validator.cs'
+    $legacyConstantsSrc = Join-Path $RepoRoot 'src\deckhub2\constants.py'
     $catalogSrc = Join-Path $RepoRoot 'renderer\catalog\catalog.json'
     $verifyScript = Join-Path $RepoRoot 'scripts\verify-release.ps1'
     $templateDir = Join-Path $RepoRoot 'scripts\templates'
 
-    foreach ($requiredPath in @($dotnetExe, $csproj, $hookPath, $hubSrc, $sdkSrc, $demoSrc, $catalogSrc, $verifyScript)) {
+    foreach ($requiredPath in @($dotnetExe, $appCsproj, $hubCsproj, $hubOptionsSrc, $v4CatalogSrc,
+                                 $v4ValidatorSrc, $legacyConstantsSrc, $hookPath, $catalogSrc,
+                                 $verifyScript)) {
         if (-not (Test-Path -LiteralPath $requiredPath)) { throw ('Required path missing: ' + $requiredPath) }
     }
-    foreach ($tplName in @('run_hub_v4.py', 'run_v4_demo.py', 'sdk_wcb_init.py', 'README-RELEASE.md', 'KNOWN-LIMITATIONS.md')) {
+    foreach ($tplName in @('README-RELEASE.md', 'KNOWN-LIMITATIONS.md')) {
         $tplPath = Join-Path $templateDir $tplName
         if (-not (Test-Path -LiteralPath $tplPath)) { throw ('Required template missing: ' + $tplPath) }
     }
@@ -225,7 +228,7 @@ try {
     Write-Log ('OutputDir      : ' + $outputFull)
 
     # -----------------------------------------------------------------------
-    Write-Section 'Step 2/9 - Configure isolated .NET environment'
+    Write-Section 'Step 2/10 - Configure isolated .NET environment'
     $env:DOTNET_ROOT = Join-Path $RepoRoot '.runtime\dotnet'
     $env:DOTNET_CLI_HOME = Join-Path $RepoRoot '.runtime\dotnet-home'
     $env:NUGET_PACKAGES = Join-Path $RepoRoot '.runtime\nuget'
@@ -246,22 +249,21 @@ try {
     Write-Log ('dotnet SDK         = ' + $dotnetVersion)
 
     # -----------------------------------------------------------------------
-    Write-Section 'Step 3/9 - Clean staging directory'
-    if (Test-Path -LiteralPath $outputFull) {
-        Get-ChildItem -LiteralPath $outputFull -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object {
-            try { $_.Attributes = [IO.FileAttributes]::Normal } catch { }
-        }
-        Remove-Item -LiteralPath $outputFull -Recurse -Force
-    }
-    if (Test-Path -LiteralPath $outputFull) { throw ('Failed to remove old staging directory: ' + $outputFull) }
+    Write-Section 'Step 3/10 - Clean staging directory and Hub publish stage'
+    Remove-TreeForce $outputFull
     New-Item -ItemType Directory -Force -Path $outputFull | Out-Null
     Write-Log ('Staging cleared and recreated: ' + $outputFull)
+    $hubStage = Join-Path $hubStageRoot ('hub-publish-stage-' + [Guid]::NewGuid().ToString('N'))
+    if ($hubStage.StartsWith($outputFull + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        throw ('Hub stage must not be inside the package: ' + $hubStage)
+    }
+    if (-not (Test-Path -LiteralPath $hubStageRoot)) { New-Item -ItemType Directory -Force -Path $hubStageRoot | Out-Null }
 
     # -----------------------------------------------------------------------
-    Write-Section 'Step 4/9 - Publish self-contained x64 App'
+    Write-Section 'Step 4/10 - Publish self-contained x64 App'
     $appDir = Join-Path $outputFull 'app'
     $publishArgs = @(
-        'publish', $csproj,
+        'publish', $appCsproj,
         '-c', $Configuration,
         '-p:Platform=x64',
         '-r', 'win-x64',
@@ -277,6 +279,9 @@ try {
     if (-not (Test-Path -LiteralPath (Join-Path $appDir 'WinControlBar.dll') -PathType Leaf)) {
         throw 'App publish did not produce WinControlBar.dll'
     }
+    if (-not (Test-Path -LiteralPath (Join-Path $appDir 'coreclr.dll') -PathType Leaf)) {
+        throw 'App publish is not self-contained (coreclr.dll missing)'
+    }
     $removedPdbs = @(Get-ChildItem -LiteralPath $appDir -Recurse -Force -File -Filter '*.pdb' -ErrorAction SilentlyContinue)
     foreach ($pdb in $removedPdbs) {
         Remove-Item -LiteralPath $pdb.FullName -Force
@@ -284,7 +289,78 @@ try {
     }
 
     # -----------------------------------------------------------------------
-    Write-Section 'Step 5/9 - Force overwrite final v4 Hook and validate SHA-256'
+    Write-Section 'Step 5/10 - Publish native Hub and copy only the five shared-runtime files'
+    Remove-TreeForce $hubStage
+    New-Item -ItemType Directory -Force -Path $hubStage | Out-Null
+    $hubPublishArgs = @(
+        'publish', $hubCsproj,
+        '-c', $Configuration,
+        '-r', 'win-x64',
+        '--self-contained', 'true',
+        '-o', $hubStage
+    )
+    Invoke-NativeLogged -FilePath $dotnetExe -Arguments $hubPublishArgs -WorkingDirectory $RepoRoot
+
+    $hubFilesToCopy = @(
+        'WinControlBar.Hub.exe',
+        'WinControlBar.Hub.dll',
+        'WinControlBar.Hub.Core.dll',
+        'WinControlBar.Hub.deps.json',
+        'WinControlBar.Hub.runtimeconfig.json'
+    )
+    foreach ($hubFile in $hubFilesToCopy) {
+        $hubSource = Join-Path $hubStage $hubFile
+        if (-not (Test-Path -LiteralPath $hubSource -PathType Leaf)) {
+            throw ('Hub publish did not produce ' + $hubFile)
+        }
+        Copy-Item -LiteralPath $hubSource -Destination (Join-Path $appDir $hubFile) -Force
+    }
+    $hubStageRuntimeCount = @(Get-ChildItem -LiteralPath $hubStage -Force -File -Filter 'coreclr.dll').Count
+    Write-Log ('Hub stage produced its own runtime (not copied): coreclr.dll count=' + $hubStageRuntimeCount)
+    Remove-TreeForce $hubStage
+    Write-Log 'Hub publish stage removed; only exe/assembly/core/deps/runtimeconfig copied into app/.'
+
+    $hubAppFiles = @(Get-ChildItem -LiteralPath $appDir -Force -File -Filter 'WinControlBar.Hub*' |
+        ForEach-Object { $_.Name } | Sort-Object)
+    $expectedHubSet = @($hubFilesToCopy | Sort-Object)
+    if (($hubAppFiles -join '|') -ne ($expectedHubSet -join '|')) {
+        throw ('Unexpected WinControlBar.Hub* file set in app/: ' + ($hubAppFiles -join ', '))
+    }
+
+    # Parse the Hub version from source, then prove the packaged Hub runs with
+    # the App's shared runtime while DOTNET_ROOT / dotnet lookup are cleared.
+    $hubOptionsText = Read-Utf8Text $hubOptionsSrc
+    $hubVersion = Get-FirstMatch $hubOptionsText 'public const string Version\s*=\s*"([^"]+)"' 'HubCommandLine.Version'
+    $hubRuntimeName = Get-FirstMatch $hubOptionsText 'public const string RuntimeName\s*=\s*"([^"]+)"' 'HubCommandLine.RuntimeName'
+
+    $savedEnv = @{}
+    foreach ($envName in @('DOTNET_ROOT', 'DOTNET_ROOT_X64', 'DOTNET_ROOT(x86)')) {
+        $savedEnv[$envName] = [Environment]::GetEnvironmentVariable($envName, 'Process')
+    }
+    try {
+        foreach ($envName in @('DOTNET_ROOT', 'DOTNET_ROOT_X64', 'DOTNET_ROOT(x86)')) {
+            [Environment]::SetEnvironmentVariable($envName, $null, 'Process')
+        }
+        $hubExeInApp = Join-Path $appDir 'WinControlBar.Hub.exe'
+        $hubVersionRes = Invoke-Capture -FilePath $hubExeInApp -Arguments @('--version') -WorkingDirectory $appDir
+        if ($hubVersionRes.ExitCode -ne 0) {
+            throw ('Packaged native Hub --version failed with exit code ' + $hubVersionRes.ExitCode)
+        }
+        $expectedVersionLine = 'WinControlBar.Hub ' + $hubVersion
+        if ($hubVersionRes.Text -ne $expectedVersionLine) {
+            throw ('Packaged native Hub --version mismatch: got "' + $hubVersionRes.Text + '", expected "' + $expectedVersionLine + '"')
+        }
+    } finally {
+        foreach ($envName in $savedEnv.Keys) {
+            [Environment]::SetEnvironmentVariable($envName, $savedEnv[$envName], 'Process')
+        }
+    }
+    Write-Log ('Packaged native Hub --version OK without DOTNET_ROOT: ' + $expectedVersionLine)
+    Write-Log ('Hub runtime name  : ' + $hubRuntimeName)
+    Write-Log ('Hub files in app/ : ' + ($hubAppFiles -join ', '))
+
+    # -----------------------------------------------------------------------
+    Write-Section 'Step 6/10 - Force overwrite final v4 Hook and validate SHA-256'
     $publishedHook = Join-Path $appDir 'WinControlBar.Hook.dll'
     if (Test-Path -LiteralPath $publishedHook -PathType Leaf) {
         $preHookSha = Get-Sha256 $publishedHook
@@ -308,54 +384,46 @@ try {
     }
 
     # -----------------------------------------------------------------------
-    Write-Section 'Step 6/9 - Assemble Hub, v4 SDK, example, catalog and docs'
-    Copy-FilteredTree -Source $hubSrc -Destination (Join-Path $outputFull 'hub\deckhub2')
-    Copy-FilteredTree -Source $sdkSrc -Destination (Join-Path $outputFull 'sdk-v4\wcb\v4')
-    Copy-Item -LiteralPath (Join-Path $templateDir 'sdk_wcb_init.py') -Destination (Join-Path $outputFull 'sdk-v4\wcb\__init__.py') -Force
-    $exampleDir = Join-Path $outputFull 'examples\v4_demo'
-    New-Item -ItemType Directory -Force -Path $exampleDir | Out-Null
-    Copy-Item -LiteralPath $demoSrc -Destination (Join-Path $exampleDir 'provider.py') -Force
-    $resCatalogDir = Join-Path $outputFull 'resources\renderer'
-    New-Item -ItemType Directory -Force -Path $resCatalogDir | Out-Null
-    Copy-Item -LiteralPath $catalogSrc -Destination (Join-Path $resCatalogDir 'catalog.json') -Force
-    Copy-Item -LiteralPath (Join-Path $templateDir 'run_hub_v4.py') -Destination (Join-Path $outputFull 'run_hub_v4.py') -Force
-    Copy-Item -LiteralPath (Join-Path $templateDir 'run_v4_demo.py') -Destination (Join-Path $outputFull 'run_v4_demo.py') -Force
-    Copy-Item -LiteralPath (Join-Path $templateDir 'README-RELEASE.md') -Destination (Join-Path $outputFull 'README.md') -Force
-    Copy-Item -LiteralPath (Join-Path $templateDir 'KNOWN-LIMITATIONS.md') -Destination (Join-Path $outputFull 'KNOWN-LIMITATIONS.md') -Force
-
+    Write-Section 'Step 7/10 - Validate catalog, copy docs and reject Python payload'
     $appCatalog = Join-Path $appDir 'renderer\catalog.json'
     if (-not (Test-Path -LiteralPath $appCatalog -PathType Leaf)) { throw 'Published App is missing renderer/catalog.json' }
     $catalogSha = Get-Sha256 $catalogSrc
     if ((Get-Sha256 $appCatalog) -ne $catalogSha) { throw 'Published App renderer/catalog.json differs from source catalog' }
-    Write-Log ('Hub modules copied : hub/deckhub2')
-    Write-Log ('SDK v4 copied      : sdk-v4/wcb/v4 (+ generated wcb/__init__.py)')
-    Write-Log ('Catalog SHA-256    : ' + $catalogSha)
+    Write-Log ('Catalog SHA-256    : ' + $catalogSha + ' (app/renderer/catalog.json)')
+
+    Copy-Item -LiteralPath (Join-Path $templateDir 'README-RELEASE.md') -Destination (Join-Path $outputFull 'README.md') -Force
+    Copy-Item -LiteralPath (Join-Path $templateDir 'KNOWN-LIMITATIONS.md') -Destination (Join-Path $outputFull 'KNOWN-LIMITATIONS.md') -Force
+
+    $pythonPayload = @(Get-ChildItem -LiteralPath $outputFull -Recurse -Force -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Extension.ToLowerInvariant() -in @('.py', '.pyc', '.pyo', '.pyw') })
+    if ($pythonPayload.Count -gt 0) {
+        throw ('Python files leaked into package: ' + (($pythonPayload | ForEach-Object { Get-RelativeSlashPath $outputFull $_.FullName }) -join ', '))
+    }
+    $pdbPayload = @(Get-ChildItem -LiteralPath $outputFull -Recurse -Force -File -Filter '*.pdb' -ErrorAction SilentlyContinue)
+    if ($pdbPayload.Count -gt 0) {
+        throw ('Debug symbols leaked into package: ' + (($pdbPayload | ForEach-Object { Get-RelativeSlashPath $outputFull $_.FullName }) -join ', '))
+    }
+    Write-Log 'Docs copied; no Python files and no PDBs in package.'
 
     # -----------------------------------------------------------------------
-    Write-Section 'Step 7/9 - Generate RELEASE-MANIFEST.json and SHA256SUMS.txt'
-    $csprojXml = [xml](Read-Utf8Text $csproj)
+    Write-Section 'Step 8/10 - Generate RELEASE-MANIFEST.json and SHA256SUMS.txt'
+    $csprojXml = [xml](Read-Utf8Text $appCsproj)
     $projectVersion = [string]$csprojXml.Project.PropertyGroup.Version
     $informationalVersion = [string]$csprojXml.Project.PropertyGroup.InformationalVersion
     if (-not $projectVersion) { $projectVersion = 'unknown' }
     if (-not $informationalVersion) { $informationalVersion = 'unknown' }
 
-    $hubInitText = Read-Utf8Text (Join-Path $hubSrc '__init__.py')
-    $hubVersion = Get-FirstMatch $hubInitText '(?m)^__version__\s*=\s*"([^"]+)"' 'deckhub2 __version__'
-    $sdkInitText = Read-Utf8Text (Join-Path $sdkSrc '__init__.py')
-    $sdkVersion = Get-FirstMatch $sdkInitText '(?m)^__version__\s*=\s*"([^"]+)"' 'wcb.v4 __version__'
-    $v4RuntimeText = Read-Utf8Text (Join-Path $hubSrc 'control_v4_runtime.py')
-    $v4CatalogVersion = Get-FirstMatch $v4RuntimeText '(?m)^DEFAULT_CATALOG_VERSION\s*=\s*"([^"]+)"' 'v4 catalog version'
-    $v4Text = Read-Utf8Text (Join-Path $hubSrc 'control_v4.py')
-    $v4SchemaVersion = [int](Get-FirstMatch $v4Text '(?m)^SCHEMA_VERSION\s*=\s*(\d+)' 'v4 SCHEMA_VERSION')
-    $v4MaxItems = [int](Get-FirstMatch $v4Text '(?m)^MAX_ITEMS_PER_GROUP\s*=\s*(\d+)' 'v4 MAX_ITEMS_PER_GROUP')
-    $v4MaxSlots = [int](Get-FirstMatch $v4Text '(?m)^MAX_SLOTS_PER_TEMPLATE\s*=\s*(\d+)' 'v4 MAX_SLOTS_PER_TEMPLATE')
-    $primBlockMatch = [regex]::Match($v4Text, '(?s)PRIMITIVES\s*=\s*\{(.*?)\n\}')
-    $tplBlockMatch = [regex]::Match($v4Text, '(?s)TEMPLATES\s*=\s*\{(.*?)\n\}')
-    if (-not $primBlockMatch.Success -or -not $tplBlockMatch.Success) { throw 'Unable to parse v4 PRIMITIVES/TEMPLATES tables' }
-    $v4PrimitiveCount = [regex]::Matches($primBlockMatch.Groups[1].Value, '"v4\.[^"]+"\s*:').Count
-    $v4TemplateCount = [regex]::Matches($tplBlockMatch.Groups[1].Value, '(?m)^    "v4\.[^"]+"\s*:\s*\{').Count
+    $v4CatalogText = Read-Utf8Text $v4CatalogSrc
+    $v4CatalogVersion = Get-FirstMatch $v4CatalogText 'DefaultCatalogVersion\s*=\s*"([^"]+)"' 'V4Catalog.DefaultCatalogVersion'
+    $v4ValidatorText = Read-Utf8Text $v4ValidatorSrc
+    $v4SchemaVersion = [int](Get-FirstMatch $v4ValidatorText 'public const int SchemaVersion\s*=\s*(\d+)' 'ControlV4Validator.SchemaVersion')
+    $v4MaxItems = [int](Get-FirstMatch $v4ValidatorText 'public const int MaxItemsPerGroup\s*=\s*(\d+)' 'ControlV4Validator.MaxItemsPerGroup')
+    $v4MaxSlots = [int](Get-FirstMatch $v4ValidatorText 'public const int MaxSlotsPerTemplate\s*=\s*(\d+)' 'ControlV4Validator.MaxSlotsPerTemplate')
+    $v4PrimitiveCount = [regex]::Matches($v4CatalogText, 'WritePrimitive\(writer,\s*"v4\.[^"]+"\s*,').Count
+    $v4TemplateCount = [regex]::Matches($v4CatalogText, 'WriteTemplate\(writer,\s*"v4\.[^"]+"\s*,').Count
+    if ($v4PrimitiveCount -le 0 -or $v4TemplateCount -le 0) { throw 'Unable to count compiled v4 catalog primitives/templates' }
 
-    $constText = Read-Utf8Text (Join-Path $hubSrc 'constants.py')
+    $constText = Read-Utf8Text $legacyConstantsSrc
     $v2Proto = [int](Get-FirstMatch $constText '(?m)^PROTO\s*=\s*(\d+)' 'v2 PROTO')
     $v2SchemaVersion = [int](Get-FirstMatch $constText '(?m)^SCHEMA_VERSION\s*=\s*(\d+)' 'v2 SCHEMA_VERSION')
     $v2Contract = [int](Get-FirstMatch $constText '(?m)^CONTRACT\s*=\s*(\d+)' 'v2 CONTRACT')
@@ -414,13 +482,11 @@ try {
         (New-ComponentEntry 'app-deps' 'WinControlBar.deps.json' $projectVersion 'app/WinControlBar.deps.json'),
         (New-ComponentEntry 'app-runtimeconfig' 'WinControlBar.runtimeconfig.json' $projectVersion 'app/WinControlBar.runtimeconfig.json'),
         (New-ComponentEntry 'app-catalog-v2' 'renderer/catalog.json (App)' $v2CatalogVersion 'app/renderer/catalog.json'),
-        (New-ComponentEntry 'resource-catalog-v2' 'renderer/catalog.json (Hub resource)' $v2CatalogVersion 'resources/renderer/catalog.json'),
-        (New-ComponentEntry 'hub-main' 'deckhub2.__main__' $hubVersion 'hub/deckhub2/__main__.py'),
-        (New-ComponentEntry 'hub-runtime-v4' 'deckhub2.control_v4_runtime' $v4CatalogVersion 'hub/deckhub2/control_v4_runtime.py'),
-        (New-ComponentEntry 'sdk-v4' 'wcb.v4' $sdkVersion 'sdk-v4/wcb/v4/__init__.py'),
-        (New-ComponentEntry 'example-v4-demo' 'examples/v4_demo/provider.py' $sdkVersion 'examples/v4_demo/provider.py'),
-        (New-ComponentEntry 'hub-launcher' 'run_hub_v4.py' $hubVersion 'run_hub_v4.py'),
-        (New-ComponentEntry 'demo-launcher' 'run_v4_demo.py' $sdkVersion 'run_v4_demo.py'),
+        (New-ComponentEntry 'native-hub-exe' 'WinControlBar.Hub.exe' $hubVersion 'app/WinControlBar.Hub.exe'),
+        (New-ComponentEntry 'native-hub-assembly' 'WinControlBar.Hub.dll' $hubVersion 'app/WinControlBar.Hub.dll'),
+        (New-ComponentEntry 'native-hub-core' 'WinControlBar.Hub.Core.dll' $hubVersion 'app/WinControlBar.Hub.Core.dll'),
+        (New-ComponentEntry 'native-hub-deps' 'WinControlBar.Hub.deps.json' $hubVersion 'app/WinControlBar.Hub.deps.json'),
+        (New-ComponentEntry 'native-hub-runtimeconfig' 'WinControlBar.Hub.runtimeconfig.json' $hubVersion 'app/WinControlBar.Hub.runtimeconfig.json'),
         (New-ComponentEntry 'release-readme' 'README.md' $ReleaseVersion 'README.md'),
         (New-ComponentEntry 'known-limitations' 'KNOWN-LIMITATIONS.md' $ReleaseVersion 'KNOWN-LIMITATIONS.md')
     )
@@ -441,7 +507,7 @@ try {
     $dirtySample = @($dirtyPaths | Select-Object -First 30)
 
     $manifest = [ordered]@{
-        manifestSchemaVersion = 1
+        manifestSchemaVersion = 2
         release = 'wincontrolbar-v4'
         releaseVersion = $ReleaseVersion
         builtAtUtc = $builtAtUtc
@@ -454,6 +520,15 @@ try {
             selfContained = $true
         }
         dotnetSdk = $dotnetVersion
+        runtime = [ordered]@{
+            hub = 'csharp'
+            hubVersion = $hubVersion
+            hubRuntimeName = $hubRuntimeName
+            deployment = 'app-only'
+            hubDeployment = 'app-shared-dotnet-runtime'
+            pythonRequired = $false
+            dotnetInstallRequired = $false
+        }
         components = $components
         source = [ordered]@{
             commit = $gitCommit
@@ -482,23 +557,25 @@ try {
             sha256 = $publishedHookSha
             expectedSha256 = $(if ($expectedNorm) { $expectedNorm } else { $publishedHookSha })
             architecture = 'x64'
-            role = 'v4 renderer: reads readToken + bridgeToken only; never provider write token'
-        }
-        sdk = [ordered]@{
-            name = 'wcb.v4'
-            version = $sdkVersion
-            python = '>=3.10'
-            path = 'sdk-v4/wcb/v4'
-            legacyV1V2Bundled = $false
+            role = 'v4 renderer: reads readToken + bridgeToken only; never manageToken or provider write token'
         }
         hub = [ordered]@{
-            name = 'deckhub2'
+            name = 'WinControlBar.Hub'
+            runtime = 'csharp'
+            runtimeName = $hubRuntimeName
             version = $hubVersion
-            python = '>=3.10'
-            path = 'hub/deckhub2'
-            launcher = 'run_hub_v4.py'
-            legacyV1Included = $false
+            deployment = 'app-only'
+            runtimeSharing = 'app-self-contained-dotnet'
+            pythonRequired = $false
+            executable = 'app/WinControlBar.Hub.exe'
+            assembly = 'app/WinControlBar.Hub.dll'
+            coreAssembly = 'app/WinControlBar.Hub.Core.dll'
+            depsJson = 'app/WinControlBar.Hub.deps.json'
+            runtimeConfigJson = 'app/WinControlBar.Hub.runtimeconfig.json'
             legacyV2RoutesRetained = $true
+            legacyProviderPublishDefault = $false
+            providerPublish = 'permanently-forbidden'
+            deploymentAuthority = 'app-only-manage-token'
         }
         protocols = [ordered]@{
             legacyV2 = [ordered]@{
@@ -508,7 +585,7 @@ try {
                 schemaVersion = $v2SchemaVersion
                 catalogSchemaVersion = $v2CatalogSchema
                 catalogVersion = $v2CatalogVersion
-                catalogPath = 'resources/renderer/catalog.json'
+                catalogPath = 'app/renderer/catalog.json'
                 catalogSha256 = $catalogSha
             }
             v4 = [ordered]@{
@@ -516,6 +593,10 @@ try {
                 catalogSchemaVersion = $v4SchemaVersion
                 catalogVersion = $v4CatalogVersion
                 catalogSource = 'compiled_default_catalog'
+                runtime = 'csharp'
+                runtimeVersion = $hubVersion
+                deploymentMode = 'app-only'
+                providerPublish = 'permanently-forbidden'
                 mcpProtocolRevision = $mcpRevision
             }
         }
@@ -534,6 +615,7 @@ try {
             checklist = 'docs/RELEASE-CHECKLIST-v4.md'
             testReport = 'docs/TEST-REPORT-v4.md'
             liveReview = 'docs/reviews/v4-p4-live.md'
+            nativeHubReview = 'docs/reviews/v4-release-native-hub.md'
         }
         fileCount = $fileList.Count
         totalBytes = $totalBytes
@@ -558,12 +640,12 @@ try {
     Write-Log ('Manifest SHA-256   : ' + $manifestSha)
     Write-Log ('Payload files/bytes: ' + $fileList.Count + ' / ' + $totalBytes)
     Write-Log ('Versions           : app=' + $projectVersion + ' / mcp=' + $mcpServerVersion + ' / hook=' + [IO.Path]::GetFileName($hookPath))
-    Write-Log ('                      hub=' + $hubVersion + ' / sdk=' + $sdkVersion + ' / v4catalog=' + $v4CatalogVersion + ' / legacyV2catalog=' + $v2CatalogVersion)
-    Write-Log ('                      v4 primitives=' + $v4PrimitiveCount + ' templates=' + $v4TemplateCount + ' maxItems=' + $v4MaxItems)
+    Write-Log ('                      nativeHub=' + $hubVersion + ' (' + $hubRuntimeName + ') / v4catalog=' + $v4CatalogVersion + ' / legacyV2catalog=' + $v2CatalogVersion)
+    Write-Log ('                      v4 primitives=' + $v4PrimitiveCount + ' templates=' + $v4TemplateCount + ' maxItems=' + $v4MaxItems + ' maxSlots=' + $v4MaxSlots)
     Write-Log ('Source commit      : ' + $gitCommit + ' dirty=' + $gitDirty)
 
     # -----------------------------------------------------------------------
-    Write-Section 'Step 8/9 - Run independent read-only verification'
+    Write-Section 'Step 9/10 - Run independent read-only verification'
     $winPs = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     if (-not (Test-Path -LiteralPath $winPs -PathType Leaf)) { $winPs = 'powershell.exe' }
     $verifyArgs = @(
@@ -575,7 +657,7 @@ try {
     Write-Log 'Independent verification passed.'
 
     # -----------------------------------------------------------------------
-    Write-Section 'Step 9/9 - Optional archive and final summary'
+    Write-Section 'Step 10/10 - Optional archive and final summary'
     $zipPath = ''
     $zipSha = ''
     $zipBytes = [int64]0
@@ -598,6 +680,9 @@ try {
     Write-Log ('Hook SHA-256      : ' + $publishedHookSha)
     Write-Log ('App exe SHA-256   : ' + (Get-Sha256 (Join-Path $appDir 'WinControlBar.exe')))
     Write-Log ('App DLL SHA-256   : ' + (Get-Sha256 (Join-Path $appDir 'WinControlBar.dll')))
+    Write-Log ('Hub exe SHA-256   : ' + (Get-Sha256 (Join-Path $appDir 'WinControlBar.Hub.exe')))
+    Write-Log ('Hub DLL SHA-256   : ' + (Get-Sha256 (Join-Path $appDir 'WinControlBar.Hub.dll')))
+    Write-Log ('Hub Core SHA-256  : ' + (Get-Sha256 (Join-Path $appDir 'WinControlBar.Hub.Core.dll')))
     Write-Log ('Catalog SHA-256   : ' + $catalogSha)
     Write-Log ('Files / bytes     : ' + $fileList.Count + ' / ' + $totalBytes)
     if ($zipPath) { Write-Log ('Zip SHA-256       : ' + $zipSha) }
@@ -607,4 +692,8 @@ try {
     Write-Log ('BUILD FAILED: ' + $_.Exception.Message)
     if ($_.ScriptStackTrace) { Write-Log ('Stack: ' + $_.ScriptStackTrace) }
     exit 1
+} finally {
+    if ($hubStage -and (Test-Path -LiteralPath $hubStage)) {
+        try { Remove-TreeForce $hubStage } catch { }
+    }
 }

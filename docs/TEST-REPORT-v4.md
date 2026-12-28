@@ -375,3 +375,17 @@
 - P5 已退役并删除 17 个冻结 M2 文件（详见 [v4-p5-m2-retirement.md](reviews/v4-p5-m2-retirement.md) 与 ADR 0006）；App 不再编译任何 M2 runtime/store/installer/managed process 类。
 - 最终 RC 在提交 `d324319` 的干净树实跑（2026-12-28 21:17）：Python v4 **83 tests OK**、legacy **71 tests OK**；C# model **130**、client **18**、draft **64**、l10n **1485**、config **29**、live **14**、MCP **55+231**；App Release x64 **0 warnings / 0 errors**。日志 `artifacts/test-v4-rc-*.log`、`artifacts/build/app-v4-rc-build.log`。
 - 关于页继续为空白，历史与工作树无被移除的项目信息。
+
+## 原生 C# Hub + 薄 App 发布候选打包验证（2026-12-29）
+
+- 范围：发布打包/只读校验/原生 Hub 运行时冒烟/包内说明从 Python Hub 切换为原生 C# Hub（`WinControlBar.Hub.exe`，5 个文件放 `app/` 共享 App 自带 .NET runtime）+ 薄 App；用户侧零 Python 依赖、无需单独安装 .NET。不改 App/Hub/Hook/Python 源码，不提交。详见 [v4-release-native-hub.md](reviews/v4-release-native-hub.md)、[RELEASE-v4.md](RELEASE-v4.md)、[RELEASE-CHECKLIST-v4.md](RELEASE-CHECKLIST-v4.md)。
+- 候选构建：`HEAD=ed8675a64ce50dcdf7aeded211b9a49390704049`，`dirty=true`（`dirtyCount=18`），`builtAtUtc=2026-12-28T16:32:49Z`；默认 Hook `WinControlBar.Hook-v4-p3-theme.dll` SHA-256 `B8A1916C…687E`。
+  - 包目录 `.runtime/release-v4/`：456 文件（454 payload + manifest + SHA256SUMS），payload 178,052,252 B；manifest schema 2，SHA-256 `718C362EDA718099DDFE51821062390CA21C7D798EECFE46683DBF41512081CE`。
+  - zip `.runtime/release-v4.zip`：67,669,703 B，456 条目，SHA-256 `B0F2DF988B0211CF2C8C11274CD2972A3727F5DBC35AEC3E9901A0DC2F67B893`。
+  - 组件：Hub exe 162,304 B `15A76C22…E8B2CD`；Hub dll 14,336 B `DE7351FC…8FA2C5`；Hub Core 423,936 B `E0F1DD52…BE39E709`；Hub deps 28,135 B `8D37AA81…FF072F8`；Hub/App runtimeconfig 430 B `691EEA4A…F08469D`；App exe 553,472 B `0B595FAE…D4D55F`；App dll 1,034,240 B `4CFDAA73…E6986B9`；Hook 1,260,032 B `B8A1916C…FB89687E`；catalog 966 B `42FC1B1F…119A0`。
+- 实跑结果（本轮）：
+  - `build-release.ps1 -CreateZip` exit 0；清空 `DOTNET_ROOT*` 后包内 `app/WinControlBar.Hub.exe --version` → `WinControlBar.Hub 0.1.0-foundation`；Hub 临时 publish 目录只复制 5 个文件到 `app/` 并删除，包内仅一份 `coreclr.dll`/`hostpolicy.dll`，`app/WinControlBar.Hub*` 恰为 5 个文件。
+  - `verify-release.ps1` **169 checks PASS**（exit 0）：manifest/组件/协议/Hub 原生元数据、逐文件与 SHA256SUMS、共享 runtime 一致性、无 Python 文件或旧路径、无 About 命名条目/外部信息、无凭据/日志/PDB。
+  - `smoke-release.py` **127 checks PASS**（exit 0）：临时状态目录启动 `--no-hook --no-bridge --no-log-file --port 0 --catalog-file <pkg>/app/renderer/catalog.json`；catalog 4/8/5；`hub.json.runtime=wincontrolbar-hub-native`、status.runtime=`csharp`、manageToken 存在且互异；状态 `providers=[]`；Provider register 201；publish 403 `provider_publish_forbidden`；Provider 调 `/control/v1/status` 与 `/control/v1/deployments` 403；manageToken PUT 部署 201 active；snapshot 闭集 1 provider `smoke.provider` `online=true`、group `smoke`（`v4.action_tile`）、item `go`（`v4.button`，`{label:"Go",glyph:"\ue713"}`）；`CTRL_BREAK_EVENT` exit 0 并删除自身 `hub.json`；Hub 输出无 token；包目录 456 文件前后 SHA-256 完全一致。
+  - 日志：`artifacts/build/release-native-build.log`、`release-native-verify.log`、`release-native-smoke.log`（同步覆盖/新增 `release-v4-build.log`、`release-v4-verify.log`、`release-v4-smoke.log`）。
+- 本轮未实机验证：真实 App 启动按钮/`--background`/Hook 注入看护/HKCU 自启写入与登录拉起/关闭 App 后继续运行/升级回滚/真实 Provider→Hook 闭环，留 VM/lead；High Contrast、DPI 150%、legacy 强杀陈旧行等已知边界仍按 `KNOWN-LIMITATIONS.md`。候选包为 dirty 构建，lead 提交后需干净重建并更新 hash。

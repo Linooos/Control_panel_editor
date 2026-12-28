@@ -1,0 +1,58 @@
+﻿=== BEFORE (App running, UI checkbox default checked) ===
+RunValueNames=
+=== autostart status ===
+installed=false
+upToDate=false
+changed=false
+lastError=none
+exit=0
+=== autostart install ===
+installed=true
+upToDate=true
+changed=true
+lastError=none
+exit=0
+RunValueNames=WinControlBar.Hub
+  WinControlBar.Hub type=String value="C:\Program Files\WinControlBar\WinControlBar.Hub.exe" --background
+=== autostart status after install ===
+installed=true
+upToDate=true
+changed=false
+lastError=none
+exit=0
+=== autostart install again (idempotent) ===
+installed=true
+upToDate=true
+changed=false
+lastError=none
+exit=0
+=== autostart remove ===
+installed=false
+upToDate=false
+changed=true
+lastError=none
+exit=0
+RunValueNames=
+=== autostart remove again (idempotent) ===
+installed=false
+upToDate=false
+changed=false
+lastError=none
+exit=0
+=== autostart status while removed ===
+installed=false
+upToDate=false
+changed=false
+lastError=none
+exit=0
+=== autostart invalid arg ===
+WinControlBar.Hub: autostart action must be install, remove, or status
+exit=2
+
+
+--- App Overview checkbox off -> on (real UI) ---
+config.hubAutoStart=True minimizeToTray=False showTrayIcon=False
+RunValueNames=WinControlBar.Hub
+WinControlBar.Hub type=String value="C:\Program Files\WinControlBar\WinControlBar.Hub.exe" --background
+AppCount=1 HubCount=1
+

@@ -1,0 +1,126 @@
+﻿=== FINAL STATE 2026-12-29T00:43:00.8311086+08:00 ===
+--- sanitized hub status ---
+{
+    "ok":  true,
+    "name":  "wincontrolbar-hub-native",
+    "runtime":  "csharp",
+    "runtimeVersion":  "0.1.0-foundation",
+    "runtimeApiVersion":  1,
+    "hubInstanceId":  "6d6da6a6cf0156bba2f8330de76313f4",
+    "pid":  824,
+    "startedAt":  1798475340.206,
+    "uptimeSec":  840.625,
+    "stateDir":  "C:\\Users\\pc\\AppData\\Local\\WinControlBarDeck\\v2",
+    "port":  49888,
+    "leaseTtlSec":  6,
+    "legacyProviderPublish":  false,
+    "bridge":  {
+                   "enabled":  true,
+                   "port":  49889,
+                   "hookConnected":  true
+               },
+    "hook":  {
+                 "enabled":  true,
+                 "injected":  true,
+                 "targetPid":  3448,
+                 "lastError":  null
+             },
+    "deployments":  {
+                        "active":  1,
+                        "retired":  0,
+                        "revisionsRetained":  1
+                    },
+    "providers":  [
+                      {
+                          "id":  "s1s2.demo",
+                          "online":  true,
+                          "registered":  true,
+                          "leaseEpoch":  1,
+                          "leaseExpiresAt":  1798476186.2398455
+                      }
+                  ],
+    "catalog":  {
+                    "v4Available":  true,
+                    "v4Version":  "2026.12.27.1",
+                    "v4Hash":  "5a8c37c6ddaa480ae8e695a14d0b346e144b331dcc8aa46cccbe21df45198b88",
+                    "legacyAvailable":  true
+                }
+}
+--- hub discovery check ---
+hub.runtime=wincontrolbar-hub-native runtimeVersion=0.1.0-foundation pid=824 port=49888 manageTokenLen=64 rolesDistinct=True bridge.hubInstanceIdMatch=True
+--- processes ---
+
+ProcessId ParentProcessId Name                  SessionId CreationDate       Cmd                                                                                                                        
+--------- --------------- ----                  --------- ------------       ---                                                                                                                        
+     3448            3608 ShellHost.exe                 1 2026/12/29 0:28:02 "C:\Windows\System32\ShellHost.exe"                                                                                        
+      824            3244 WinControlBar.Hub.exe         1 2026/12/29 0:29:00 "C:\Program Files\WinControlBar\WinControlBar.Hub.exe" --background --catalog-file "C:\Program Files\WinControlBar\renderer
+                                                                             \catalog.json"                                                                                                             
+     3892            3244 python.exe                    1 2026/12/29 0:31:49 "C:\WCB\python\python.exe" C:\WCB\e2e_provider.py                                                                          
+     4328            3244 WinControlBar.exe             1 2026/12/29 0:40:02 "C:\Program Files\WinControlBar\WinControlBar.exe"                                                                         
+
+
+
+--- installed hashes ---
+0B595FAE065D90A3CD4326A350B42F59C21B0DC9C00E5551E86FFA9E8DD4D55F  WinControlBar.exe  553472
+4CFDAA73C2ED1220C78945E46DC828900DD7F2DCD2C854FA3F319522FE6986B9  WinControlBar.dll  1034240
+B8A1916C1F24AFCD9E51919944E1F0320191FDB35975507CE150C379FB89687E  WinControlBar.Hook.dll  1260032
+15A76C223572E3326AC48CE05C9A706583812BC5A020F521E9C66AE002E8B2CD  WinControlBar.Hub.exe  162304
+DE7351FC4E70941A4B556C302F07F340975E03C8ABE1B049F978E6059D8FA2C5  WinControlBar.Hub.dll  14336
+E0F1DD52012C0C2BD84447BD3FBED28F3E9D1332B9BBE20604BEC87CBE39E709  WinControlBar.Hub.Core.dll  423936
+--- config ---
+minimizeToTray=False showTrayIcon=False language=zh-CN hubAutoStart=True enabled=True
+--- Run key ---
+names=WinControlBar.Hub
+  WinControlBar.Hub ="C:\Program Files\WinControlBar\WinControlBar.Hub.exe" --background
+--- provider state ---
+{
+ "provider": "s1s2.demo",
+ "pid": 3892,
+ "started": "2026-12-28T16:31:50.037810+00:00",
+ "registered": true,
+ "eventsSeen": 7,
+ "patches": 4,
+ "lastEvent": {
+  "seq": 18,
+  "type": "commit",
+  "groupId": "power_preview",
+  "itemId": "level",
+  "value": 9,
+  "hasOpId": true,
+  "opId": "od78x167bab2:4"
+ },
+ "lastPatch": {
+  "seq": 18,
+  "type": "commit",
+  "groupId": "power_preview",
+  "itemId": "level",
+  "httpStatus": 200,
+  "result": "acked",
+  "applied": true,
+  "acked": true,
+  "stateRev": 3,
+  "snapshotSeq": 10,
+  "errorCode": null
+ },
+ "negative": {
+  "register_metadata": {
+   "httpStatus": 422,
+   "code": "provider_metadata_forbidden"
+  },
+  "publish": {
+   "httpStatus": 403,
+   "code": "provider_publish_forbidden"
+  }
+ },
+ "lastError": null
+}
+--- token leak scan in guest logs ---
+v4-native-provider.jsonl: tokenHits=0 bytes=3705
+v4-native-provider-state.json: tokenHits=0 bytes=801
+v4-native-deploy.log: tokenHits=0 bytes=3267
+hook.log: tokenHits=0 bytes=28531
+hub.log: tokenHits=0 bytes=513305
+--- hub log counts ---
+hub.log lines=4470 hub_starting=1
+hook.log attached lines=6
+

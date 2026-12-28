@@ -45,7 +45,7 @@ public static class HubCommandLine
 {
     public const string ProductName = "WinControlBar.Hub";
     public const string RuntimeName = "wincontrolbar-hub-native";
-    public const string Version = "0.1.0-foundation";
+    public const string Version = "1.0.0";
     public const double DefaultLeaseTtlSec = 6.0;
     public const double MinLeaseTtlSec = 0.5;
     public const double MaxLeaseTtlSec = 300.0;
