@@ -54,5 +54,11 @@ tests/app-v4-l10n/bin/
 tests/app-v4-l10n/obj/
 tests/app-v4-live/bin/
 tests/app-v4-live/obj/
+tests/app-v4-deploy/bin/
+tests/app-v4-deploy/obj/
+tests/app-v4-lifecycle/bin/
+tests/app-v4-lifecycle/obj/
+tests/hub-*/bin/
+tests/hub-*/obj/
 tests/app-v4-draft/bin/
 tests/app-v4-draft/obj/

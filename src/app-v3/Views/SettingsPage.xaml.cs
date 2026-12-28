@@ -10,6 +10,7 @@ namespace WinControlBar.App.Views;
 public sealed partial class SettingsPage : Page
 {
     private bool _initializing;
+    private bool _hubAutostartFailed;
     private readonly V2HubClient _diagHub = new();
 
     public SettingsPage()
@@ -25,12 +26,15 @@ public sealed partial class SettingsPage : Page
         _initializing = true;
         LangCombo.SelectedIndex = Loc.IsZh ? 1 : 0;
         AutoStartToggle.IsOn = StartupService.IsAutoStartEnabled();
+        HubAutoStartToggle.IsOn = App.Config.Current.HubAutoStart;
+        HubAutoStartToggle.IsEnabled = App.HubLifecycle.HasExecutable;
         TrayToggle.IsOn = App.Config.Current.MinimizeToTray;
         ShowTrayToggle.IsOn = App.Config.Current.ShowTrayIcon;
         RememberPosToggle.IsOn = App.Config.Current.RememberScrollPosition;
         DiagRowsToggle.IsOn = App.Config.Current.V2ProviderRowsEnabled;
         DiagTilesToggle.IsOn = App.Config.Current.V2ProviderTilesEnabled;
         _initializing = false;
+        _hubAutostartFailed = false;
         ApplyLanguage();
     }
 
@@ -48,6 +52,8 @@ public sealed partial class SettingsPage : Page
         LangDescText.Text = Loc.T("st_lang_desc");
         AutoStartTitleText.Text = Loc.T("st_autostart_title");
         AutoStartDescText.Text = Loc.T("st_autostart_desc");
+        HubAutoStartTitleText.Text = Loc.T("st_hub_autostart_title");
+        HubAutoStartDescText.Text = Loc.T("st_hub_autostart_desc");
         TrayTitleText.Text = Loc.T("st_tray_title");
         TrayDescText.Text = Loc.T("st_tray_desc");
         ShowTrayTitleText.Text = Loc.T("st_show_tray_title");
@@ -79,11 +85,24 @@ public sealed partial class SettingsPage : Page
         // text into AutomationProperties.Name so screen readers announce each use.
         AutomationProperties.SetName(LangCombo, Loc.T("st_lang_label"));
         AutomationProperties.SetName(AutoStartToggle, Loc.T("st_autostart_title"));
+        AutomationProperties.SetName(HubAutoStartToggle, Loc.T("st_hub_autostart_title"));
         AutomationProperties.SetName(TrayToggle, Loc.T("st_tray_title"));
         AutomationProperties.SetName(ShowTrayToggle, Loc.T("st_show_tray_title"));
         AutomationProperties.SetName(RememberPosToggle, Loc.T("st_remember_pos_title"));
         AutomationProperties.SetName(DiagRowsToggle, Loc.T("adv_legacy_rows"));
         AutomationProperties.SetName(DiagTilesToggle, Loc.T("adv_legacy_tiles"));
+        UpdateHubAutostartStatus();
+    }
+
+    private void UpdateHubAutostartStatus()
+    {
+        if (!App.HubLifecycle.HasExecutable)
+            HubAutoStartStatusText.Text = Loc.T("hub_exe_missing");
+        else if (_hubAutostartFailed)
+            HubAutoStartStatusText.Text = Loc.T("hub_autostart_failed");
+        else
+            HubAutoStartStatusText.Text = Loc.T(
+                App.Config.Current.HubAutoStart ? "st_hub_autostart_status_on" : "st_hub_autostart_status_off");
     }
 
     private void LangCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -105,6 +124,25 @@ public sealed partial class SettingsPage : Page
     {
         if (_initializing) return;
         StartupService.SetAutoStart(AutoStartToggle.IsOn);
+    }
+
+    private async void HubAutoStartToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_initializing) return;
+        bool enabled = HubAutoStartToggle.IsOn;
+        App.Config.Current.HubAutoStart = enabled;
+        App.Config.Save(notifyHook: false);
+        _hubAutostartFailed = false;
+        try
+        {
+            AutostartCliResult result = await App.HubLifecycle.SetAutostartAsync(enabled);
+            _hubAutostartFailed = !result.Ok;
+        }
+        catch
+        {
+            _hubAutostartFailed = true;
+        }
+        UpdateHubAutostartStatus();
     }
 
     private void TrayToggle_Toggled(object sender, RoutedEventArgs e)
@@ -144,6 +182,9 @@ public sealed partial class SettingsPage : Page
         TrayToggle.IsOn = App.Config.Current.MinimizeToTray;
         ShowTrayToggle.IsOn = App.Config.Current.ShowTrayIcon;
         RememberPosToggle.IsOn = App.Config.Current.RememberScrollPosition;
+        HubAutoStartToggle.IsOn = App.Config.Current.HubAutoStart;
+        HubAutoStartToggle.IsEnabled = App.HubLifecycle.HasExecutable;
+        _hubAutostartFailed = false;
         DiagRowsToggle.IsOn = App.Config.Current.V2ProviderRowsEnabled;
         DiagTilesToggle.IsOn = App.Config.Current.V2ProviderTilesEnabled;
         App.MainWindowInstance?.SetTrayIconVisible(ShowTrayToggle.IsOn);

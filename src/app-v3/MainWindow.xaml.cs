@@ -75,12 +75,20 @@ public sealed partial class MainWindow : Window
         _trayMenu.ResetClicked += () => DispatcherQueue.TryEnqueue(async () =>
         {
             App.Config.Current.Enabled = true;
-            App.Config.Save(notifyHook: false);
-            await App.Injector.ResetAndReconnectAsync();
+            App.Config.Save(notifyHook: true);
+            if (App.LegacyInjectorActive)
+            {
+                await App.Injector.ResetAndReconnectAsync();
+            }
         });
         _trayMenu.StopAndExitClicked += () => DispatcherQueue.TryEnqueue(async () =>
         {
-            await App.Injector.DetachTakeoverAsync();
+            App.Config.Current.Enabled = false;
+            App.Config.Save(notifyHook: true);
+            if (App.LegacyInjectorActive)
+            {
+                await App.Injector.DetachTakeoverAsync();
+            }
             ExitApplication();
         });
 
@@ -185,6 +193,7 @@ public sealed partial class MainWindow : Window
         _trayMenu.Cleanup();
         _tray.Dispose();
         App.Injector.Dispose();
+        App.HubLifecycle.Dispose();
     }
 
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)

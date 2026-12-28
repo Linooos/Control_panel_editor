@@ -25,6 +25,7 @@ public sealed class V4LiveSnapshotView
 
 public sealed class V4LiveProviderView
 {
+    public string Id { get; init; } = "";
     public string Title { get; init; } = "";
     public bool Online { get; init; }
     public int Order { get; init; }
@@ -33,6 +34,7 @@ public sealed class V4LiveProviderView
 
 public sealed class V4LiveGroupView
 {
+    public string Id { get; init; } = "";
     public string Title { get; init; } = "";
     public string Template { get; init; } = "";
     public IReadOnlyList<V4LiveItemView> Items { get; init; } = Array.Empty<V4LiveItemView>();
@@ -162,6 +164,7 @@ public static class V4LiveViewBuilder
             }
             providers.Add(new V4LiveProviderView
             {
+                Id = providerId,
                 Title = provider.Title ?? "",
                 Online = provider.Online,
                 Order = provider.Order,
@@ -240,10 +243,28 @@ public static class V4LiveViewBuilder
         }
         return new V4LiveGroupView
         {
+            Id = group.Id ?? "",
             Title = group.Title ?? "",
             Template = group.Template,
             Items = builtItems.AsReadOnly(),
         };
+    }
+
+    /// <summary>
+    /// Projects a DTO group through the same fail-closed slot, schema and item
+    /// rules used for live snapshots. Used by the unified draft preview after
+    /// the draft envelope has passed the authoritative group validator.
+    /// </summary>
+    internal static V4LiveGroupView? BuildGroupForPreview(V4GroupView group)
+    {
+        try
+        {
+            return BuildGroup(group);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static V4LiveItemView? BuildItem(V4ItemView? item)

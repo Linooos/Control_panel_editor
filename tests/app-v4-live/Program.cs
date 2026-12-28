@@ -21,18 +21,23 @@ internal static class Program
         _root = FindRepoRoot();
         Run("loc.v4_live_keys_bilingual", TestLocKeys);
         Run("loc.v4_edge_draft_copy_bilingual", TestLocDraftKeys);
+        Run("loc.v4_preview_copy_and_template_keys_bilingual", TestLocPreviewCopy);
         Run("live.view_model_templates_primitives_spacer_pending", TestLiveViewModel);
         Run("live.fail_closed_and_legacy_fallback_selection", TestLiveFailClosedAndSelection);
         Run("live.boundaries_all_bad_duplicates_props_pending", TestLiveBoundaries);
+        Run("preview.unified_live_draft_entry_model", TestUnifiedPreviewModel);
+        Run("preview.five_template_layout_metadata_and_style", TestFiveTemplatePreviewContract);
+        Run("preview.draft_shared_renderer_no_vertical_primitives", TestDraftSharedRendererContract);
         Run("live.source_readonly_and_render_contract", TestLiveSourceContracts);
-        Run("live.source_theme_readability_and_tile_bounds", TestLiveThemeAndReadability);
+        Run("live.source_theme_readability_and_preview_geometry", TestLiveThemeAndReadability);
         Run("live.source_theme_runtime_refresh_and_no_brush_cache", TestThemeRuntimeRefresh);
         Run("live.source_no_write_device_process_network_calls", TestSourceSafety);
         Run("live.source_ui_copy_audit_and_about_blank", TestUiCopyAndAbout);
-        Run("draft.loader_spacer_blank_and_other_primitives", TestDraftLoaderAndModel);
-        Run("draft.source_spacer_no_placeholder", TestDraftSourceContract);
+        Run("draft.loader_spacer_blank_and_shared_mapping", TestDraftLoaderAndModel);
+        Run("draft.source_unified_renderer_and_spacer", TestDraftSourceContract);
         Run("draft.loader_fail_closed_states_and_corruption", TestDraftFailClosedStates);
         Run("draft.loader_permission_denied_fail_closed", TestDraftPermissionDenied);
+        Run("lifecycle.thin_app_background_hub_contract", TestLifecycleThinAppContract);
         Console.WriteLine($"SUMMARY: {_passed} passed, {_failed} failed, {_passed + _failed} total");
         return _failed == 0 ? 0 : 1;
     }
@@ -79,10 +84,11 @@ internal static class Program
     {
         var pairs = new (string Key, string Zh, string En)[]
         {
-            ("cg_preview_note", "仅预览，不会更改你的设备。当前为外观示意，不代表最终原生效果。",
-                "Preview only — it will not change your devices. This is an illustrative appearance, not the final native look."),
+            ("cg_preview_note", "仅预览：上方控件按 Control Center 实际外观只读模拟，不会更改或驱动你的设备。",
+                "Preview only: the controls above are a read-only simulation of their Control Center appearance and never change or drive your devices."),
             ("cg_drafts_title", "待审草稿（仅预览）", "Review drafts (preview only)"),
-            ("cg_drafts_note", "草稿仅预览，不会安装或运行。", "Drafts are preview only — they are not installed or run."),
+            ("cg_drafts_note", "待审草稿按与已发布控件相同的 Control Center 模板外观只读预览；草稿不会安装或运行。",
+                "Review drafts use the same read-only Control Center template preview as published controls; drafts are never installed or run."),
             ("cg_loading_title", "正在加载控件…", "Loading controls…"),
             ("cg_loading_detail", "正在连接本机控件服务。", "Connecting to the local control service."),
             ("cg_empty_title", "还没有控件", "No controls yet"),
@@ -113,8 +119,57 @@ internal static class Program
         }
         Loc.SetLanguage(Loc.EnUs);
         Check(Loc.T("cg_preview_note").Contains("Preview only", StringComparison.Ordinal), "preview-only English copy present");
-        Check(Loc.T("cg_drafts_note").Contains("preview only", StringComparison.OrdinalIgnoreCase), "draft preview-only English copy present");
+        Check(Loc.T("cg_drafts_note").Contains("never installed or run", StringComparison.OrdinalIgnoreCase), "draft preview-only English copy present");
+        Check(Loc.T("cg_drafts_note").Contains("same read-only Control Center template preview", StringComparison.OrdinalIgnoreCase),
+            "draft note states shared template preview");
         Loc.SetLanguage(Loc.ZhCn);
+    }
+
+    private static void TestLocPreviewCopy()
+    {
+        var pairs = new (string Key, string Zh, string En)[]
+        {
+            ("cg_desc", "已发布控件与待审草稿均以 Control Center 外观只读预览，不驱动设备。",
+                "Published controls and review drafts are shown as read-only previews in their Control Center appearance; nothing here drives your devices."),
+            ("cg_tpl_slider_row", "滑条行", "Slider row"),
+            ("cg_tpl_slider_with_state", "滑条与状态", "Slider with state"),
+            ("cg_tpl_action_tile", "操作磁贴", "Action tile"),
+            ("cg_tpl_split_tile", "分裂磁贴", "Split tile"),
+            ("cg_tpl_info_row", "信息行", "Info row"),
+            ("cg_tpl_unknown", "未知模板", "Unknown template"),
+            ("cg_entry_identity_fmt", "组件 ID：{0} · 名称：{1}", "Component ID: {0} · Name: {1}"),
+            ("cg_unknown_id", "未知 ID", "Unknown ID"),
+            ("cg_preview_unsupported", "不支持预览", "Preview unavailable"),
+            ("cg_preview_no_controls", "无可用控件", "No controls available"),
+        };
+        foreach (var (key, zh, en) in pairs)
+        {
+            Loc.SetLanguage(Loc.ZhCn);
+            Check(Loc.T(key) == zh, "zh preview copy mismatch for " + key + ": " + Loc.T(key));
+            Loc.SetLanguage(Loc.EnUs);
+            string actualEn = Loc.T(key);
+            Check(actualEn == en, "en preview copy mismatch for " + key + ": " + actualEn);
+            Check(actualEn.Length > 0 && actualEn != key, "en preview copy nonempty for " + key);
+            Check(!actualEn.Any(c => (c >= '\u3400' && c <= '\u9fff') ||
+                                     (c >= '\u3000' && c <= '\u303f') ||
+                                     (c >= '\uff00' && c <= '\uffef')),
+                "en preview copy has no CJK/fullwidth punctuation: " + key);
+        }
+        Loc.SetLanguage(Loc.EnUs);
+        string descEn = Loc.T("cg_desc");
+        Check(descEn.Contains("read-only previews", StringComparison.OrdinalIgnoreCase) &&
+              descEn.Contains("Control Center appearance", StringComparison.Ordinal) &&
+              descEn.Contains("nothing here drives your devices", StringComparison.OrdinalIgnoreCase),
+            "cg_desc en states Control Center read-only preview and no device drive");
+        Loc.SetLanguage(Loc.ZhCn);
+        string descZh = Loc.T("cg_desc");
+        Check(descZh.Contains("Control Center") && descZh.Contains("只读预览") && descZh.Contains("不驱动设备"),
+            "cg_desc zh states Control Center read-only preview and no device drive");
+        Check(Loc.T("cg_drafts_note").Contains("不会安装或运行", StringComparison.Ordinal) &&
+              Loc.T("cg_drafts_note").Contains("Control Center", StringComparison.Ordinal),
+            "cg_drafts_note zh states shared Control Center preview and no install/run");
+        Check(Loc.T("cg_preview_note").Contains("不会更改或驱动你的设备", StringComparison.Ordinal),
+            "cg_preview_note zh states no device drive");
     }
 
     // ------------------------------------------------------------------ live view model
@@ -188,6 +243,25 @@ internal static class Program
         V4LiveItemView hiddenSpacer = zeta.Groups[0].Items.Single(i => i.Slot == "spacer");
         Check(!hiddenSpacer.Visible && hiddenSpacer.SpacerWidth == 20 && !hiddenSpacer.SpacerGrow,
             "visible=false spacer keeps metadata but is not visible");
+
+        Check(alpha.Id == "alpha" && alpha.Groups[0].Id == "fan" && alpha.Groups[1].Id == "fanstate" &&
+              alpha.Groups[2].Id == "action" && alpha.Groups[3].Id == "split" && alpha.Groups[4].Id == "info",
+            "live view carries provider/group ids for the preview metadata head");
+
+        IReadOnlyList<ControlPreviewEntry> entries = ControlPreviewBuilder.FromLive(view);
+        Check(entries.Count == 7, "unified published entries cover every live group");
+        Check(entries.All(e => e.Source == ControlPreviewSource.Published && e.Previewable), "live entries are published/previewable");
+        ControlPreviewEntry fanEntry = entries.Single(e => e.ProviderId == "alpha" && e.GroupId == "fan");
+        Check(fanEntry.ProviderTitle == "Alpha" && fanEntry.ProviderOnline && fanEntry.TemplateKind == ControlPreviewTemplateKind.SliderRow,
+            "unified published entry provider/template fields");
+        Check(fanEntry.Title == "Fan duty" && fanEntry.Template == V4LiveViewBuilder.TemplateSliderRow,
+            "unified published entry group title/template");
+        Check(fanEntry.Items.Count == 5 && fanEntry.Items.Any(i => i.HasPending), "unified published entry keeps validated items/pending");
+        Check(entries.Any(e => e.TemplateKind == ControlPreviewTemplateKind.SliderWithState) &&
+              entries.Any(e => e.TemplateKind == ControlPreviewTemplateKind.ActionTile) &&
+              entries.Any(e => e.TemplateKind == ControlPreviewTemplateKind.SplitTile) &&
+              entries.Any(e => e.TemplateKind == ControlPreviewTemplateKind.InfoRow),
+            "unified published entries recognize all templates");
 
         string sig = V4LiveViewBuilder.ComputeSignature(view);
         Check(sig == V4LiveViewBuilder.ComputeSignature(V4LiveViewBuilder.Build(BuildLiveSnapshot(40))),
@@ -786,6 +860,500 @@ internal static class Program
         OpId = opId, Type = "commit", DesiredValue = desired, Deadline = 1000.5,
     };
 
+    // ------------------------------------------------------------------ unified preview model
+    private static ControlDraftItem DItem(string id, string slot, string kind, ControlPropsV4 props) =>
+        new() { Id = id, Slot = slot, Kind = kind, Props = props };
+
+    private static ControlPropsV4 DSliderProps(double value = 40) => new()
+    {
+        Visible = true, Enabled = true, Busy = false, Min = 0, Max = 100, Step = 5,
+        Value = value, Unit = "%", ShowValue = true, AutomationName = "Duty",
+    };
+
+    private static ControlPropsV4 DIconProps() => new()
+    {
+        Visible = true, Glyph = "\ue9ca", Size = "medium", Tone = "default",
+    };
+
+    private static ControlPropsV4 DTextProps(string text, string typography = "body") => new()
+    {
+        Visible = true, Text = text, Typography = typography, Tone = "default",
+    };
+
+    private static ControlPropsV4 DSpacerProps(double width, bool grow, bool visible = true) => new()
+    {
+        Visible = visible, Width = width, Grow = grow,
+    };
+
+    private static ControlDraftPreviewItem DraftPreview(string id, string title, string template,
+        params ControlDraftItem[] items) => new()
+    {
+        Id = id, Title = title, Template = template,
+        Status = ControlDraftStatus.Draft, ValidationOk = null, Items = items,
+    };
+
+    private static ControlDraftPreviewItem ValidSliderRowDraft(string id = "draft_row", string title = "Draft row",
+        ControlPropsV4? spacer = null) => DraftPreview(id, title, V4LiveViewBuilder.TemplateSliderRow,
+        DItem("lead", "lead", "v4.icon", DIconProps()),
+        DItem("duty", "main", "v4.slider", DSliderProps()),
+        DItem("trail", "trail", "v4.slider_trailing_button",
+            new ControlPropsV4 { Visible = true, Enabled = true, Mode = "toggle", Checked = true, Glyph = "\ue777" }),
+        DItem("value", "value", "v4.text", DTextProps("40%", "value")),
+        DItem("gap", "spacer", "v4.spacer", spacer ?? DSpacerProps(24, false)));
+
+    private static ControlDraftPreviewItem ValidSliderWithStateDraft(string id = "draft_state") =>
+        DraftPreview(id, "Draft state", V4LiveViewBuilder.TemplateSliderWithState,
+            DItem("duty", "main", "v4.slider", DSliderProps(60)),
+            DItem("state", "state", "v4.state_button", new ControlPropsV4
+            {
+                Visible = true, Enabled = true, Busy = false, Variant = "accent",
+                Label = "Boost", Glyph = "\ue945", Checked = false,
+            }),
+            DItem("value", "value", "v4.text", DTextProps("60%", "value")),
+            DItem("gap", "spacer", "v4.spacer", DSpacerProps(0, true)));
+
+    private static ControlDraftPreviewItem ValidActionTileDraft(string id = "draft_action") =>
+        DraftPreview(id, "Draft action", V4LiveViewBuilder.TemplateActionTile,
+            DItem("action", "action", "v4.button", new ControlPropsV4
+            {
+                Visible = true, Enabled = true, Label = "Reset", Glyph = "\ue777", Variant = "accent",
+            }),
+            DItem("badge", "badge", "v4.icon", DIconProps()),
+            DItem("label", "label", "v4.text", DTextProps("Action label", "caption")),
+            DItem("gap", "spacer", "v4.spacer", DSpacerProps(10, true)));
+
+    private static ControlDraftPreviewItem ValidSplitTileDraft(string id = "draft_split") =>
+        DraftPreview(id, "Draft split", V4LiveViewBuilder.TemplateSplitTile,
+            DItem("action", "action", "v4.split_state_button", new ControlPropsV4
+            {
+                Visible = true, Enabled = true, Busy = false, Variant = "standard",
+                Label = "Wi-Fi", Glyph = "\ue777", Checked = true,
+                MoreGlyph = "\ue70f", MoreEnabled = true,
+            }),
+            DItem("badge", "badge", "v4.icon", DIconProps()),
+            DItem("label", "label", "v4.text", DTextProps("More options", "caption")),
+            DItem("gap", "spacer", "v4.spacer", DSpacerProps(12, false)));
+
+    private static ControlDraftPreviewItem ValidInfoRowDraft(string id = "draft_info") =>
+        DraftPreview(id, "Draft info", V4LiveViewBuilder.TemplateInfoRow,
+            DItem("lead", "lead", "v4.icon", DIconProps()),
+            DItem("detail", "text", "v4.text", DTextProps("All systems ready")),
+            DItem("action", "action", "v4.button", new ControlPropsV4
+            {
+                Visible = true, Enabled = true, Label = "Details", Variant = "subtle",
+            }),
+            DItem("gap", "spacer", "v4.spacer", DSpacerProps(0, true)));
+
+    private static void TestUnifiedPreviewModel()
+    {
+        Check(ControlPreviewTemplates.Classify("v4.slider_row") == ControlPreviewTemplateKind.SliderRow, "classify slider_row");
+        Check(ControlPreviewTemplates.Classify("v4.slider_with_state") == ControlPreviewTemplateKind.SliderWithState, "classify slider_with_state");
+        Check(ControlPreviewTemplates.Classify("v4.action_tile") == ControlPreviewTemplateKind.ActionTile, "classify action_tile");
+        Check(ControlPreviewTemplates.Classify("v4.split_tile") == ControlPreviewTemplateKind.SplitTile, "classify split_tile");
+        Check(ControlPreviewTemplates.Classify("v4.info_row") == ControlPreviewTemplateKind.InfoRow, "classify info_row");
+        Check(ControlPreviewTemplates.Classify("v4.unknown") == ControlPreviewTemplateKind.Unsupported, "classify unknown");
+        Check(ControlPreviewTemplates.Classify(null) == ControlPreviewTemplateKind.Unsupported &&
+              ControlPreviewTemplates.Classify("") == ControlPreviewTemplateKind.Unsupported,
+            "classify null/empty fail closed");
+        Check(ControlPreviewTemplates.TemplateId(ControlPreviewTemplateKind.SliderRow) == "v4.slider_row" &&
+              ControlPreviewTemplates.TemplateId(ControlPreviewTemplateKind.Unsupported) == "",
+            "template id only for known templates");
+
+        var names = new (ControlPreviewTemplateKind Kind, string Zh, string En)[]
+        {
+            (ControlPreviewTemplateKind.SliderRow, "滑条行", "Slider row"),
+            (ControlPreviewTemplateKind.SliderWithState, "滑条与状态", "Slider with state"),
+            (ControlPreviewTemplateKind.ActionTile, "操作磁贴", "Action tile"),
+            (ControlPreviewTemplateKind.SplitTile, "分裂磁贴", "Split tile"),
+            (ControlPreviewTemplateKind.InfoRow, "信息行", "Info row"),
+            (ControlPreviewTemplateKind.Unsupported, "未知模板", "Unknown template"),
+        };
+        foreach (var (kind, zh, en) in names)
+        {
+            string key = ControlPreviewTemplates.LocalizationKey(kind);
+            Loc.SetLanguage(Loc.ZhCn);
+            Check(Loc.T(key) == zh, "zh localized template name: " + kind);
+            Loc.SetLanguage(Loc.EnUs);
+            Check(Loc.T(key) == en, "en localized template name: " + kind);
+        }
+        Loc.SetLanguage(Loc.ZhCn);
+
+        // Published and draft entries share the exact same shape and fields.
+        V4LiveSnapshotView live = V4LiveViewBuilder.Build(BuildLiveSnapshot(40));
+        ControlPreviewEntry liveEntry = ControlPreviewBuilder.FromLive(live).Single(e => e.GroupId == "split");
+        ControlPreviewEntry draftEntry = ControlPreviewBuilder.FromDraft(ValidSplitTileDraft());
+        Check(liveEntry.Source == ControlPreviewSource.Published && draftEntry.Source == ControlPreviewSource.ReviewDraft,
+            "unified entry source distinguishes published and draft");
+        Check(liveEntry.ProviderTitle == "Alpha" && liveEntry.ProviderOnline && draftEntry.ProviderTitle == "",
+            "provider metadata only on published entry");
+        Check(draftEntry.DraftStatus == ControlDraftStatus.Draft && draftEntry.DraftValidationOk == null &&
+              draftEntry.ProviderOnline && draftEntry.Previewable,
+            "draft status/validation carried on shared entry");
+        Check(liveEntry.TemplateKind == draftEntry.TemplateKind &&
+              liveEntry.TemplateKind == ControlPreviewTemplateKind.SplitTile &&
+              liveEntry.Template == draftEntry.Template,
+            "live and draft split templates classify identically");
+        Check(liveEntry.GroupId == "split" && draftEntry.GroupId == "draft_split" &&
+              liveEntry.Title == "Split tile" && draftEntry.Title == "Draft split",
+            "group id/title shared fields");
+        Check(liveEntry.Items.Count == 4 && draftEntry.Items.Count == 4 &&
+              draftEntry.Items.Single(i => i.Slot == "action").AuthoritativeChecked &&
+              draftEntry.Items.Single(i => i.Slot == "action").Kind == "v4.split_state_button",
+            "draft items mapped through the same authoritative item projection");
+
+        // Five template drafts all map and remain previewable.
+        ControlDraftPreviewItem[] validDrafts =
+        {
+            ValidSliderRowDraft(), ValidSliderWithStateDraft(), ValidActionTileDraft(),
+            ValidSplitTileDraft(), ValidInfoRowDraft(),
+        };
+        IReadOnlyList<ControlPreviewEntry> draftEntries = ControlPreviewBuilder.FromDrafts(validDrafts);
+        Check(draftEntries.Count == 5 && draftEntries.All(e => e.Source == ControlPreviewSource.ReviewDraft && e.Previewable),
+            "five valid drafts map to previewable shared entries");
+        Check(draftEntries.Select(e => e.TemplateKind).SequenceEqual(new[]
+        {
+            ControlPreviewTemplateKind.SliderRow, ControlPreviewTemplateKind.SliderWithState,
+            ControlPreviewTemplateKind.ActionTile, ControlPreviewTemplateKind.SplitTile,
+            ControlPreviewTemplateKind.InfoRow,
+        }), "five draft templates recognized in order");
+        Check(draftEntries[0].Items.Single(i => i.Slot == "main").AuthoritativeSliderValue == 40 &&
+              draftEntries[0].Items.Single(i => i.Slot == "main").AuthoritativeSliderText == "40%",
+            "draft slider authoritative value/unit mapped");
+        Check(!draftEntries[1].Items.Single(i => i.Slot == "state").AuthoritativeChecked,
+            "draft state checked false stays false");
+        Check(draftEntries[3].Items.Single(i => i.Slot == "action").AuthoritativeChecked,
+            "draft checked true stays authoritative true");
+        ControlDraftPreviewItem busyDraft = DraftPreview("draft_busy", "Draft busy", V4LiveViewBuilder.TemplateSliderWithState,
+            DItem("duty", "main", "v4.slider", new ControlPropsV4
+            {
+                Visible = true, Enabled = true, Busy = true, Min = 0, Max = 100, Step = 5,
+                Value = 60, Unit = "%", ShowValue = true,
+            }),
+            DItem("state", "state", "v4.state_button", new ControlPropsV4
+            {
+                Visible = true, Enabled = true, Busy = false, Variant = "accent",
+                Label = "Boost", Glyph = "\ue945", Checked = false,
+            }));
+        ControlPreviewEntry busyEntry = ControlPreviewBuilder.FromDraft(busyDraft);
+        V4LiveItemView busySlider = busyEntry.Items.Single(i => i.Slot == "main");
+        Check(busyEntry.Previewable && busySlider.IsBusy && !busySlider.HasPending &&
+              busySlider.AuthoritativeSliderValue == 60 &&
+              ControlPreviewStyle.WaitingKey(busySlider.HasPending, busySlider.IsBusy) == "cg_v4_busy",
+            "draft busy shows a static working marker and keeps authoritative value");
+
+        // Spacer fixed/grow/hidden metadata is preserved on shared draft entries.
+        ControlPreviewEntry fixedDraft = ControlPreviewBuilder.FromDraft(ValidSliderRowDraft("fixed", "Fixed", DSpacerProps(18, false)));
+        ControlPreviewEntry growDraft = ControlPreviewBuilder.FromDraft(ValidSliderRowDraft("grow", "Grow", DSpacerProps(0, true)));
+        ControlPreviewEntry hiddenDraft = ControlPreviewBuilder.FromDraft(ValidSliderRowDraft("hidden", "Hidden", DSpacerProps(14, false, visible: false)));
+        V4LiveItemView fixedSpacerView = fixedDraft.Items.Single(i => i.Slot == "spacer");
+        V4LiveItemView growSpacerView = growDraft.Items.Single(i => i.Slot == "spacer");
+        V4LiveItemView hiddenSpacerView = hiddenDraft.Items.Single(i => i.Slot == "spacer");
+        Check(fixedDraft.Previewable && fixedSpacerView.Visible && fixedSpacerView.IsSpacer &&
+              fixedSpacerView.SpacerWidth == 18 && !fixedSpacerView.SpacerGrow, "draft fixed spacer mapped");
+        Check(growDraft.Previewable && growSpacerView.Visible && growSpacerView.SpacerGrow &&
+              growSpacerView.SpacerWidth == 0, "draft grow spacer mapped");
+        Check(hiddenDraft.Previewable && !hiddenSpacerView.Visible && hiddenSpacerView.SpacerWidth == 14,
+            "draft hidden spacer metadata mapped but not visible");
+
+        // Pending/busy are static waiting markers; checked/value stay authoritative.
+        ControlPreviewEntry liveFan = ControlPreviewBuilder.FromLive(live).Single(e => e.GroupId == "fan");
+        V4LiveItemView liveMain = liveFan.Items.Single(i => i.Slot == "main");
+        V4LiveItemView liveTrail = liveFan.Items.Single(i => i.Slot == "trail");
+        Check(liveMain.HasPending && liveMain.AuthoritativeSliderValue == 40 &&
+              ControlPreviewStyle.SliderRatio(0, 100, liveMain.AuthoritativeSliderValue!.Value) == 0.4,
+            "pending slider ratio follows authoritative value only");
+        Check(liveTrail.HasPending && !liveTrail.AuthoritativeChecked &&
+              ControlPreviewStyle.ResolveTrailingTone(liveTrail.Props.Mode, liveTrail.AuthoritativeChecked) == ControlPreviewButtonTone.Subtle,
+            "pending toggle trailing stays subtly unchecked");
+        Check(ControlPreviewStyle.WaitingKey(liveMain.HasPending, liveMain.IsBusy) == "cg_v4_pending" &&
+              ControlPreviewStyle.WaitingKey(false, true) == "cg_v4_busy" &&
+              ControlPreviewStyle.WaitingKey(false, false) == "",
+            "static waiting marker keys");
+        Check(ControlPreviewStyle.ResolveButtonTone("accent", true, false) == ControlPreviewButtonTone.Accent &&
+              ControlPreviewStyle.ResolveButtonTone("danger", false, false) == ControlPreviewButtonTone.Danger &&
+              ControlPreviewStyle.ResolveButtonTone("standard", true, true) == ControlPreviewButtonTone.Checked &&
+              ControlPreviewStyle.ResolveButtonTone("subtle", false, false) == ControlPreviewButtonTone.Subtle &&
+              ControlPreviewStyle.ResolveButtonTone("standard", false, false) == ControlPreviewButtonTone.Standard,
+            "button tone resolution follows variant/authoritative checked");
+
+        // Invalid draft identity/template/props/validation fail closed with no partial items.
+        Check(ControlPreviewBuilder.FromDraft(null).Previewable == false &&
+              ControlPreviewBuilder.FromDraft(null).Items.Count == 0, "null draft fails closed");
+        ControlDraftPreviewItem unknownTemplate = DraftPreview("bad_tpl", "Bad template", "v4.custom_layout",
+            DItem("lead", "lead", "v4.icon", DIconProps()));
+        ControlPreviewEntry unknownTplEntry = ControlPreviewBuilder.FromDraft(unknownTemplate);
+        Check(!unknownTplEntry.Previewable && unknownTplEntry.TemplateKind == ControlPreviewTemplateKind.Unsupported &&
+              unknownTplEntry.Template == "" && unknownTplEntry.Items.Count == 0,
+            "unknown draft template fails closed without raw id");
+        ControlDraftPreviewItem badProps = ValidSliderRowDraft("bad_props", "Bad props");
+        IReadOnlyList<ControlDraftItem> badItems = badProps.Items.Select(i => i.Slot == "main"
+            ? DItem(i.Id, i.Slot, i.Kind, DSliderProps(43))
+            : i).ToList();
+        ControlPreviewEntry badPropsEntry = ControlPreviewBuilder.FromDraft(new ControlDraftPreviewItem
+        {
+            Id = badProps.Id, Title = badProps.Title, Template = badProps.Template,
+            Status = badProps.Status, ValidationOk = badProps.ValidationOk, Items = badItems,
+        });
+        Check(!badPropsEntry.Previewable && badPropsEntry.Items.Count == 0,
+            "unquantized draft slider props fail closed");
+        ControlPreviewEntry badSpacer = ControlPreviewBuilder.FromDraft(
+            ValidSliderRowDraft("bad_spacer", "Bad spacer", DSpacerProps(481, false)));
+        Check(!badSpacer.Previewable && badSpacer.Items.Count == 0, "out-of-range draft spacer fails closed");
+        ControlPreviewEntry failedValidation = ControlPreviewBuilder.FromDraft(new ControlDraftPreviewItem
+        {
+            Id = "failed", Title = "Failed", Template = V4LiveViewBuilder.TemplateSliderRow,
+            Status = ControlDraftStatus.Draft, ValidationOk = false, Items = ValidSliderRowDraft().Items,
+        });
+        Check(!failedValidation.Previewable && failedValidation.Items.Count == 0 &&
+              failedValidation.DraftValidationOk == false,
+            "recorded validation failure fails closed");
+        ControlPreviewEntry badId = ControlPreviewBuilder.FromDraft(new ControlDraftPreviewItem
+        {
+            Id = "Bad Upper", Title = "Bad id", Template = V4LiveViewBuilder.TemplateSliderRow,
+            Status = ControlDraftStatus.Draft, ValidationOk = true, Items = ValidSliderRowDraft().Items,
+        });
+        Check(!badId.Previewable && badId.GroupId == "" && badId.Items.Count == 0,
+            "invalid draft id fails closed without showing raw id");
+        ControlPreviewEntry badTitle = ControlPreviewBuilder.FromDraft(new ControlDraftPreviewItem
+        {
+            Id = "bad_title", Title = "bad\u202Etitle", Template = V4LiveViewBuilder.TemplateSliderRow,
+            Status = ControlDraftStatus.Draft, ValidationOk = true, Items = ValidSliderRowDraft().Items,
+        });
+        Check(!badTitle.Previewable && badTitle.Title == "" && badTitle.Items.Count == 0,
+            "invalid draft title fails closed without showing bidi text");
+
+        // A valid envelope with every control hidden stays valid but has nothing visible.
+        ControlDraftPreviewItem hiddenAll = DraftPreview("hidden_all", "Hidden all", V4LiveViewBuilder.TemplateInfoRow,
+            DItem("lead", "lead", "v4.icon", new ControlPropsV4 { Visible = false, Glyph = "\ue9ca", Size = "medium", Tone = "default" }),
+            DItem("detail", "text", "v4.text", new ControlPropsV4 { Visible = false, Text = "Hidden", Typography = "body", Tone = "default" }),
+            DItem("action", "action", "v4.button", new ControlPropsV4 { Visible = false, Enabled = true, Label = "Details", Variant = "subtle" }),
+            DItem("gap", "spacer", "v4.spacer", new ControlPropsV4 { Visible = true, Width = 0, Grow = true }));
+        ControlPreviewEntry hiddenAllEntry = ControlPreviewBuilder.FromDraft(hiddenAll);
+        Check(hiddenAllEntry.Previewable && !hiddenAllEntry.Group.HasVisibleControls,
+            "valid draft with all controls hidden still previews as empty");
+
+        IReadOnlyList<ControlPreviewEntry> mixed = ControlPreviewBuilder.FromDrafts(new[]
+        {
+            ValidInfoRowDraft("mixed_good"), unknownTemplate,
+        });
+        Check(mixed.Count == 2 && mixed[0].Previewable && !mixed[1].Previewable,
+            "one bad draft never drops or contaminates another draft");
+    }
+
+    private static void TestFiveTemplatePreviewContract()
+    {
+        string renderer = ReadSource("src/app-v3/Views/V4ReadOnlyRenderer.cs");
+        string model = ReadSource("src/app-v3/Views/ControlPreviewModel.cs");
+
+        foreach (string token in new[]
+                 {
+                     "ControlPreviewTemplateKind.SliderRow => BuildSliderTemplate(entry.Group, withState: false)",
+                     "ControlPreviewTemplateKind.SliderWithState => BuildSliderTemplate(entry.Group, withState: true)",
+                     "ControlPreviewTemplateKind.ActionTile => BuildTileTemplate(entry.Group, split: false)",
+                     "ControlPreviewTemplateKind.SplitTile => BuildTileTemplate(entry.Group, split: true)",
+                     "ControlPreviewTemplateKind.InfoRow => BuildInfoTemplate(entry.Group)",
+                 })
+        {
+            Check(renderer.Contains(token, StringComparison.Ordinal), "renderer maps template kind: " + token);
+        }
+
+        // Geometry aligned to the Hook/Control Center L1 host measurements.
+        Check(renderer.Contains("PreviewSurfaceWidth = 358", StringComparison.Ordinal) &&
+              renderer.Contains("PreviewSurfacePadding = 17", StringComparison.Ordinal) &&
+              renderer.Contains("PreviewContentWidth = 324", StringComparison.Ordinal) &&
+              renderer.Contains("TileSurfaceWidth = 300", StringComparison.Ordinal) &&
+              renderer.Contains("RowSpacerMaxWidth = 64", StringComparison.Ordinal) &&
+              renderer.Contains("TileSpacerMaxWidth = 32", StringComparison.Ordinal) &&
+              renderer.Contains("RowHeight = 36", StringComparison.Ordinal) &&
+              renderer.Contains("TileHeight = 48", StringComparison.Ordinal),
+            "preview geometry constants match the Control Center host");
+        Check(renderer.Contains("surface.Width = PreviewSurfaceWidth;", StringComparison.Ordinal) &&
+              renderer.Contains("surface.MaxWidth = PreviewSurfaceWidth;", StringComparison.Ordinal) &&
+              renderer.Contains("surface.Padding = new Thickness(PreviewSurfacePadding);", StringComparison.Ordinal) &&
+              renderer.Contains("surface.CornerRadius = new CornerRadius(8);", StringComparison.Ordinal) &&
+              renderer.Contains("visual.CornerRadius = new CornerRadius(4);", StringComparison.Ordinal),
+            "surface 358/17/324 and Hook corner radii applied");
+        Check(renderer.Contains("row.Width = TileSurfaceWidth;", StringComparison.Ordinal) &&
+              renderer.Contains("row.MaxWidth = TileSurfaceWidth;", StringComparison.Ordinal),
+            "tile rows use the ~300 DIP horizontal width");
+        Check(renderer.Contains("double actionWidth = split ? 144 : 128;", StringComparison.Ordinal) &&
+              renderer.Contains("grow ? new GridLength(120) : new GridLength(1, GridUnitType.Star)", StringComparison.Ordinal) &&
+              renderer.Contains("visual.Width = 32;", StringComparison.Ordinal) &&
+              renderer.Contains("visual.Height = 32;", StringComparison.Ordinal),
+            "Hook action/slider/trailing sizes applied");
+
+        // Slider layout: title, lead, spacer, main slider, state/value, trailing.
+        string sliderBody = ExtractMethodBody(renderer, "private static FrameworkElement? BuildSliderTemplate(");
+        Check(sliderBody.Length > 0 && sliderBody.Contains("withState", StringComparison.Ordinal),
+            "slider row and slider_with_state share one layout method");
+        int iLead = sliderBody.IndexOf("BuildItem(lead)", StringComparison.Ordinal);
+        int iSpacer = sliderBody.IndexOf("BuildSpacerElement(spacer", StringComparison.Ordinal);
+        int iMain = sliderBody.IndexOf("BuildItem(main", StringComparison.Ordinal);
+        int iState = sliderBody.IndexOf("BuildItem(state", StringComparison.Ordinal);
+        int iValue = sliderBody.IndexOf("BuildItem(value", StringComparison.Ordinal);
+        int iTrail = sliderBody.IndexOf("BuildItem(trail)", StringComparison.Ordinal);
+        Check(iLead >= 0 && iSpacer > iLead && iMain > iSpacer && iState > iMain &&
+              iValue > iState && iTrail > iValue,
+            "slider templates lay out lead -> spacer -> slider -> state -> value -> trailing horizontally");
+        Check(sliderBody.Contains("grow ? new GridLength(1, GridUnitType.Star) : GridLength.Auto", StringComparison.Ordinal) &&
+              sliderBody.Contains("grow ? new GridLength(120)", StringComparison.Ordinal),
+            "slider templates honor fixed/grow spacer columns");
+        foreach (string token in new[]
+                 {
+                     "BuildSliderVisual", "item.AuthoritativeSliderValue", "item.AuthoritativeSliderText",
+                     "item.AuthoritativeChecked", "ControlPreviewStyle.ResolveButtonTone",
+                     "ControlPreviewStyle.ResolveTrailingTone", "ControlPreviewStyle.SliderRatio",
+                     "baseTrack", "thumb", "AuthoritativeSliderText",
+                 })
+        {
+            Check(renderer.Contains(token, StringComparison.Ordinal), "slider visual token present: " + token);
+        }
+
+        // Info row: lead, spacer, text, action.
+        string infoBody = ExtractMethodBody(renderer, "private static FrameworkElement? BuildInfoTemplate(");
+        int iInfoLead = infoBody.IndexOf("BuildItem(lead)", StringComparison.Ordinal);
+        int iInfoSpacer = infoBody.IndexOf("BuildSpacerElement(spacer", StringComparison.Ordinal);
+        int iInfoText = infoBody.IndexOf("BuildItem(text", StringComparison.Ordinal);
+        int iInfoAction = infoBody.IndexOf("BuildItem(action", StringComparison.Ordinal);
+        Check(iInfoLead >= 0 && iInfoSpacer > iInfoLead && iInfoText > iInfoSpacer && iInfoAction > iInfoText,
+            "info row lays out lead -> spacer -> text -> action horizontally");
+        Check(infoBody.Contains("textMaxWidth: grow ? 168 : 280", StringComparison.Ordinal) &&
+              infoBody.Contains("actionMinWidth: 64", StringComparison.Ordinal),
+            "info row bounds match Hook grow text and Details button");
+
+        // Tiles: title, spacer, action, badge, caption in one horizontal row.
+        string tileBody = ExtractMethodBody(renderer, "private static FrameworkElement? BuildTileTemplate(");
+        int iTileTitle = tileBody.IndexOf("BuildSurfaceTitle(group, TileTitleMaxWidth)", StringComparison.Ordinal);
+        int iTileSpacer = tileBody.IndexOf("BuildSpacerElement(spacer", StringComparison.Ordinal);
+        int iTileAction = tileBody.IndexOf("BuildItem(action", StringComparison.Ordinal);
+        int iTileBadge = tileBody.IndexOf("BuildItem(badge)", StringComparison.Ordinal);
+        int iTileLabel = tileBody.IndexOf("BuildItem(label", StringComparison.Ordinal);
+        Check(iTileTitle >= 0 && iTileSpacer > iTileTitle && iTileAction > iTileSpacer &&
+              iTileBadge > iTileAction && iTileLabel > iTileBadge,
+            "tile templates lay out title -> spacer -> action -> badge -> caption horizontally");
+        Check(tileBody.Contains("double actionWidth = split ? 144 : 128;", StringComparison.Ordinal) &&
+              tileBody.Contains("BuildItem(action", StringComparison.Ordinal) &&
+              tileBody.Contains("BuildItem(badge)", StringComparison.Ordinal),
+            "action_tile and split_tile share the horizontal tile renderer");
+
+        // Split control: main + more in one frame with divider.
+        Check(renderer.Contains("splitGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });", StringComparison.Ordinal) &&
+              renderer.Contains("splitGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });", StringComparison.Ordinal) &&
+              renderer.Contains("divider.Width = 1;", StringComparison.Ordinal) &&
+              renderer.Contains("props.MoreGlyph", StringComparison.Ordinal) &&
+              renderer.Contains("props.EffectiveMoreEnabled", StringComparison.Ordinal),
+            "split button draws main and more segments in one bordered frame");
+
+        // Metadata head: localized template name + original id + id/title, bounded to two lines.
+        Check(renderer.Contains("L(ControlPreviewTemplates.LocalizationKey(entry.TemplateKind))", StringComparison.Ordinal) &&
+              renderer.Contains("ControlPreviewTemplates.TemplateId(entry.TemplateKind)", StringComparison.Ordinal) &&
+              renderer.Contains("L(\"cg_entry_identity_fmt\")", StringComparison.Ordinal) &&
+              renderer.Contains("L(\"cg_unknown_id\")", StringComparison.Ordinal) &&
+              renderer.Contains("maxLines: 2", StringComparison.Ordinal) &&
+              renderer.Contains("L(\"cg_draft_untitled\")", StringComparison.Ordinal) &&
+              renderer.Contains("L(\"cg_unnamed\")", StringComparison.Ordinal),
+            "metadata head shows localized template name, template id and bounded id/title");
+        Check(renderer.Contains("DraftStatusText(entry.DraftStatus)", StringComparison.Ordinal) &&
+              renderer.Contains("L(\"cg_draft_status_ready\")", StringComparison.Ordinal) &&
+              renderer.Contains("L(\"cg_draft_validation_fmt\")", StringComparison.Ordinal) &&
+              renderer.Contains("L(\"cg_draft_validation_none\")", StringComparison.Ordinal) &&
+              renderer.Contains("L(\"cg_draft_validation_ok\")", StringComparison.Ordinal) &&
+              renderer.Contains("L(\"cg_draft_validation_failed\")", StringComparison.Ordinal),
+            "draft metadata head shows status and validation result");
+        Check(renderer.Contains("NewText(identity, 12, SecondaryBrush(), maxLines: 2)", StringComparison.Ordinal) &&
+              renderer.Contains("TextTrimming.CharacterEllipsis", StringComparison.Ordinal),
+            "long id/title metadata is bounded with ellipsis");
+        Check(renderer.Contains("BuildProviderHeader", StringComparison.Ordinal) &&
+              !renderer.Contains("BuildProviderCard", StringComparison.Ordinal) &&
+              renderer.Contains("provider.Online ? L(\"cg_online\") : L(\"cg_offline\")", StringComparison.Ordinal),
+            "published provider heading is compact and online/offline aware");
+
+        // Pure model exposes template keys and fail-closed draft validation.
+        Check(model.Contains("ControlV4Validator.ValidateGroup(groupBytes)", StringComparison.Ordinal) &&
+              model.Contains("Utf8JsonWriter", StringComparison.Ordinal) &&
+              model.Contains("class ControlPreviewEntry", StringComparison.Ordinal) &&
+              model.Contains("class ControlPreviewGroup", StringComparison.Ordinal) &&
+              model.Contains("enum ControlPreviewSource", StringComparison.Ordinal),
+            "unified model holds entry/group/source and validates draft envelopes");
+        Check(renderer.Contains("maxLines: 1", StringComparison.Ordinal) &&
+              renderer.Contains("TextWrapping.Wrap", StringComparison.Ordinal) &&
+              renderer.Contains("wrap: lines > 1", StringComparison.Ordinal),
+            "preview text wraps or ellipsizes within its bounds");
+    }
+
+    private static void TestDraftSharedRendererContract()
+    {
+        string page = ReadSource("src/app-v3/Views/SliderAreaPage.xaml.cs");
+        string renderer = ReadSource("src/app-v3/Views/V4ReadOnlyRenderer.cs");
+        string loader = ReadSource("src/app-v3/Views/ControlDraftPreviewLoader.cs");
+
+        foreach (string removed in new[]
+                 {
+                     "BuildDraftCard", "BuildDraftItem", "BuildDraftSlider", "BuildDraftIcon",
+                     "BuildDraftText", "BuildDraftButton", "BuildDraftTrailingButton", "BuildDraftSpacer",
+                     "BuildDraftBadge", "DraftToneBrush", "ControlDraftPreviewModel", "ControlDraftPreviewKind",
+                 })
+        {
+            Check(!page.Contains(removed, StringComparison.Ordinal), "page dropped vertical draft primitive renderer: " + removed);
+            Check(!loader.Contains(removed, StringComparison.Ordinal), "loader dropped old draft preview model: " + removed);
+        }
+        string draftsState = ExtractMethodBody(page, "private void RenderDraftsState()");
+        Check(draftsState.Length > 0 &&
+              draftsState.Contains("foreach (ControlPreviewEntry entry in _draftEntries)", StringComparison.Ordinal) &&
+              draftsState.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry)", StringComparison.Ordinal) &&
+              !draftsState.Contains("draft.Items", StringComparison.Ordinal),
+            "draft section renders shared preview entries, not stacked primitives");
+        string refreshDrafts = ExtractMethodBody(page, "private async Task RefreshDraftsAsync(bool force)");
+        Check(refreshDrafts.Contains("ControlPreviewBuilder.FromDrafts(result.Drafts)", StringComparison.Ordinal),
+            "draft loader result is mapped through unified preview builder");
+
+        string liveRender = ExtractMethodBody(page, "private void RenderV4Live(V4LiveSnapshotView live)");
+        Check(liveRender.Length > 0 &&
+              liveRender.Contains("V4ReadOnlyRenderer.BuildProviderHeader(provider)", StringComparison.Ordinal) &&
+              liveRender.Contains("ControlPreviewBuilder.FromPublished(provider, group)", StringComparison.Ordinal) &&
+              liveRender.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry)", StringComparison.Ordinal) &&
+              !liveRender.Contains("BuildGroupCard", StringComparison.Ordinal),
+            "published section uses compact provider header and shared preview entries");
+
+        string entryMethod = ExtractMethodBody(renderer, "public static FrameworkElement BuildPreviewEntry(");
+        Check(entryMethod.Length > 0 &&
+              renderer.Contains("BuildPreviewEntry(ControlPreviewEntry entry)", StringComparison.Ordinal) &&
+              entryMethod.Contains("BuildMetadataHead(entry)", StringComparison.Ordinal) &&
+              entryMethod.Contains("BuildPreviewSurface(entry)", StringComparison.Ordinal),
+            "single BuildPreviewEntry renders every published/draft entry");
+        string surfaceMethod = ExtractMethodBody(renderer, "private static FrameworkElement BuildPreviewSurface(");
+        int failClosedIndex = surfaceMethod.IndexOf("if (!entry.Previewable)", StringComparison.Ordinal);
+        int templateIndex = surfaceMethod.IndexOf("ControlPreviewTemplateKind.SliderRow", StringComparison.Ordinal);
+        Check(failClosedIndex >= 0 && templateIndex > failClosedIndex &&
+              surfaceMethod.Contains("BuildUnavailableContent()", StringComparison.Ordinal) &&
+              surfaceMethod.Contains("BuildEmptyContent()", StringComparison.Ordinal),
+            "unpreviewable entries fail closed before any template layout is chosen");
+        Check(surfaceMethod.Contains("entry.TemplateKind switch", StringComparison.Ordinal) &&
+              !surfaceMethod.Contains("entry.Source == ControlPreviewSource.ReviewDraft", StringComparison.Ordinal),
+            "template layout selection is shared across sources and ignores draft/published origin");
+        foreach (string bodyName in new[] { "BuildSliderTemplate(", "BuildTileTemplate(", "BuildInfoTemplate(", "BuildSliderVisual(" })
+        {
+            string body = ExtractMethodBody(renderer, "private static FrameworkElement? " + bodyName);
+            if (body.Length == 0) body = ExtractMethodBody(renderer, "private static FrameworkElement " + bodyName);
+            Check(body.Length > 0 && !body.Contains("ReviewDraft", StringComparison.Ordinal) &&
+                  !body.Contains("Published", StringComparison.Ordinal),
+                "template visual has no source-specific branch: " + bodyName);
+        }
+        string unavailable = ExtractMethodBody(renderer, "private static FrameworkElement BuildUnavailableContent()");
+        Check(unavailable.Contains("L(\"cg_preview_unsupported\")", StringComparison.Ordinal) &&
+              unavailable.Contains("L(\"cg_preview_no_controls\")", StringComparison.Ordinal),
+            "unavailable draft surface shows localized unsupported/no-controls copy");
+        Check(renderer.Contains("L(\"cg_group_empty\")", StringComparison.Ordinal) &&
+              renderer.Contains("L(\"cg_preview_no_controls\")", StringComparison.Ordinal),
+            "valid empty group and fail-closed draft surface have localized empty copy");
+
+        // Legacy v2 fallback remains intact and readable.
+        foreach (string legacy in new[] { "RenderSnapshot(", "BuildGroupCard(", "BuildRow(", "BuildTile(", "V4ControlGroupDisplay.Legacy" })
+        {
+            Check(page.Contains(legacy, StringComparison.Ordinal), "legacy v2 fallback retained: " + legacy);
+        }
+    }
+
     // ------------------------------------------------------------------ live source assertions
     private static void TestLiveSourceContracts()
     {
@@ -815,8 +1383,12 @@ internal static class Program
         Check(page.Contains("V4LiveViewBuilder.Build(", StringComparison.Ordinal), "page builds safe live view");
         Check(page.Contains("V4LiveViewBuilder.ChooseDisplay(", StringComparison.Ordinal),
             "page uses v4/legacy priority decision");
-        Check(page.Contains("V4ReadOnlyRenderer.BuildProviderCard(", StringComparison.Ordinal),
-            "page renders live provider cards via static renderer");
+        Check(page.Contains("V4ReadOnlyRenderer.BuildProviderHeader(provider)", StringComparison.Ordinal) &&
+              page.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry)", StringComparison.Ordinal) &&
+              page.Contains("ControlPreviewBuilder.FromPublished(provider, group)", StringComparison.Ordinal),
+            "page renders live provider headers and preview entries via static renderer");
+        Check(page.Contains("ControlPreviewBuilder.FromDrafts(result.Drafts)", StringComparison.Ordinal),
+            "page maps drafts into the shared preview entry model");
         Check(page.Contains("CancellationTokenSource", StringComparison.Ordinal), "page uses cancellation token");
         Check(page.Contains("gen != _generation", StringComparison.Ordinal), "page guards stale generation");
         Check(page.Contains("_timer.Stop();", StringComparison.Ordinal), "page stops timer on leave");
@@ -830,9 +1402,12 @@ internal static class Program
         {
             Check(!page.Contains(forbidden, StringComparison.Ordinal), "page has no internal/write token: " + forbidden);
         }
-        Check(!Regex.IsMatch(page,
-                @"\bnew\s+(Button|ToggleButton|SplitButton|ToggleSwitch|Slider|CheckBox|RadioButton|HyperlinkButton)\b"),
-            "page creates no interactive preview control");
+        Check(Regex.Matches(page, @"\bnew\s+Button\b").Count == 1 &&
+              page.Contains("cg_deploy_button", StringComparison.Ordinal) &&
+              page.Contains("if (entry.CanApproveAndDeploy)", StringComparison.Ordinal) &&
+              !Regex.IsMatch(page,
+                  @"\bnew\s+(ToggleButton|SplitButton|ToggleSwitch|Slider|CheckBox|RadioButton|HyperlinkButton)\b"),
+            "page creates only the draft approval button outside the read-only preview surface");
 
         string builder = ReadSource("src/app-v3/Views/V4LiveViewBuilder.cs");
         foreach (string template in new[]
@@ -858,6 +1433,10 @@ internal static class Program
             "builder keeps authoritative state separate from pending");
         Check(builder.Contains("ControlV4Validator.ValidateGroup", StringComparison.Ordinal),
             "builder re-runs authoritative schema validation over DTO props");
+        Check(builder.Contains("BuildGroupForPreview", StringComparison.Ordinal) &&
+              builder.Contains("Id = providerId", StringComparison.Ordinal) &&
+              builder.Contains("Id = group.Id", StringComparison.Ordinal),
+            "builder exposes verified group projection and ids for preview metadata");
         Check(builder.Contains("seenProviderIds", StringComparison.Ordinal) &&
               builder.Contains("seenGroupIds", StringComparison.Ordinal),
             "builder rejects duplicate provider/group ids");
@@ -879,25 +1458,37 @@ internal static class Program
         {
             Check(renderer.Contains(kind, StringComparison.Ordinal), "renderer covers " + kind);
         }
-        foreach (string template in new[]
+        foreach (string templateBuilder in new[]
                  {
-                     "TemplateSliderRow", "TemplateSliderWithState", "TemplateActionTile",
-                     "TemplateSplitTile", "TemplateInfoRow",
+                     "BuildSliderTemplate(entry.Group, withState: false)",
+                     "BuildSliderTemplate(entry.Group, withState: true)",
+                     "BuildTileTemplate(entry.Group, split: false)",
+                     "BuildTileTemplate(entry.Group, split: true)",
+                     "BuildInfoTemplate(entry.Group)",
                  })
         {
-            Check(renderer.Contains(template, StringComparison.Ordinal), "renderer covers template " + template);
+            Check(renderer.Contains(templateBuilder, StringComparison.Ordinal), "renderer covers template " + templateBuilder);
         }
+        Check(renderer.Contains("ControlPreviewTemplateKind.SliderRow", StringComparison.Ordinal) &&
+              renderer.Contains("ControlPreviewTemplateKind.SliderWithState", StringComparison.Ordinal) &&
+              renderer.Contains("ControlPreviewTemplateKind.ActionTile", StringComparison.Ordinal) &&
+              renderer.Contains("ControlPreviewTemplateKind.SplitTile", StringComparison.Ordinal) &&
+              renderer.Contains("ControlPreviewTemplateKind.InfoRow", StringComparison.Ordinal),
+            "renderer covers all five shared template kinds");
         Check(renderer.Contains("IsSpacer", StringComparison.Ordinal) &&
               renderer.Contains("SpacerGrow", StringComparison.Ordinal) &&
               renderer.Contains("SpacerWidth", StringComparison.Ordinal),
             "renderer handles spacer metadata");
         Check(!Regex.IsMatch(renderer,
-                @"\bnew\s+(Button|ToggleButton|SplitButton|ToggleSplitButton|ToggleSwitch|Slider|CheckBox|RadioButton|HyperlinkButton|RepeatButton|AppBarButton|CommandBar)\b"),
+                @"\bnew\s+(Button|ToggleButton|SplitButton|ToggleSplitButton|ToggleSwitch|Slider|CheckBox|RadioButton|HyperlinkButton|RepeatButton|AppBarButton|CommandBar|ProgressRing|TextBox)\b"),
             "renderer creates no interactive control");
         Check(!Regex.IsMatch(renderer,
                 @"\b(Click|Tapped|DoubleTapped|PointerPressed|PointerReleased|PointerEntered|PointerExited|Checked|Unchecked|Toggled|ValueChanged)\s*\+="),
             "renderer subscribes to no event");
         Check(!Regex.IsMatch(renderer, @"\bCommand\s*="), "renderer binds no command");
+        Check(!Regex.IsMatch(renderer,
+                @"\bnew\s+(Button|ToggleButton|SplitButton|ToggleSwitch|Slider|CheckBox|RadioButton)\b"),
+            "preview surface uses no real clickable buttons or sliders");
         foreach (string forbidden in new[]
                  {
                      "HttpClient", "HttpRequestMessage", "WebRequest", "WebSocket", "Process.Start",
@@ -918,7 +1509,8 @@ internal static class Program
             "missing provider title renders localized unnamed fallback");
         Check(renderer.Contains("string.IsNullOrWhiteSpace(group.Title) ? L(\"cg_unnamed\")", StringComparison.Ordinal),
             "missing group title renders localized unnamed fallback");
-        Check(renderer.Contains("if (provider.Groups.Count == 0)", StringComparison.Ordinal) &&
+        Check(page.Contains("if (provider.Groups.Count == 0)", StringComparison.Ordinal) &&
+              page.Contains("V4ReadOnlyRenderer.BuildProviderEmptyNote()", StringComparison.Ordinal) &&
               renderer.Contains("L(\"cg_group_empty\")", StringComparison.Ordinal),
             "empty provider groups render localized empty fallback, not blank");
         Check(!renderer.Contains("DesiredToggle", StringComparison.Ordinal) &&
@@ -941,7 +1533,9 @@ internal static class Program
         Check(renderer.Contains("GridUnitType.Star", StringComparison.Ordinal) &&
               renderer.Contains("MinWidth = width", StringComparison.Ordinal),
             "grow spacer uses Grid star / min width");
-        Check(renderer.Contains("WrapPanel", StringComparison.Ordinal), "tile groups use WrapPanel");
+        Check(!renderer.Contains("WrapPanel", StringComparison.Ordinal) &&
+              renderer.Contains("BuildPreviewEntry(ControlPreviewEntry entry)", StringComparison.Ordinal),
+            "entries render in the vertical stack, not a tile WrapPanel");
         Check(renderer.Contains("CardBackgroundFillColorDefaultBrush", StringComparison.Ordinal) &&
               renderer.Contains("TextFillColorSecondaryBrush", StringComparison.Ordinal) &&
               renderer.Contains("AccentFillColorDefaultBrush", StringComparison.Ordinal),
@@ -977,21 +1571,27 @@ internal static class Program
             Check(renderer.Contains("\"" + key + "\"", StringComparison.Ordinal), "renderer uses theme key " + key);
         }
 
-        Check(renderer.Contains("private const double TileCardWidth = 300;", StringComparison.Ordinal) &&
-              renderer.Contains("private const double TileCardInnerWidth = 276;", StringComparison.Ordinal),
-            "tile logical width constants documented");
-        Check(renderer.Contains("card.Width = TileCardWidth;", StringComparison.Ordinal) &&
-              renderer.Contains("card.MaxWidth = TileCardWidth;", StringComparison.Ordinal),
-            "tile width is capped by MaxWidth without changing the 300-DIP roomy layout");
+        Check(renderer.Contains("private const double PreviewSurfaceWidth = 358;", StringComparison.Ordinal) &&
+              renderer.Contains("private const double PreviewSurfacePadding = 17;", StringComparison.Ordinal) &&
+              renderer.Contains("private const double PreviewContentWidth = 324;", StringComparison.Ordinal) &&
+              renderer.Contains("private const double TileSurfaceWidth = 300;", StringComparison.Ordinal),
+            "Control Center host width, padding, content width and tile width constants documented");
+        Check(renderer.Contains("grid.MaxWidth = PreviewContentWidth;", StringComparison.Ordinal),
+            "row templates stay within the 324-DIP content width");
+        Check(renderer.Contains("row.Width = TileSurfaceWidth;", StringComparison.Ordinal) &&
+              renderer.Contains("row.MaxWidth = TileSurfaceWidth;", StringComparison.Ordinal),
+            "tile rows are capped at 300 DIP inside the 358-DIP surface");
         Check(renderer.Contains("TextTrimming.CharacterEllipsis", StringComparison.Ordinal) &&
               renderer.Contains("block.MaxLines = lines;", StringComparison.Ordinal),
             "bounded multi-line text uses ellipsis when a max line count is supplied");
-        Check(Regex.Matches(renderer, @"maxLines:\s*2").Count >= 2,
-            "provider/group/tile titles are bounded to two lines");
-        Check(renderer.Contains("maxLines: props.MaxLines", StringComparison.Ordinal),
+        Check(renderer.Contains("NewText(identity, 12, SecondaryBrush(), maxLines: 2)", StringComparison.Ordinal),
+            "metadata identity is bounded to two lines with ellipsis");
+        Check(renderer.Contains("int lines = props.MaxLines is int max && max > 0 ? Math.Min(max, 3) : 1;", StringComparison.Ordinal) &&
+              renderer.Contains("maxWidth: maxWidth, maxLines: lines", StringComparison.Ordinal),
             "v4.text maxLines is forwarded to the bounded text helper");
-        Check(renderer.Contains("textMaxWidth: TileCardInnerWidth", StringComparison.Ordinal),
-            "tile label is constrained to inner card width");
+        Check(renderer.Contains("BuildSurfaceTitle(group, RowTitleMaxWidth)", StringComparison.Ordinal) &&
+              renderer.Contains("BuildSurfaceTitle(group, TileTitleMaxWidth)", StringComparison.Ordinal),
+            "row/tile surface titles are bounded like the Hook");
         Check(renderer.Contains("RowSpacerMaxWidth = 64", StringComparison.Ordinal) &&
               renderer.Contains("TileSpacerMaxWidth = 32", StringComparison.Ordinal),
             "large legal spacers are capped in rows/tiles to avoid horizontal clipping");
@@ -999,7 +1599,7 @@ internal static class Program
               renderer.Contains("if (double.IsFinite(maxWidth) && maxWidth >= 0 && width > maxWidth) width = maxWidth;",
                   StringComparison.Ordinal),
             "spacer render width is clamped and viewport-bounded");
-        Check(renderer.Contains("textMaxWidth: grow ? 276 : 360", StringComparison.Ordinal),
+        Check(renderer.Contains("textMaxWidth: grow ? 168 : 280", StringComparison.Ordinal),
             "grow info rows use a bounded text width at 640-DIP content width");
         Check(renderer.Contains("maxWidth: statusMaxWidth", StringComparison.Ordinal),
             "status text is bounded by its host column instead of overflowing tiles");
@@ -1011,8 +1611,9 @@ internal static class Program
         Check(!Regex.IsMatch(xaml, @"\bWidth=""[0-9]"), "page XAML has no fixed numeric widths");
         string page = ReadSource("src/app-v3/Views/SliderAreaPage.xaml.cs");
         Check(page.Contains("SaGroupsPanel", StringComparison.Ordinal) &&
-              page.Contains("V4ReadOnlyRenderer.BuildProviderCard(provider)", StringComparison.Ordinal),
-            "page hosts live cards in the stretchable vertical panel");
+              page.Contains("V4ReadOnlyRenderer.BuildProviderHeader(provider)", StringComparison.Ordinal) &&
+              page.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry)", StringComparison.Ordinal),
+            "page hosts compact provider headings and preview entries in the stretchable vertical panel");
     }
 
     private static void TestThemeRuntimeRefresh()
@@ -1119,6 +1720,7 @@ internal static class Program
         string[] pureFiles =
         {
             "src/app-v3/Views/V4LiveViewBuilder.cs",
+            "src/app-v3/Views/ControlPreviewModel.cs",
             "src/app-v3/Views/V4ReadOnlyRenderer.cs",
             "src/app-v3/Views/ControlDraftPreviewLoader.cs",
         };
@@ -1159,6 +1761,15 @@ internal static class Program
               !loader.Contains("ex.ToString", StringComparison.Ordinal),
             "loader maps every failure to a generic error without exception text");
 
+        string model = ReadSource("src/app-v3/Views/ControlPreviewModel.cs");
+        Check(model.Contains("Utf8JsonWriter", StringComparison.Ordinal) &&
+              !model.Contains("JsonDocument.Parse", StringComparison.Ordinal) &&
+              !model.Contains("JsonSerializer.Deserialize", StringComparison.Ordinal),
+            "unified model serializes draft props strictly instead of parsing raw JSON");
+        Check(model.Contains("ControlV4Validator.ValidateGroup(groupBytes)", StringComparison.Ordinal) &&
+              model.Contains("validationOk != false", StringComparison.Ordinal),
+            "unified draft mapping never bypasses the authoritative validator or failed validation");
+
         string page = ReadSource("src/app-v3/Views/SliderAreaPage.xaml.cs");
         string[] forbiddenPage =
         {
@@ -1183,9 +1794,11 @@ internal static class Program
         Check(page.Contains("if (gen == _draftsGeneration) _draftsRefreshing = false;", StringComparison.Ordinal),
             "stale draft refresh generation cannot clear a newer page refresh guard");
         var subscriptions = Regex.Matches(page, @"\b(?:Loaded|Unloaded|_timer\.Tick|ActualThemeChanged)\s*\+=");
-        Check(subscriptions.Count == 4 &&
-              Regex.Matches(page, @"\+=").Count == 4,
-            "page subscribes only to Loaded/Unloaded/timer.Tick/ActualThemeChanged (plus two XAML chrome clicks)");
+        var approvalSubscriptions = Regex.Matches(page,
+            @"\b(?:approveButton\.Click|providerCombo\.SelectionChanged|providerIdBox\.TextChanged|dialog\.PrimaryButtonClick)\s*\+=");
+        Check(subscriptions.Count == 4 && approvalSubscriptions.Count == 4 &&
+              Regex.Matches(page, @"\+=").Count == subscriptions.Count + approvalSubscriptions.Count,
+            "page subscribes only to lifecycle, approval button and approval dialog handlers");
         Check(!page.Contains("StateRev", StringComparison.Ordinal) &&
               !page.Contains("AckOpId", StringComparison.Ordinal) &&
               !page.Contains(".Seq", StringComparison.Ordinal) &&
@@ -1210,6 +1823,7 @@ internal static class Program
             "src/app-v3/Views/SliderAreaPage.xaml",
             "src/app-v3/Views/SliderAreaPage.xaml.cs",
             "src/app-v3/Views/V4LiveViewBuilder.cs",
+            "src/app-v3/Views/ControlPreviewModel.cs",
             "src/app-v3/Views/V4ReadOnlyRenderer.cs",
             "src/app-v3/Views/ControlDraftPreviewLoader.cs",
             "src/app-v3/Views/AboutPage.xaml",
@@ -1229,7 +1843,8 @@ internal static class Program
         string[] codeFiles =
         {
             "src/app-v3/Views/SliderAreaPage.xaml.cs", "src/app-v3/Views/V4LiveViewBuilder.cs",
-            "src/app-v3/Views/V4ReadOnlyRenderer.cs", "src/app-v3/Views/ControlDraftPreviewLoader.cs",
+            "src/app-v3/Views/ControlPreviewModel.cs", "src/app-v3/Views/V4ReadOnlyRenderer.cs",
+            "src/app-v3/Views/ControlDraftPreviewLoader.cs",
             "src/app-v3/Views/McpPage.xaml.cs", "src/app-v3/Views/AboutPage.xaml.cs",
         };
         foreach (string file in codeFiles)
@@ -1293,6 +1908,20 @@ internal static class Program
         }
         Loc.SetLanguage(Loc.ZhCn);
 
+        // Template-type keys are resolved indirectly through ControlPreviewTemplates.
+        foreach (ControlPreviewTemplateKind kind in Enum.GetValues<ControlPreviewTemplateKind>())
+        {
+            string key = ControlPreviewTemplates.LocalizationKey(kind);
+            Loc.SetLanguage(Loc.EnUs);
+            string enName = Loc.T(key);
+            Check(enName.Length > 0 && enName != key && !Regex.IsMatch(enName, "[\u4e00-\u9fff]"),
+                "English template name resolves without CJK: " + key);
+            Loc.SetLanguage(Loc.ZhCn);
+            string zhName = Loc.T(key);
+            Check(zhName.Length > 0 && zhName != key, "Chinese template name resolves: " + key);
+        }
+        Loc.SetLanguage(Loc.ZhCn);
+
         // About page stays completely blank and carries no origin/license/attribution.
         string aboutXaml = ReadSource("src/app-v3/Views/AboutPage.xaml");
         string aboutCode = ReadSource("src/app-v3/Views/AboutPage.xaml.cs");
@@ -1346,49 +1975,50 @@ internal static class Program
 
             ControlDraftPreviewItem fixedDraft = loaded.Drafts.Single(d => d.Id == "fixed");
             Check(fixedDraft.Items.Count == 2, "fixed draft has slider + spacer");
-            var fixedNode = ControlDraftPreviewModel.Describe(fixedDraft.Items.Single(i => i.Kind == "v4.spacer"));
-            Check(fixedNode.Kind == ControlDraftPreviewKind.Spacer && fixedNode.IsSpacer,
-                "fixed draft item mapped to Spacer, not placeholder");
-            Check(fixedNode.Visible && fixedNode.SpacerWidth == 18 && !fixedNode.SpacerGrow,
+            ControlPreviewEntry fixedEntry = ControlPreviewBuilder.FromDraft(fixedDraft);
+            Check(fixedEntry.Previewable && fixedEntry.TemplateKind == ControlPreviewTemplateKind.SliderRow,
+                "fixed draft maps to a previewable shared slider row entry");
+            V4LiveItemView fixedSpacer = fixedEntry.Items.Single(i => i.Slot == "spacer");
+            Check(fixedSpacer.IsSpacer, "fixed draft item mapped to spacer, not placeholder");
+            Check(fixedSpacer.Visible && fixedSpacer.SpacerWidth == 18 && !fixedSpacer.SpacerGrow,
                 "fixed spacer width/grow metadata");
-            var sliderNode = ControlDraftPreviewModel.Describe(fixedDraft.Items.Single(i => i.Kind == "v4.slider"));
-            Check(sliderNode.Kind == ControlDraftPreviewKind.Slider, "slider mapping unchanged");
+            V4LiveItemView sliderItem = fixedEntry.Items.Single(i => i.Slot == "main");
+            Check(sliderItem.Kind == "v4.slider" && sliderItem.AuthoritativeSliderValue == 40 &&
+                  sliderItem.AuthoritativeSliderText == "40%", "slider mapping uses authoritative value/unit");
 
             ControlDraftPreviewItem growDraft = loaded.Drafts.Single(d => d.Id == "grow");
-            var growNode = ControlDraftPreviewModel.Describe(growDraft.Items.Single(i => i.Kind == "v4.spacer"));
-            Check(growNode.Kind == ControlDraftPreviewKind.Spacer && growNode.Visible &&
-                  growNode.SpacerGrow && growNode.SpacerWidth == 0, "grow spacer metadata");
+            ControlPreviewEntry growEntry = ControlPreviewBuilder.FromDraft(growDraft);
+            V4LiveItemView growSpacer = growEntry.Items.Single(i => i.Slot == "spacer");
+            Check(growEntry.Previewable && growSpacer.IsSpacer && growSpacer.Visible &&
+                  growSpacer.SpacerGrow && growSpacer.SpacerWidth == 0, "grow spacer metadata");
 
             ControlDraftPreviewItem hiddenDraft = loaded.Drafts.Single(d => d.Id == "hidden");
-            var hiddenNode = ControlDraftPreviewModel.Describe(hiddenDraft.Items.Single(i => i.Kind == "v4.spacer"));
-            Check(hiddenNode.Kind == ControlDraftPreviewKind.Spacer && !hiddenNode.Visible,
+            ControlPreviewEntry hiddenEntry = ControlPreviewBuilder.FromDraft(hiddenDraft);
+            V4LiveItemView hiddenSpacer = hiddenEntry.Items.Single(i => i.Slot == "spacer");
+            Check(hiddenEntry.Previewable && hiddenSpacer.IsSpacer && !hiddenSpacer.Visible,
                 "visible=false draft spacer hidden");
-            Check(ControlDraftPreviewModel.Describe(hiddenDraft.Items.Single(i => i.Kind == "v4.spacer")).SpacerWidth == 14,
+            Check(hiddenSpacer.SpacerWidth == 14,
                 "hidden spacer still blank metadata");
 
             ControlDraftLoadResult unchanged = ControlDraftPreviewLoader.Load(loaded.Signature, root);
             Check(!unchanged.Changed && unchanged.State == ControlDraftLoadState.Loaded,
                 "unchanged signature reuses loader state");
 
-            var expected = new (string Kind, ControlDraftPreviewKind Expected)[]
+            // All five templates map through the shared model; bad primitives do not.
+            IReadOnlyList<ControlPreviewEntry> mapped = ControlPreviewBuilder.FromDrafts(new[]
             {
-                ("v4.button", ControlDraftPreviewKind.Button),
-                ("v4.state_button", ControlDraftPreviewKind.StateButton),
-                ("v4.split_state_button", ControlDraftPreviewKind.SplitButton),
-                ("v4.icon", ControlDraftPreviewKind.Icon),
-                ("v4.text", ControlDraftPreviewKind.Text),
-                ("v4.slider", ControlDraftPreviewKind.Slider),
-                ("v4.slider_trailing_button", ControlDraftPreviewKind.TrailingButton),
-                ("v4.spacer", ControlDraftPreviewKind.Spacer),
-                ("v4.unknown", ControlDraftPreviewKind.Unsupported),
-            };
-            foreach (var (kind, wanted) in expected)
+                ValidSliderRowDraft(), ValidSliderWithStateDraft(), ValidActionTileDraft(),
+                ValidSplitTileDraft(), ValidInfoRowDraft(),
+            });
+            Check(mapped.Count == 5 && mapped.All(e => e.Previewable), "all five draft templates map through shared model");
+            var allKinds = mapped.SelectMany(e => e.Items).Select(i => i.Kind).ToHashSet(StringComparer.Ordinal);
+            foreach (string kind in new[]
+                     {
+                         "v4.button", "v4.state_button", "v4.split_state_button", "v4.icon",
+                         "v4.text", "v4.slider", "v4.slider_trailing_button", "v4.spacer",
+                     })
             {
-                var node = ControlDraftPreviewModel.Describe(new ControlDraftItem
-                {
-                    Id = "item", Slot = "main", Kind = kind, Props = new ControlPropsV4(),
-                });
-                Check(node.Kind == wanted, "draft mapping for " + kind);
+                Check(allKinds.Contains(kind), "unified draft mapping covers primitive " + kind);
             }
         }
         finally
@@ -1428,47 +2058,55 @@ internal static class Program
     private static void TestDraftSourceContract()
     {
         string loader = ReadSource("src/app-v3/Views/ControlDraftPreviewLoader.cs");
-        Check(loader.Contains("\"v4.spacer\" => ControlDraftPreviewKind.Spacer", StringComparison.Ordinal),
-            "loader model classifies spacer explicitly");
-        Check(loader.Contains("SpacerGrow = props.EffectiveGrow", StringComparison.Ordinal),
-            "loader model carries grow");
+        Check(!loader.Contains("ControlDraftPreviewKind", StringComparison.Ordinal) &&
+              !loader.Contains("ControlDraftPreviewModel", StringComparison.Ordinal) &&
+              loader.Contains("internal sealed class ControlDraftPreviewItem", StringComparison.Ordinal),
+            "loader keeps only immutable draft records for the shared preview model");
 
         string page = ReadSource("src/app-v3/Views/SliderAreaPage.xaml.cs");
-        string buildItem = ExtractMethodBody(page, "private FrameworkElement? BuildDraftItem(");
-        Check(buildItem.Length > 0, "BuildDraftItem method found");
-        Check(buildItem.Contains("ControlDraftPreviewModel.Describe(item)", StringComparison.Ordinal),
-            "draft item uses preview model");
-        foreach (string call in new[]
+        foreach (string removed in new[]
                  {
-                     "BuildDraftSlider(p)", "BuildDraftIcon(p)", "BuildDraftText(p)",
-                     "BuildDraftButton(\"v4.button\", p)", "BuildDraftButton(\"v4.state_button\", p)",
-                     "BuildDraftButton(\"v4.split_state_button\", p)", "BuildDraftTrailingButton(p)",
+                     "private FrameworkElement? BuildDraftItem(", "BuildDraftSlider(", "BuildDraftIcon(",
+                     "BuildDraftText(", "BuildDraftButton(", "BuildDraftTrailingButton(", "BuildDraftSpacer(",
+                     "ControlDraftPreviewModel", "ControlDraftPreviewKind",
                  })
         {
-            Check(buildItem.Contains(call, StringComparison.Ordinal), "other draft primitive kept: " + call);
+            Check(!page.Contains(removed, StringComparison.Ordinal),
+                "draft section no longer uses vertical primitive renderer: " + removed);
         }
-        Check(buildItem.Contains("case ControlDraftPreviewKind.Spacer: return BuildDraftSpacer(node);",
-                StringComparison.Ordinal),
-            "draft spacer dispatches to blank spacer builder");
-        Check(buildItem.IndexOf("case ControlDraftPreviewKind.Spacer:", StringComparison.Ordinal) <
-              buildItem.IndexOf("default:", StringComparison.Ordinal),
-            "draft spacer is not routed through unsupported placeholder");
+        string draftsRender = ExtractMethodBody(page, "private void RenderDraftsState()");
+        Check(draftsRender.Length > 0 &&
+              draftsRender.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry)", StringComparison.Ordinal),
+            "draft section uses the shared template preview renderer");
 
-        string spacerBody = ExtractMethodBody(page, "private static FrameworkElement BuildDraftSpacer(");
-        Check(spacerBody.Length > 0, "BuildDraftSpacer method found");
-        Check(spacerBody.Contains("GridUnitType.Star", StringComparison.Ordinal),
-            "draft grow spacer uses Grid star column");
-        Check(spacerBody.Contains("Microsoft.UI.Colors.Transparent", StringComparison.Ordinal),
-            "draft spacer is transparent");
-        Check(spacerBody.Contains("IsHitTestVisible = false", StringComparison.Ordinal) &&
-              spacerBody.Contains("IsTabStop = false", StringComparison.Ordinal),
-            "draft spacer non-interactive");
+        string renderer = ReadSource("src/app-v3/Views/V4ReadOnlyRenderer.cs");
+        string spacerBody = ExtractMethodBody(renderer, "private static FrameworkElement? BuildSpacerElement(");
+        Check(spacerBody.Length > 0, "shared BuildSpacerElement method found");
+        Check(spacerBody.Contains("if (!spacer.Visible || !spacer.IsSpacer) return null;", StringComparison.Ordinal),
+            "hidden or non-spacer items render nothing");
+        Check(spacerBody.Contains("Math.Clamp(spacer.SpacerWidth, 0, 480)", StringComparison.Ordinal) &&
+              spacerBody.Contains("if (double.IsFinite(maxWidth) && maxWidth >= 0 && width > maxWidth) width = maxWidth;",
+                  StringComparison.Ordinal),
+            "spacer width is clamped and viewport-bounded");
+        Check(spacerBody.Contains("if (spacer.SpacerGrow)", StringComparison.Ordinal) &&
+              spacerBody.Contains("blank.MinWidth = width;", StringComparison.Ordinal) &&
+              spacerBody.Contains("blank.Width = width;", StringComparison.Ordinal),
+            "grow spacer uses star-column minimum width and fixed spacer uses exact width");
+        Check(spacerBody.Contains("HorizontalAlignment = HorizontalAlignment.Stretch", StringComparison.Ordinal) &&
+              spacerBody.Contains("VerticalAlignment = VerticalAlignment.Stretch", StringComparison.Ordinal),
+            "grow spacer stretches through its Grid star column");
         Check(!spacerBody.Contains("TextBlock", StringComparison.Ordinal) &&
               !spacerBody.Contains(".Text", StringComparison.Ordinal) &&
               !spacerBody.Contains("cg_draft_unsupported", StringComparison.Ordinal) &&
-              !spacerBody.Contains("L(", StringComparison.Ordinal) &&
-              !spacerBody.Contains("\"spacer\"", StringComparison.Ordinal),
-            "draft spacer renders no placeholder text");
+              !spacerBody.Contains("L(", StringComparison.Ordinal),
+            "spacer renders no placeholder text");
+        string sliderBody = ExtractMethodBody(renderer, "private static FrameworkElement? BuildSliderTemplate(");
+        string tileBody = ExtractMethodBody(renderer, "private static FrameworkElement? BuildTileTemplate(");
+        string infoBody = ExtractMethodBody(renderer, "private static FrameworkElement? BuildInfoTemplate(");
+        Check(sliderBody.Contains("grow ? new GridLength(1, GridUnitType.Star) : GridLength.Auto", StringComparison.Ordinal) &&
+              tileBody.Contains("grow ? new GridLength(1, GridUnitType.Star) : GridLength.Auto", StringComparison.Ordinal) &&
+              infoBody.Contains("grow ? new GridLength(1, GridUnitType.Star) : GridLength.Auto", StringComparison.Ordinal),
+            "all template layouts use a star column for grow spacers");
 
         string renderDrafts = ExtractMethodBody(page, "private void RenderDraftsState()");
         Check(renderDrafts.Length > 0, "RenderDraftsState method found");
@@ -1478,7 +2116,7 @@ internal static class Program
             "draft loading/empty/error states use localized copy");
         Check(renderDrafts.Contains("SaDraftsPanel.Children.Clear();", StringComparison.Ordinal) &&
               renderDrafts.Contains("if (_draftState != ControlDraftLoadState.Loaded) return;", StringComparison.Ordinal),
-            "non-loaded draft states clear previous cards before returning");
+            "non-loaded draft states clear previous entries before returning");
         Check(!renderDrafts.Contains("Exception", StringComparison.Ordinal) &&
               !renderDrafts.Contains(".Message", StringComparison.Ordinal) &&
               !renderDrafts.Contains("Path", StringComparison.Ordinal),
@@ -1487,8 +2125,8 @@ internal static class Program
         string refreshDrafts = ExtractMethodBody(page, "private async Task RefreshDraftsAsync(bool force)");
         Check(refreshDrafts.Length > 0, "RefreshDraftsAsync method found");
         Check(refreshDrafts.Contains("_draftState = ControlDraftLoadState.Error;", StringComparison.Ordinal) &&
-              refreshDrafts.Contains("_draftItems = Array.Empty<ControlDraftPreviewItem>();", StringComparison.Ordinal),
-            "draft refresh failure resets to generic Error with no cards");
+              refreshDrafts.Contains("_draftEntries = Array.Empty<ControlPreviewEntry>();", StringComparison.Ordinal),
+            "draft refresh failure resets to generic Error with no entries");
         Check(!refreshDrafts.Contains("result.Message", StringComparison.Ordinal) &&
               !refreshDrafts.Contains("ex.Message", StringComparison.Ordinal),
             "draft refresh does not surface loader/exception messages");
@@ -1662,6 +2300,89 @@ internal static class Program
         process.WaitForExit();
         if (process.ExitCode != 0)
             throw new Exception("icacls failed: " + stdout + " " + stderr);
+    }
+
+    // ------------------------------------------------------------------ lifecycle
+    private static void TestLifecycleThinAppContract()
+    {
+        string app = ReadSource("src/app-v3/App.xaml.cs");
+        Check(!app.Contains("StartupService", StringComparison.Ordinal) &&
+              !app.Contains("SetAutoStart", StringComparison.Ordinal),
+            "thin app: App startup never registers App autostart");
+        Check(Regex.Matches(app, @"\bInjector\.StartWatching\(\)").Count == 1 &&
+              Regex.IsMatch(app, @"if\s*\(LegacyInjectorActive\)\s*\{\s*Injector\.StartWatching\(\);"),
+            "thin app: App does not start legacy Hook injector by default");
+        Check(app.Contains("HubLifecycle", StringComparison.Ordinal) &&
+              app.Contains("LegacyInjectorActive", StringComparison.Ordinal),
+            "thin app: App wires the native Hub lifecycle and legacy flag");
+
+        string cfg = ReadSource("src/app-v3/Models/AppConfig.cs");
+        Check(Regex.IsMatch(cfg, @"MinimizeToTray\s*\{\s*get;\s*set;\s*\}\s*=\s*false;") &&
+              Regex.IsMatch(cfg, @"ShowTrayIcon\s*\{\s*get;\s*set;\s*\}\s*=\s*false;"),
+            "thin app: config defaults non-resident and tray-hidden");
+
+        string overview = ReadSource("src/app-v3/Views/OverviewPage.xaml.cs");
+        string overviewXaml = ReadSource("src/app-v3/Views/OverviewPage.xaml");
+        Check(overview.Contains("App.HubLifecycle.RefreshAsync()", StringComparison.Ordinal) &&
+              overview.Contains("App.HubLifecycle.StartAsync()", StringComparison.Ordinal) &&
+              overview.Contains("App.HubLifecycle.SetAutostartAsync(", StringComparison.Ordinal),
+            "thin app: overview refreshes, starts Hub and toggles Hub autostart");
+        Check(overview.Contains("App.LegacyInjectorActive", StringComparison.Ordinal) &&
+              Regex.Matches(overview, @"\bDetachTakeoverAsync\(\)").Count == 1 &&
+              Regex.Matches(overview, @"\bResetAndReconnectAsync\(\)").Count == 1,
+            "thin app: native Hub path does not kill or reconnect Hub-managed ShellHost");
+        Check(overview.Contains("HubLifecycleRules.MapHookState(", StringComparison.Ordinal) &&
+              overview.Contains("hub_mcp_note", StringComparison.Ordinal) &&
+              overview.Contains("hub_legacy_hint", StringComparison.Ordinal) &&
+              overview.Contains("hub_exe_missing", StringComparison.Ordinal),
+            "thin app: overview uses localized Hub/hook status and user-facing hints");
+        Check(!overview.Contains("manageToken", StringComparison.Ordinal) &&
+              !overview.Contains("readToken", StringComparison.Ordinal) &&
+              !overview.Contains("bridgeToken", StringComparison.Ordinal) &&
+              !overviewXaml.Contains("token", StringComparison.OrdinalIgnoreCase),
+            "thin app: overview exposes no tokens");
+        Check(overviewXaml.Contains("x:Name=\"HubStatusText\"", StringComparison.Ordinal) &&
+              overviewXaml.Contains("x:Name=\"StartHubBtn\"", StringComparison.Ordinal) &&
+              overviewXaml.Contains("x:Name=\"HubAutostartCheck\"", StringComparison.Ordinal),
+            "thin app: overview XAML has background-service status/start/autostart");
+        Check(!Regex.IsMatch(overview, "[\u4e00-\u9fff]"), "thin app: OverviewPage code has no hard-coded CJK");
+
+        string lifecycle = ReadSource("src/app-v3/Services/HubLifecycleService.cs");
+        Check(lifecycle.Contains("BackgroundArgument = \"--background\"", StringComparison.Ordinal) &&
+              lifecycle.Contains("Arguments = BackgroundArgument", StringComparison.Ordinal) &&
+              lifecycle.Contains("UseShellExecute = false", StringComparison.Ordinal) &&
+              lifecycle.Contains("CreateNoWindow = true", StringComparison.Ordinal),
+            "thin app: Hub start uses detached --background with no shell/window");
+        Check(!lifecycle.Contains("Kill(", StringComparison.Ordinal) &&
+              !lifecycle.Contains("Console.Write", StringComparison.Ordinal) &&
+              !lifecycle.Contains("--port", StringComparison.Ordinal) &&
+              !lifecycle.Contains("--state-dir", StringComparison.Ordinal),
+            "thin app: Hub lifecycle never kills, never logs, never passes port/state-dir");
+        Check(lifecycle.Contains("\"install\"") && lifecycle.Contains("\"remove\"") && lifecycle.Contains("\"status\"") &&
+              lifecycle.Contains("autostart"),
+            "thin app: Hub lifecycle toggles per-user autostart via Hub CLI");
+
+        string settings = ReadSource("src/app-v3/Views/SettingsPage.xaml.cs");
+        Check(settings.Contains("HubAutoStartToggle", StringComparison.Ordinal) &&
+              Regex.Matches(settings, @"StartupService\.SetAutoStart\(").Count == 1,
+            "thin app: settings has Hub autostart and keeps App autostart explicit-only");
+
+        string hubProgram = ReadSource("src/hub-native/WinControlBar.Hub/Program.cs");
+        int autostart = hubProgram.IndexOf("return RunAutostart(args);", StringComparison.Ordinal);
+        int parse = hubProgram.IndexOf("HubCommandLine.Parse(args)", StringComparison.Ordinal);
+        Check(autostart > 0 && parse > autostart &&
+              hubProgram.Contains("AutostartService.CreateCurrentUser(stateDir)", StringComparison.Ordinal),
+            "thin app: Hub Program handles autostart CLI before normal startup");
+        string format = ExtractMethodBody(hubProgram, "public static string FormatAutostartState(");
+        Check(format.Length > 0 && !format.Contains("Command", StringComparison.Ordinal),
+            "thin app: Hub autostart CLI output contains no command path");
+
+        string aboutXaml = ReadSource("src/app-v3/Views/AboutPage.xaml");
+        string aboutCode = ReadSource("src/app-v3/Views/AboutPage.xaml.cs");
+        Check(aboutXaml.Contains("<Grid x:Name=\"AboutRoot\" />", StringComparison.Ordinal) &&
+              !aboutCode.Contains("Text =", StringComparison.Ordinal) &&
+              !aboutCode.Contains("Loc.", StringComparison.Ordinal),
+            "thin app: About remains blank");
     }
 
     // ------------------------------------------------------------------ helpers

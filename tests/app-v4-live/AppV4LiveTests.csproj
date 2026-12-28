@@ -15,6 +15,7 @@
     <Compile Include="..\..\src\app-v3\Services\Loc.cs" Link="Services\Loc.cs" />
     <Compile Include="..\..\src\app-v3\Drafting\ControlGroupDraftStore.cs" Link="Drafting\ControlGroupDraftStore.cs" />
     <Compile Include="..\..\src\app-v3\Views\V4LiveViewBuilder.cs" Link="Views\V4LiveViewBuilder.cs" />
+    <Compile Include="..\..\src\app-v3\Views\ControlPreviewModel.cs" Link="Views\ControlPreviewModel.cs" />
     <Compile Include="..\..\src\app-v3\Views\ControlDraftPreviewLoader.cs" Link="Views\ControlDraftPreviewLoader.cs" />
   </ItemGroup>
 </Project>

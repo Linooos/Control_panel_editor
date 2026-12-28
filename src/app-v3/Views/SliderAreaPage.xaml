@@ -19,7 +19,7 @@
                 </StackPanel>
             </Border>
 
-            <StackPanel x:Name="SaGroupsPanel" Spacing="14" />
+            <StackPanel x:Name="SaGroupsPanel" Spacing="18" />
             <TextBlock x:Name="SaTruncatedText" Visibility="Collapsed" TextWrapping="Wrap"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <TextBlock x:Name="SaPreviewNote" TextWrapping="Wrap" FontSize="12"
@@ -39,7 +39,9 @@
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <TextBlock x:Name="SaDraftsStateText" TextWrapping="Wrap"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <StackPanel x:Name="SaDraftsPanel" Spacing="10" />
+                <TextBlock x:Name="SaDeployStatusText" Visibility="Collapsed" TextWrapping="Wrap"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <StackPanel x:Name="SaDraftsPanel" Spacing="14" />
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

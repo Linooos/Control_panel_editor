@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>AppV4LifecycleTests</AssemblyName>
+    <RootNamespace>AppV4LifecycleTests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="..\..\src\app-v3\Models\AppConfig.cs" Link="Models\AppConfig.cs" />
+    <Compile Include="..\..\src\app-v3\Services\ConfigService.cs" Link="Services\ConfigService.cs" />
+    <Compile Include="..\..\src\app-v3\Services\Loc.cs" Link="Services\Loc.cs" />
+    <Compile Include="..\..\src\app-v3\Validation\ControlV4Validator.cs" Link="Validation\ControlV4Validator.cs" />
+    <Compile Include="..\..\src\app-v3\Services\HubControlClient.cs" Link="Services\HubControlClient.cs" />
+    <Compile Include="..\..\src\app-v3\Services\HubLifecycleService.cs" Link="Services\HubLifecycleService.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\hub-native\WinControlBar.Hub\WinControlBar.Hub.csproj" />
+  </ItemGroup>
+</Project>

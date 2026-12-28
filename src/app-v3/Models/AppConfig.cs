@@ -71,10 +71,17 @@ public sealed class AppConfig
     public List<string> TileOrder { get; set; } = new();
 
     [JsonPropertyName("minimizeToTray")]
-    public bool MinimizeToTray { get; set; } = true;
+    // Thin App lifecycle: closing the window exits by default. Only an explicit
+    // legacy "keep running in background" choice opts into tray residency.
+    public bool MinimizeToTray { get; set; } = false;
 
     [JsonPropertyName("showTrayIcon")]
-    public bool ShowTrayIcon { get; set; } = true;
+    public bool ShowTrayIcon { get; set; } = false;
+
+    // User preference for the native Hub's per-user sign-in startup. The Hub CLI
+    // is invoked only after an explicit start / toggle, never by this model.
+    [JsonPropertyName("hubAutoStart")]
+    public bool HubAutoStart { get; set; } = true;
 
     [JsonPropertyName("rememberScrollPosition")]
     public bool RememberScrollPosition { get; set; } = false;

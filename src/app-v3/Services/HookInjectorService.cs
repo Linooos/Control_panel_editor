@@ -22,6 +22,7 @@ public sealed class HookInjectorService : IDisposable
     private int _attachedPid;
     private string _attachedProcessName = "";
     private string _statusMessage = Loc.T("status_waiting");
+    private int _watchingStarted;
 
     private int _lastExplorerPid;
     private readonly List<DateTime> _explorerRestarts = new();
@@ -47,6 +48,7 @@ public sealed class HookInjectorService : IDisposable
 
     public void StartWatching()
     {
+        if (Interlocked.Exchange(ref _watchingStarted, 1) != 0) return;
         _ = Task.Run(WatchLoopAsync);
     }
 

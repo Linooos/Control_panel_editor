@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Microsoft.UI.Xaml.Shapes;
 using WinControlBar.App.Services;
 
 namespace WinControlBar.App.Views;
@@ -27,15 +28,25 @@ public sealed class PreviewTileItem
 public sealed partial class OverviewPage : Page
 {
     private readonly ObservableCollection<PreviewTileItem> _previewItems = new();
+    private readonly DispatcherTimer _hubTimer;
+    private HubServiceSnapshot _hubSnapshot = new();
     private bool _initializing;
     private bool _isCompactLayout;
     private bool _savingOrder;
     private bool _themeSubscribed;
+    private bool _hubLoaded;
+    private bool _hubBusy;
+    private bool _hubRefreshing;
+    private bool _hubInitializing;
+    private bool _startFailed;
+    private bool _autostartError;
 
     public OverviewPage()
     {
         InitializeComponent();
         PreviewGridView.ItemsSource = _previewItems;
+        _hubTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _hubTimer.Tick += HubTimer_Tick;
         Loaded += OverviewPage_Loaded;
         Unloaded += OverviewPage_Unloaded;
     }
@@ -53,6 +64,9 @@ public sealed partial class OverviewPage : Page
         UpdateResponsiveLayout(ActualWidth);
         ApplyLanguage();
         RefreshUI();
+        _hubLoaded = true;
+        _hubTimer.Start();
+        _ = RefreshHubAsync();
     }
 
     private void OverviewPage_Unloaded(object sender, RoutedEventArgs e)
@@ -65,6 +79,8 @@ public sealed partial class OverviewPage : Page
         App.Injector.StatusChanged -= OnInjectorStatusChanged;
         App.Config.ConfigChanged -= OnConfigChanged;
         Loc.LanguageChanged -= OnLanguageChanged;
+        _hubLoaded = false;
+        _hubTimer.Stop();
     }
 
     private void OverviewPage_ActualThemeChanged(FrameworkElement sender, object args)
@@ -73,6 +89,7 @@ public sealed partial class OverviewPage : Page
         // Brush values; resolve them again from the new theme.
         RefreshStatus();
         BuildPreview();
+        ApplyHubUi();
     }
 
     private void OnLanguageChanged() => DispatcherQueue.TryEnqueue(() =>
@@ -97,7 +114,17 @@ public sealed partial class OverviewPage : Page
         AutomationProperties.SetName(OpenControlCenterBtn, Loc.T("ov_open_cc"));
         OvPreviewTitleText.Text = Loc.T("ov_preview_title");
         OvPreviewDescText.Text = Loc.T("ov_preview_desc");
+        OvHubTitleText.Text = Loc.T("hub_title");
+        OvHubDescText.Text = Loc.T("hub_desc");
+        HubStartText.Text = Loc.T("hub_start");
+        RefreshHubBtn.Content = Loc.T("hub_refresh");
+        HubAutostartCheck.Content = Loc.T("hub_autostart");
+        HubMcpNoteText.Text = Loc.T("hub_mcp_note");
+        AutomationProperties.SetName(StartHubBtn, Loc.T("hub_start"));
+        AutomationProperties.SetName(RefreshHubBtn, Loc.T("hub_refresh"));
+        AutomationProperties.SetName(HubAutostartCheck, Loc.T("hub_autostart"));
         UpdateCompatWarning();
+        ApplyHubUi();
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -183,9 +210,36 @@ public sealed partial class OverviewPage : Page
 
     private void RefreshStatus()
     {
-        StatusText.Text = App.Injector.StatusMessage;
-        string key = App.Injector.IsConnected ? "SystemFillColorSuccessBrush" : "SystemFillColorCautionBrush";
-        StatusDot.Fill = Application.Current.Resources.TryGetValue(key, out object value) && value is Brush brush
+        if (App.LegacyInjectorActive)
+        {
+            // Legacy compatibility fallback only: the App still owns injection
+            // when a non-native Hub was discovered.
+            StatusText.Text = App.Injector.StatusMessage;
+            SetDot(StatusDot, App.Injector.IsConnected ? "SystemFillColorSuccessBrush" : "SystemFillColorCautionBrush");
+            return;
+        }
+
+        HubHookStatus? hook = _hubSnapshot.HasNativeStatus ? _hubSnapshot.Status!.Hook : null;
+        if (hook != null)
+        {
+            HubHookUiState hookState = HubLifecycleRules.MapHookState(
+                hook, _hubSnapshot.Status!.Bridge.HookConnected);
+            StatusText.Text = Loc.T(HubLifecycleRules.HookStateCopyKey(hookState));
+            SetDot(StatusDot, hookState == HubHookUiState.Connected
+                ? "SystemFillColorSuccessBrush"
+                : hookState is HubHookUiState.MissingComponent or HubHookUiState.Failed or HubHookUiState.PausedByGuard
+                    ? "SystemFillColorCriticalBrush"
+                    : "SystemFillColorCautionBrush");
+            return;
+        }
+
+        StatusText.Text = Loc.T(HubLifecycleRules.HookStateCopyKey(HubHookUiState.NotRunning));
+        SetDot(StatusDot, "SystemFillColorCautionBrush");
+    }
+
+    private static void SetDot(Ellipse dot, string resourceKey)
+    {
+        dot.Fill = Application.Current.Resources.TryGetValue(resourceKey, out object value) && value is Brush brush
             ? brush
             : new SolidColorBrush(Colors.Gray);
     }
@@ -196,8 +250,87 @@ public sealed partial class OverviewPage : Page
         MasterToggle.IsOn = App.Config.Current.Enabled;
         _initializing = false;
 
-        RefreshStatus();
+        ApplyHubUi();
         BuildPreview();
+    }
+
+    private void HubTimer_Tick(object? sender, object e)
+    {
+        _ = RefreshHubAsync();
+    }
+
+    private async Task RefreshHubAsync()
+    {
+        if (_hubRefreshing || _hubBusy) return;
+        _hubRefreshing = true;
+        try
+        {
+            HubServiceSnapshot snapshot = await App.HubLifecycle.RefreshAsync();
+            if (!_hubLoaded) return;
+            _hubSnapshot = snapshot;
+            ApplyHubUi();
+        }
+        catch
+        {
+            // Keep the last known state; the next timer tick retries.
+        }
+        finally
+        {
+            _hubRefreshing = false;
+        }
+    }
+
+    private void ApplyHubUi()
+    {
+        _hubInitializing = true;
+        HubAutostartCheck.IsChecked = App.Config.Current.HubAutoStart;
+        _hubInitializing = false;
+
+        string stateKey = _hubBusy
+            ? "hub_state_starting"
+            : HubLifecycleRules.ServiceStateCopyKey(_hubSnapshot.State);
+        HubStatusText.Text = Loc.T(stateKey);
+        SetDot(HubStatusDot, _hubSnapshot.State switch
+        {
+            HubServiceState.Running => "SystemFillColorSuccessBrush",
+            HubServiceState.Starting => "SystemFillColorCautionBrush",
+            HubServiceState.LegacyUnsupported or HubServiceState.VersionUnsupported => "SystemFillColorCautionBrush",
+            _ => "SystemFillColorCautionBrush",
+        });
+
+        bool exeAvailable = _hubSnapshot.HubExeAvailable;
+        StartHubBtn.IsEnabled = !_hubBusy && HubLifecycleRules.CanStart(_hubSnapshot.State, exeAvailable);
+        RefreshHubBtn.IsEnabled = !_hubBusy;
+        HubAutostartCheck.IsEnabled = exeAvailable && !_hubBusy;
+
+        string hintKey = App.Config.Current.HubAutoStart ? "hub_autostart_hint" : "hub_autostart_off_hint";
+        HubAutostartHintText.Text = Loc.T(hintKey);
+
+        string detail = "";
+        if (!_hubBusy)
+        {
+            if (_hubSnapshot.State == HubServiceState.LegacyUnsupported)
+                detail = Loc.T("hub_legacy_hint");
+            else if (!exeAvailable)
+                detail = Loc.T("hub_exe_missing");
+            else if (_autostartError)
+                detail = Loc.T("hub_autostart_failed");
+            else if (_startFailed)
+                detail = Loc.T("hub_start_failed");
+        }
+        HubDetailText.Text = detail;
+        HubDetailText.Visibility = detail.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+
+        ApplyHookButtons();
+        RefreshStatus();
+    }
+
+    private void ApplyHookButtons()
+    {
+        bool canUseHook = !_hubBusy &&
+            HubLifecycleRules.CanUseHookActions(_hubSnapshot.State, App.LegacyInjectorActive);
+        ResetHookBtn.IsEnabled = canUseHook;
+        DetachHookBtn.IsEnabled = canUseHook;
     }
 
     private void BuildPreview()
@@ -335,9 +468,14 @@ public sealed partial class OverviewPage : Page
         if (_initializing) return;
         App.Config.Current.Enabled = MasterToggle.IsOn;
         App.Config.Save();
-        if (MasterToggle.IsOn)
+        if (MasterToggle.IsOn && App.LegacyInjectorActive)
         {
             App.Injector.ResumeFromDetached();
+        }
+        if (!App.LegacyInjectorActive)
+        {
+            // Native Hub keeps supervising; Save already signaled the Hook reload.
+            _ = RefreshHubAsync();
         }
     }
 
@@ -346,8 +484,75 @@ public sealed partial class OverviewPage : Page
         HookInjectorService.OpenControlCenter();
     }
 
+    private async void StartHub_Click(object sender, RoutedEventArgs e)
+    {
+        if (_hubBusy) return;
+        _hubBusy = true;
+        _startFailed = false;
+        _autostartError = false;
+        ApplyHubUi();
+        try
+        {
+            HubStartOutcome outcome = await App.HubLifecycle.StartAsync();
+            _startFailed = outcome is HubStartOutcome.Failed or HubStartOutcome.TimedOut;
+            bool running = outcome is HubStartOutcome.Started or HubStartOutcome.AlreadyRunning;
+            if (running && App.Config.Current.HubAutoStart)
+            {
+                AutostartCliResult autostart = await App.HubLifecycle.SetAutostartAsync(true);
+                _autostartError = !autostart.Ok;
+            }
+        }
+        catch
+        {
+            _startFailed = true;
+        }
+        finally
+        {
+            _hubBusy = false;
+        }
+        await RefreshHubAsync();
+        ApplyHubUi();
+    }
+
+    private async void RefreshHub_Click(object sender, RoutedEventArgs e)
+    {
+        _startFailed = false;
+        await RefreshHubAsync();
+        ApplyHubUi();
+    }
+
+    private async void HubAutostart_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_hubInitializing) return;
+        bool enabled = HubAutostartCheck.IsChecked == true;
+        App.Config.Current.HubAutoStart = enabled;
+        App.Config.Save(notifyHook: false);
+        _autostartError = false;
+        try
+        {
+            AutostartCliResult result = await App.HubLifecycle.SetAutostartAsync(enabled);
+            _autostartError = !result.Ok;
+        }
+        catch
+        {
+            _autostartError = true;
+        }
+        ApplyHubUi();
+    }
+
     private async void ResetHook_Click(object sender, RoutedEventArgs e)
     {
+        if (!App.LegacyInjectorActive)
+        {
+            // Native Hub path: only update the shared config. Saving writes
+            // config.json and signals the Hook reload event; the Hub supervisor
+            // owns ShellHost and is never killed from here.
+            App.Config.Current.Enabled = true;
+            App.Config.Save();
+            await RefreshHubAsync();
+            ApplyHubUi();
+            return;
+        }
         ResetHookBtn.IsEnabled = false;
         DetachHookBtn.IsEnabled = false;
         try
@@ -365,6 +570,17 @@ public sealed partial class OverviewPage : Page
 
     private async void DetachHook_Click(object sender, RoutedEventArgs e)
     {
+        if (!App.LegacyInjectorActive)
+        {
+            // Native Hub path: enabled=false plus reload signal restores the
+            // native Control Center in place. Do not call DetachTakeoverAsync,
+            // which would kill the ShellHost that the Hub is supervising.
+            App.Config.Current.Enabled = false;
+            App.Config.Save();
+            await RefreshHubAsync();
+            ApplyHubUi();
+            return;
+        }
         ResetHookBtn.IsEnabled = false;
         DetachHookBtn.IsEnabled = false;
         try

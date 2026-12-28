@@ -25,7 +25,16 @@ JsonDocument ReadJson(string path) => JsonDocument.Parse(File.ReadAllText(path))
         var svc = new ConfigService(dir);
         Check(File.Exists(Path.Combine(dir, "config.json")), "fresh: creates config");
         Check(svc.LastLoadError == null && svc.LastSaveError == null, "fresh: no errors");
+        Check(!svc.Current.MinimizeToTray, "fresh: minimizeToTray defaults off (non-resident App)");
+        Check(!svc.Current.ShowTrayIcon, "fresh: showTrayIcon defaults off");
+        Check(svc.Current.HubAutoStart, "fresh: hubAutoStart defaults on");
         Check(svc.Current.V2ProviderRowsEnabled && svc.Current.V2ProviderTilesEnabled, "fresh: v2 switches default true");
+        using (var freshDoc = ReadJson(Path.Combine(dir, "config.json")))
+        {
+            Check(!freshDoc.RootElement.GetProperty("minimizeToTray").GetBoolean(), "fresh: minimizeToTray persisted false");
+            Check(!freshDoc.RootElement.GetProperty("showTrayIcon").GetBoolean(), "fresh: showTrayIcon persisted false");
+            Check(freshDoc.RootElement.GetProperty("hubAutoStart").GetBoolean(), "fresh: hubAutoStart persisted true");
+        }
         svc.Current.V2ProviderRowsEnabled = false;
         svc.Current.V2ProviderTilesEnabled = false;
         Check(svc.Save(), "fresh: save succeeds");
@@ -56,6 +65,9 @@ JsonDocument ReadJson(string path) => JsonDocument.Parse(File.ReadAllText(path))
         var svc = new ConfigService(dir);
         Check(svc.LastLoadError == null, "legacy: loads old config without error");
         Check(svc.Current.V2ProviderRowsEnabled && svc.Current.V2ProviderTilesEnabled, "legacy: missing v2 flags default true");
+        Check(!svc.Current.MinimizeToTray, "legacy: missing minimizeToTray defaults off");
+        Check(!svc.Current.ShowTrayIcon, "legacy: missing showTrayIcon defaults off");
+        Check(svc.Current.HubAutoStart, "legacy: missing hubAutoStart defaults on");
         Check(svc.Current.CustomActions.Count == 1 && svc.Current.CustomActions[0].Id == "mine", "legacy: customActions preserved");
         Check(svc.Current.TileOrder.SequenceEqual(new[] { "Microsoft.QuickAction.WiFi", "future.tile" }), "legacy: tileOrder preserved");
         svc.Current.MaxVisibleRows = 5;
@@ -65,6 +77,32 @@ JsonDocument ReadJson(string path) => JsonDocument.Parse(File.ReadAllText(path))
         Check(doc.RootElement.GetProperty("customActions")[0].TryGetProperty("futureActionField", out _), "unknown: nested action field preserved");
         Check(doc.RootElement.GetProperty("tileOrder")[1].GetString() == "future.tile", "tileOrder after save");
         Check(doc.RootElement.GetProperty("maxVisibleRows").GetInt32() == 5, "changed known field written");
+    }
+    finally { Directory.Delete(dir, true); }
+}
+
+// 2b. Explicit legacy tray residency choice is preserved.
+{
+    var dir = TempDir();
+    try
+    {
+        const string raw = """
+        {
+          "minimizeToTray": true,
+          "showTrayIcon": true,
+          "hubAutoStart": false
+        }
+        """;
+        File.WriteAllText(Path.Combine(dir, "config.json"), raw);
+        var svc = new ConfigService(dir);
+        Check(svc.LastLoadError == null, "explicit-tray: loads without error");
+        Check(svc.Current.MinimizeToTray, "explicit-tray: explicit true preserved");
+        Check(svc.Current.ShowTrayIcon, "explicit-tray: explicit tray icon true preserved");
+        Check(!svc.Current.HubAutoStart, "explicit-tray: explicit hubAutoStart false preserved");
+        Check(svc.Save(notifyHook: false), "explicit-tray: save succeeds");
+        var reread = new ConfigService(dir);
+        Check(reread.Current.MinimizeToTray && reread.Current.ShowTrayIcon, "explicit-tray: opt-in survives reload");
+        Check(!reread.Current.HubAutoStart, "explicit-tray: hubAutoStart false survives reload");
     }
     finally { Directory.Delete(dir, true); }
 }

@@ -52,6 +52,46 @@
                 <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                         BorderThickness="1" CornerRadius="8" Padding="16,12">
+                    <StackPanel Spacing="10">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Ellipse x:Name="HubStatusDot" Width="10" Height="10" Fill="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock x:Name="OvHubTitleText" Text="后台服务" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock x:Name="HubStatusText" Text="正在检测..." FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="OvHubDescText" FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="HubDetailText" FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                                   Visibility="Collapsed" />
+                        <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
+                            <Button x:Name="StartHubBtn" Style="{StaticResource AccentButtonStyle}" Click="StartHub_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <FontIcon Glyph="&#xE768;" FontSize="13" />
+                                    <TextBlock x:Name="HubStartText" Text="启动后台服务" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="RefreshHubBtn" Content="刷新状态" Click="RefreshHub_Click" />
+                        </controls:WrapPanel>
+                        <CheckBox x:Name="HubAutostartCheck" Content="登录 Windows 后自动启动后台服务"
+                                  Checked="HubAutostart_Changed" Unchecked="HubAutostart_Changed" />
+                        <TextBlock x:Name="HubAutostartHintText" FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                        <TextBlock x:Name="HubMcpNoteText" FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1" CornerRadius="8" Padding="16,12">
                     <StackPanel Spacing="12">
                         <Grid ColumnSpacing="10">
                             <Grid.ColumnDefinitions>

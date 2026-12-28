@@ -24,7 +24,11 @@ public partial class App : Application
     public static ConfigService Config { get; private set; } = null!;
     public static HookInjectorService Injector { get; private set; } = null!;
     public static McpRuntimeService Mcp { get; private set; } = null!;
+    public static HubLifecycleService HubLifecycle { get; private set; } = null!;
     public static MainWindow? MainWindowInstance { get; private set; }
+    // True only when a legacy (non-native) Hub discovery opted into the old
+    // App-side Hook injection fallback. The native Hub owns supervision.
+    public static bool LegacyInjectorActive { get; private set; }
 
     public App()
     {
@@ -57,6 +61,7 @@ public partial class App : Application
         Injector = new HookInjectorService(Config);
         // Always constructed stopped/read-only. Never auto-started by startup or --background.
         Mcp = new McpRuntimeService();
+        HubLifecycle = new HubLifecycleService();
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
@@ -65,7 +70,15 @@ public partial class App : Application
             .Any(a => string.Equals(a, "--background", StringComparison.OrdinalIgnoreCase));
 
         MainWindowInstance = new MainWindow(startInBackground);
-        Injector.StartWatching();
+        // Thin App default: never inject or watch ShellHost when the native
+        // background Hub is in charge (and do not start an injector merely
+        // because the App opened). Keep the old watcher only as a compatibility
+        // fallback when a legacy, non-native Hub is discovered.
+        LegacyInjectorActive = HubLifecycleRules.ShouldUseLegacyInjector(HubLifecycle.ProbeDiscovery());
+        if (LegacyInjectorActive)
+        {
+            Injector.StartWatching();
+        }
 
         if (!startInBackground)
         {

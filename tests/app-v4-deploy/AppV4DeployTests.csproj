@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>AppV4DeployTests</AssemblyName>
+    <RootNamespace>AppV4DeployTests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="Fixtures.cs" />
+    <Compile Include="FakeControlServer.cs" />
+    <Compile Include="..\..\src\app-v3\Validation\ControlV4Validator.cs" Link="Validation\ControlV4Validator.cs" />
+    <Compile Include="..\..\src\app-v3\Services\HubControlClient.cs" Link="Services\HubControlClient.cs" />
+    <Compile Include="..\..\src\app-v3\Services\V4HubClient.cs" Link="Services\V4HubClient.cs" />
+    <Compile Include="..\..\src\app-v3\Services\Loc.cs" Link="Services\Loc.cs" />
+    <Compile Include="..\..\src\app-v3\Drafting\ControlGroupDraftStore.cs" Link="Drafting\ControlGroupDraftStore.cs" />
+    <Compile Include="..\..\src\app-v3\Drafting\ApprovedDeploymentComposer.cs" Link="Drafting\ApprovedDeploymentComposer.cs" />
+    <Compile Include="..\..\src\app-v3\Views\V4LiveViewBuilder.cs" Link="Views\V4LiveViewBuilder.cs" />
+    <Compile Include="..\..\src\app-v3\Views\ControlPreviewModel.cs" Link="Views\ControlPreviewModel.cs" />
+    <Compile Include="..\..\src\app-v3\Views\ControlDraftPreviewLoader.cs" Link="Views\ControlDraftPreviewLoader.cs" />
+  </ItemGroup>
+</Project>
