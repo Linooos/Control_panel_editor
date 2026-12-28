@@ -115,10 +115,11 @@ internal static class ControlDraftPreviewLoader
         try
         {
             string root = rootOverride ?? ControlGroupDraftStore.DefaultRoot;
+            if (string.IsNullOrWhiteSpace(root)) throw new ArgumentException("draft root");
             string draftsDir = Path.Combine(root, DraftsDirectoryName);
             // The store constructor creates its layout. Do not even construct
             // it unless the draft root and drafts folder already exist.
-            if (!Directory.Exists(root) || !Directory.Exists(draftsDir))
+            if (!ExistingDirectory(root) || !ExistingDirectory(draftsDir))
             {
                 return new ControlDraftLoadResult
                 {
@@ -174,6 +175,29 @@ internal static class ControlDraftPreviewLoader
                 Changed = true,
                 Signature = null
             };
+        }
+    }
+
+    /// <summary>
+    /// Distinguishes "not there" from "cannot inspect". Directory.Exists
+    /// swallows UnauthorizedAccessException and would misreport a denied
+    /// draft folder as an empty one; let permission/IO failures reach the
+    /// generic fail-closed error path instead.
+    /// </summary>
+    private static bool ExistingDirectory(string path)
+    {
+        try
+        {
+            FileAttributes attributes = File.GetAttributes(path);
+            return (attributes & FileAttributes.Directory) != 0;
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return false;
         }
     }
 

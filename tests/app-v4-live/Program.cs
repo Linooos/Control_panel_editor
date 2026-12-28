@@ -1,6 +1,9 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Security.Principal;
 using WinControlBar.App.Drafting;
 using WinControlBar.App.Services;
 using WinControlBar.App.Validation;
@@ -17,11 +20,18 @@ internal static class Program
         Console.OutputEncoding = new UTF8Encoding(false);
         _root = FindRepoRoot();
         Run("loc.v4_live_keys_bilingual", TestLocKeys);
+        Run("loc.v4_edge_draft_copy_bilingual", TestLocDraftKeys);
         Run("live.view_model_templates_primitives_spacer_pending", TestLiveViewModel);
         Run("live.fail_closed_and_legacy_fallback_selection", TestLiveFailClosedAndSelection);
+        Run("live.boundaries_all_bad_duplicates_props_pending", TestLiveBoundaries);
         Run("live.source_readonly_and_render_contract", TestLiveSourceContracts);
+        Run("live.source_theme_readability_and_tile_bounds", TestLiveThemeAndReadability);
+        Run("live.source_no_write_device_process_network_calls", TestSourceSafety);
+        Run("live.source_ui_copy_audit_and_about_blank", TestUiCopyAndAbout);
         Run("draft.loader_spacer_blank_and_other_primitives", TestDraftLoaderAndModel);
         Run("draft.source_spacer_no_placeholder", TestDraftSourceContract);
+        Run("draft.loader_fail_closed_states_and_corruption", TestDraftFailClosedStates);
+        Run("draft.loader_permission_denied_fail_closed", TestDraftPermissionDenied);
         Console.WriteLine($"SUMMARY: {_passed} passed, {_failed} failed, {_passed + _failed} total");
         return _failed == 0 ? 0 : 1;
     }
@@ -61,6 +71,48 @@ internal static class Program
             Check(text.Length > 0 && text != key, "en key resolved: " + key);
             Check(!text.Any(c => c >= '\u4e00' && c <= '\u9fff'), "en key has no CJK: " + key);
         }
+        Loc.SetLanguage(Loc.ZhCn);
+    }
+
+    private static void TestLocDraftKeys()
+    {
+        var pairs = new (string Key, string Zh, string En)[]
+        {
+            ("cg_preview_note", "仅预览，不会更改你的设备。当前为外观示意，不代表最终原生效果。",
+                "Preview only — it will not change your devices. This is an illustrative appearance, not the final native look."),
+            ("cg_drafts_title", "待审草稿（仅预览）", "Review drafts (preview only)"),
+            ("cg_drafts_note", "草稿仅预览，不会安装或运行。", "Drafts are preview only — they are not installed or run."),
+            ("cg_loading_title", "正在加载控件…", "Loading controls…"),
+            ("cg_loading_detail", "正在连接本机控件服务。", "Connecting to the local control service."),
+            ("cg_empty_title", "还没有控件", "No controls yet"),
+            ("cg_empty_detail", "连接 Agent 后，可以在这里查看控件。", "Connect an Agent to view controls here."),
+            ("cg_error_title", "暂时无法加载控件", "Controls are unavailable"),
+            ("cg_error_detail", "请确认控件服务正在运行，然后重试。", "Make sure the control service is running, then retry."),
+            ("cg_drafts_loading", "正在读取待审草稿…", "Loading review drafts…"),
+            ("cg_drafts_empty", "暂无待审草稿", "No review drafts yet"),
+            ("cg_drafts_error", "暂时无法读取待审草稿，请稍后重试。", "Review drafts are unavailable right now. Try again later."),
+            ("cg_draft_no_visible_items", "没有可预览的控件。", "Nothing to preview."),
+            ("cg_unnamed", "未命名控件", "Unnamed control"),
+            ("cg_group_empty", "暂无可用控件", "No controls available"),
+            ("cg_online", "在线", "Online"),
+            ("cg_offline", "离线", "Offline"),
+            ("cg_truncated", "控件较多，部分内容未显示。", "Some controls are not shown because there are too many."),
+        };
+        foreach (var (key, zh, en) in pairs)
+        {
+            Loc.SetLanguage(Loc.ZhCn);
+            string zhText = Loc.T(key);
+            Check(zhText == zh, "zh copy mismatch for " + key + ": " + zhText);
+            Check(zhText.Length > 0 && zhText != key, "zh copy nonempty for " + key);
+            Loc.SetLanguage(Loc.EnUs);
+            string enText = Loc.T(key);
+            Check(enText == en, "en copy mismatch for " + key + ": " + enText);
+            Check(enText.Length > 0 && enText != key, "en copy nonempty for " + key);
+            Check(!enText.Any(c => c >= '\u4e00' && c <= '\u9fff'), "en copy has no CJK: " + key);
+        }
+        Loc.SetLanguage(Loc.EnUs);
+        Check(Loc.T("cg_preview_note").Contains("Preview only", StringComparison.Ordinal), "preview-only English copy present");
+        Check(Loc.T("cg_drafts_note").Contains("preview only", StringComparison.OrdinalIgnoreCase), "draft preview-only English copy present");
         Loc.SetLanguage(Loc.ZhCn);
     }
 
@@ -222,6 +274,345 @@ internal static class Program
             "both empty snapshots show empty");
         Check(V4LiveViewBuilder.ChooseDisplay(false, false, false, false) == V4ControlGroupDisplay.Error,
             "no snapshot at all shows error");
+    }
+
+    private static void TestLiveBoundaries()
+    {
+        V4LiveSnapshotView nullView = V4LiveViewBuilder.Build(null);
+        Check(!nullView.HasContent && nullView.Providers.Count == 0, "null snapshot -> empty view");
+        V4LiveSnapshotView nullProviders = V4LiveViewBuilder.Build(new V4SnapshotView
+        {
+            Truncated = true,
+            Providers = null!,
+        });
+        Check(!nullProviders.HasContent && nullProviders.Providers.Count == 0 && nullProviders.Truncated,
+            "null provider list -> empty/truncated view");
+        V4LiveSnapshotView noProviders = V4LiveViewBuilder.Build(new V4SnapshotView
+        {
+            Providers = Array.Empty<V4ProviderView>(),
+        });
+        Check(!noProviders.HasContent && noProviders.Providers.Count == 0, "no providers -> empty view");
+
+        // Missing provider title, offline state, empty groups and null entries.
+        var unnamed = new V4ProviderView
+        {
+            Id = "unnamed", Title = null!, Order = 1, Online = false, Groups = null!,
+        };
+        V4LiveSnapshotView boundaryProviders = V4LiveViewBuilder.Build(new V4SnapshotView
+        {
+            Providers = new V4ProviderView[] { null!, unnamed },
+        });
+        Check(boundaryProviders.Providers.Count == 1, "null provider skipped, unnamed kept");
+        V4LiveProviderView keptUnnamed = boundaryProviders.Providers[0];
+        Check(keptUnnamed.Title == "" && !keptUnnamed.Online && keptUnnamed.Groups.Count == 0,
+            "missing title/offline/no groups preserved without crashing");
+
+        var invalidTitleProviders = new List<V4ProviderView>
+        {
+            new()
+            {
+                Id = "bidi", Title = "bad\u202Etitle", Order = 1, Online = true,
+                Groups = new[] { InfoRowGroup("g", "Good", "ok") },
+            },
+            new()
+            {
+                Id = "long", Title = new string('a', 65), Order = 2, Online = true,
+                Groups = new[] { InfoRowGroup("g", "Good", "ok") },
+            },
+            new()
+            {
+                Id = "Bad Upper", Title = "Bad id", Order = 3, Online = true,
+                Groups = new[] { InfoRowGroup("g", "Good", "ok") },
+            },
+        };
+        V4LiveSnapshotView invalidProviders = V4LiveViewBuilder.Build(new V4SnapshotView
+        {
+            Providers = invalidTitleProviders,
+        });
+        Check(!invalidProviders.HasContent && invalidProviders.Providers.Count == 0,
+            "malformed provider id/title fails closed");
+
+        // Duplicate provider ids: only the first is kept.
+        var duplicateProviders = V4LiveViewBuilder.Build(new V4SnapshotView
+        {
+            Providers = new[]
+            {
+                new V4ProviderView { Id = "same", Title = "First", Order = 1, Groups = Array.Empty<V4GroupView>() },
+                new V4ProviderView { Id = "same", Title = "Second", Order = 2, Groups = Array.Empty<V4GroupView>() },
+            },
+        });
+        Check(duplicateProviders.Providers.Count == 1 && duplicateProviders.Providers[0].Title == "First",
+            "duplicate provider id skipped");
+
+        // All groups bad: provider placeholder remains, but no invalid group data.
+        var allBadProvider = new V4ProviderView
+        {
+            Id = "allbad", Title = "All bad", Order = 3, Online = true,
+            Groups = new[]
+            {
+                SliderRowGroup("too_wide", "Too wide", 40, spacer: SpacerProps(480.01, false)),
+                new V4GroupView
+                {
+                    Id = "unknown_layout", Title = "Unknown", Template = "v4.unknown_layout",
+                    Items = new[] { Item("lead", "lead", "v4.icon", IconProps()) },
+                },
+            },
+        };
+        V4LiveSnapshotView allBadView = V4LiveViewBuilder.Build(new V4SnapshotView
+        {
+            Truncated = true,
+            Providers = new[] { allBadProvider },
+        });
+        Check(allBadView.Truncated && allBadView.HasContent && allBadView.Providers.Count == 1,
+            "all-bad provider preserved with truncated flag");
+        Check(allBadView.Providers[0].Groups.Count == 0, "all bad groups are dropped");
+
+        // Duplicate group id within one provider: first wins, second is dropped.
+        V4LiveSnapshotView duplicateGroups = V4LiveViewBuilder.Build(new V4SnapshotView
+        {
+            Providers = new[]
+            {
+                new V4ProviderView
+                {
+                    Id = "dupgroup", Title = "Dup group", Order = 1, Online = true,
+                    Groups = new[]
+                    {
+                        InfoRowGroup("dup", "First", "ok"),
+                        InfoRowGroup("dup", "Second", "nope"),
+                    },
+                },
+            },
+        });
+        Check(duplicateGroups.Providers.Count == 1 && duplicateGroups.Providers[0].Groups.Count == 1 &&
+              duplicateGroups.Providers[0].Groups[0].Title == "First",
+            "duplicate group id skipped");
+
+        // Duplicate item id, empty title, empty items and duplicate slot fail closed.
+        var duplicateItemId = new V4GroupView
+        {
+            Id = "dupitem", Title = "Dup item", Template = V4LiveViewBuilder.TemplateSliderRow,
+            Items = new[]
+            {
+                Item("dup", "lead", "v4.icon", IconProps()),
+                Item("dup", "main", "v4.slider", SliderProps()),
+            },
+        };
+        var emptyTitle = InfoRowGroup("empty_title", "", "text");
+        var emptyItems = new V4GroupView
+        {
+            Id = "empty_items", Title = "Empty items", Template = V4LiveViewBuilder.TemplateInfoRow,
+            Items = Array.Empty<V4ItemView>(),
+        };
+        V4LiveSnapshotView malformedGroups = V4LiveViewBuilder.Build(new V4SnapshotView
+        {
+            Providers = new[]
+            {
+                new V4ProviderView
+                {
+                    Id = "malformed", Title = "Malformed", Order = 1, Online = true,
+                    Groups = new[] { duplicateItemId, emptyTitle, emptyItems, InfoRowGroup("good", "Good", "ok") },
+                },
+            },
+        });
+        Check(malformedGroups.Providers.Count == 1 && malformedGroups.Providers[0].Groups.Count == 1 &&
+              malformedGroups.Providers[0].Groups[0].Title == "Good",
+            "duplicate item id, empty title and empty items fail closed");
+
+        // Invalid props are rejected by the same validator as the wire parser.
+        var invalidGroups = new List<V4GroupView>
+        {
+            ActionTileGroup("bad_button_checked", "Bad button checked", Item("action", "action", "v4.button",
+                new V4PropsView { Visible = true, Enabled = true, Label = "Go", Variant = "accent", Checked = true })),
+            ActionTileGroup("bad_button_required", "Bad button required", Item("action", "action", "v4.button",
+                new V4PropsView { Visible = true, Enabled = true, Variant = "standard" })),
+            ActionTileGroup("bad_button_variant", "Bad button variant", Item("action", "action", "v4.button",
+                new V4PropsView { Visible = true, Enabled = true, Label = "Go", Variant = "loud" })),
+            ActionTileGroup("bad_button_glyph", "Bad button glyph", Item("action", "action", "v4.button",
+                new V4PropsView { Visible = true, Enabled = true, Glyph = "A" })),
+            ActionTileGroup("bad_button_status", "Bad button status", Item("action", "action", "v4.button",
+                new V4PropsView { Visible = true, Enabled = true, Label = "Go", Status = "weird" })),
+            ActionTileGroup("bad_button_code", "Bad button code", Item("action", "action", "v4.button",
+                new V4PropsView { Visible = true, Enabled = true, Label = "Go", ErrorCode = "BAD!" })),
+            SliderRowGroup("bad_slider_quant", "Bad slider quant", 43),
+            SliderRowGroup("bad_slider_nan", "Bad slider nan", double.NaN),
+            SliderRowGroup("bad_slider_range", "Bad slider range", 101),
+            SliderRowGroup("bad_spacer_wide", "Bad spacer wide", 40, spacer: SpacerProps(480.001, false)),
+            SliderRowGroup("bad_spacer_negative", "Bad spacer negative", 40, spacer: SpacerProps(-1, false)),
+            SliderRowGroup("bad_spacer_inf", "Bad spacer inf", 40, spacer: SpacerProps(double.PositiveInfinity, false)),
+            new V4GroupView
+            {
+                Id = "bad_trailing_click", Title = "Bad trailing click", Template = V4LiveViewBuilder.TemplateSliderRow,
+                Items = new[]
+                {
+                    Item("duty", "main", "v4.slider", SliderProps()),
+                    Item("trail", "trail", "v4.slider_trailing_button",
+                        new V4PropsView { Visible = true, Enabled = true, Mode = "click", Checked = true, Glyph = "\ue777" }),
+                },
+            },
+            InfoRowGroupWith("bad_icon_extra", "Bad icon extra",
+                Item("lead", "lead", "v4.icon",
+                    new V4PropsView { Visible = true, Glyph = "\ue9ca", Label = "not allowed" })),
+            InfoRowGroupWith("bad_text_typography", "Bad text typography",
+                Item("text", "text", "v4.text", TextProps("x", "giant"))),
+            InfoRowGroupWith("bad_text_long", "Bad text long",
+                Item("text", "text", "v4.text", TextProps(new string('a', 513)))),
+            InfoRowGroupWith("bad_maxlines", "Bad maxlines",
+                Item("text", "text", "v4.text",
+                    new V4PropsView { Visible = true, Text = "x", MaxLines = 4 })),
+        };
+        for (int i = 0; i < invalidGroups.Count; i++)
+        {
+            V4GroupView bad = invalidGroups[i];
+            V4LiveSnapshotView built = V4LiveViewBuilder.Build(new V4SnapshotView
+            {
+                Providers = new[]
+                {
+                    new V4ProviderView
+                    {
+                        Id = "bad" + i.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        Title = "Bad", Order = 1, Online = true,
+                        Groups = new[] { bad, InfoRowGroup("good_anchor", "Good anchor", "ok") },
+                    },
+                },
+            });
+            Check(built.Providers.Count == 1 && built.Providers[0].Groups.Count == 1 &&
+                  built.Providers[0].Groups[0].Title == "Good anchor",
+                "invalid props fail closed: " + bad.Id);
+        }
+
+        // Unknown / malformed pending is rejected without exposing pending internals.
+        var badPendingGroups = new List<V4GroupView>
+        {
+            SliderRowGroup("pending_unknown", "Pending unknown", 40,
+                sliderPending: new V4PendingView { OpId = "op:1", Type = "cancel", Deadline = 1 }),
+            SliderRowGroup("pending_unquantized", "Pending unquantized", 40,
+                sliderPending: CommitPending(43, "op:1")),
+            SliderRowGroup("pending_bad_deadline", "Pending bad deadline", 40,
+                sliderPending: new V4PendingView { OpId = "op:1", Type = "commit", DesiredValue = 45, Deadline = double.NaN }),
+            SliderRowGroup("pending_bad_opid", "Pending bad opid", 40,
+                sliderPending: CommitPending(45, "bad op")),
+            new V4GroupView
+            {
+                Id = "pending_commit_state", Title = "Pending commit state",
+                Template = V4LiveViewBuilder.TemplateSliderWithState,
+                Items = new[]
+                {
+                    Item("duty", "main", "v4.slider", SliderProps()),
+                    Item("state", "state", "v4.state_button",
+                        new V4PropsView { Visible = true, Enabled = true, Label = "Boost" },
+                        CommitPending(45, "op:1")),
+                },
+            },
+            new V4GroupView
+            {
+                Id = "pending_mixed_fields", Title = "Pending mixed fields",
+                Template = V4LiveViewBuilder.TemplateSliderRow,
+                Items = new[]
+                {
+                    Item("duty", "main", "v4.slider", SliderProps(),
+                        new V4PendingView
+                        {
+                            OpId = "op:1", Type = "commit", DesiredValue = 45,
+                            DesiredToggle = true, Deadline = 1,
+                        }),
+                },
+            },
+            new V4GroupView
+            {
+                Id = "pending_trailing_click", Title = "Pending trailing click",
+                Template = V4LiveViewBuilder.TemplateSliderRow,
+                Items = new[]
+                {
+                    Item("duty", "main", "v4.slider", SliderProps()),
+                    Item("trail", "trail", "v4.slider_trailing_button",
+                        new V4PropsView { Visible = true, Enabled = true, Mode = "click", Glyph = "\ue777" },
+                        TogglePending(true, "op:1")),
+                },
+            },
+        };
+        for (int i = 0; i < badPendingGroups.Count; i++)
+        {
+            V4GroupView bad = badPendingGroups[i];
+            V4LiveSnapshotView built = V4LiveViewBuilder.Build(new V4SnapshotView
+            {
+                Providers = new[]
+                {
+                    new V4ProviderView
+                    {
+                        Id = "p" + i.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        Title = "Pending", Order = 1, Online = true,
+                        Groups = new[] { bad, InfoRowGroup("good_anchor", "Good anchor", "ok") },
+                    },
+                },
+            });
+            Check(built.Providers.Count == 1 && built.Providers[0].Groups.Count == 1,
+                "malformed pending fail closed: " + bad.Id);
+            Check(built.Providers[0].Groups[0].Items.All(it => !it.HasPending),
+                "bad pending metadata never survives: " + bad.Id);
+        }
+
+        // Boundary-valid props remain accepted (480 width, grow, trailing click without checked).
+        var boundaryProvider = new V4ProviderView
+        {
+            Id = "boundary", Title = "Boundary", Order = 4, Online = true,
+            Groups = new[]
+            {
+                SliderRowGroup("wide480", "Wide 480", 40, spacer: SpacerProps(480, false)),
+                new V4GroupView
+                {
+                    Id = "grow480", Title = "Grow 480", Template = V4LiveViewBuilder.TemplateSliderRow,
+                    Items = new[]
+                    {
+                        Item("duty", "main", "v4.slider", SliderProps()),
+                        Item("gap", "spacer", "v4.spacer", SpacerProps(480, true)),
+                    },
+                },
+                new V4GroupView
+                {
+                    Id = "trail_click", Title = "Trail click", Template = V4LiveViewBuilder.TemplateSliderRow,
+                    Items = new[]
+                    {
+                        Item("duty", "main", "v4.slider", SliderProps()),
+                        Item("trail", "trail", "v4.slider_trailing_button",
+                            new V4PropsView { Visible = true, Enabled = true, Mode = "click", Glyph = "\ue777" }),
+                    },
+                },
+            },
+        };
+        V4LiveSnapshotView boundary = V4LiveViewBuilder.Build(new V4SnapshotView
+        {
+            Providers = new[] { boundaryProvider },
+        });
+        Check(boundary.Providers.Count == 1 && boundary.Providers[0].Groups.Count == 3,
+            "boundary-valid props accepted");
+        Check(boundary.Providers[0].Groups[0].Items.Single(i => i.Slot == "spacer").SpacerWidth == 480,
+            "480-DIP spacer accepted by view model");
+        Check(boundary.Providers[0].Groups[1].Items.Single(i => i.Slot == "spacer") is
+              { SpacerGrow: true, SpacerWidth: 480 }, "grow + base width 480 accepted");
+        Check(!boundary.Providers[0].Groups[2].Items.Single(i => i.Slot == "trail").AuthoritativeChecked,
+            "trailing click has no optimistic checked value");
+    }
+
+    private static V4GroupView ActionTileGroup(string id, string title, V4ItemView action) => new()
+    {
+        Id = id, Title = title, Template = V4LiveViewBuilder.TemplateActionTile,
+        Items = new[] { action },
+    };
+
+    private static V4GroupView InfoRowGroupWith(string id, string title, V4ItemView overridden)
+    {
+        var items = new List<V4ItemView>
+        {
+            Item("lead", "lead", "v4.icon", IconProps()),
+            Item("detail", "text", "v4.text", TextProps("ok")),
+        };
+        items.RemoveAll(i => i.Slot == overridden.Slot);
+        items.Add(overridden);
+        return new V4GroupView
+        {
+            Id = id, Title = title, Template = V4LiveViewBuilder.TemplateInfoRow,
+            Items = items,
+        };
     }
 
     private static V4SnapshotView BuildLiveSnapshot(double dutyValue)
@@ -464,6 +855,15 @@ internal static class Program
         Check(builder.Contains("AuthoritativeChecked", StringComparison.Ordinal) &&
               builder.Contains("AuthoritativeSliderText", StringComparison.Ordinal),
             "builder keeps authoritative state separate from pending");
+        Check(builder.Contains("ControlV4Validator.ValidateGroup", StringComparison.Ordinal),
+            "builder re-runs authoritative schema validation over DTO props");
+        Check(builder.Contains("seenProviderIds", StringComparison.Ordinal) &&
+              builder.Contains("seenGroupIds", StringComparison.Ordinal),
+            "builder rejects duplicate provider/group ids");
+        Check(builder.Contains("OpIdRegex", StringComparison.Ordinal) &&
+              builder.Contains("DesiredToggle is not null", StringComparison.Ordinal) &&
+              builder.Contains("DesiredValue is not null", StringComparison.Ordinal),
+            "builder rejects malformed/mixed pending payloads");
         Check(!builder.Contains("JsonDocument.Parse", StringComparison.Ordinal) &&
               !builder.Contains("JsonSerializer.Deserialize", StringComparison.Ordinal),
             "builder does not parse raw props JSON itself");
@@ -513,6 +913,13 @@ internal static class Program
         Check(renderer.Contains("where T : UIElement", StringComparison.Ordinal),
             "renderer centralizes static UI factory");
         Check(renderer.Contains("item.Visible", StringComparison.Ordinal), "renderer checks visible=false");
+        Check(renderer.Contains("string.IsNullOrWhiteSpace(provider.Title) ? L(\"cg_unnamed\")", StringComparison.Ordinal),
+            "missing provider title renders localized unnamed fallback");
+        Check(renderer.Contains("string.IsNullOrWhiteSpace(group.Title) ? L(\"cg_unnamed\")", StringComparison.Ordinal),
+            "missing group title renders localized unnamed fallback");
+        Check(renderer.Contains("if (provider.Groups.Count == 0)", StringComparison.Ordinal) &&
+              renderer.Contains("L(\"cg_group_empty\")", StringComparison.Ordinal),
+            "empty provider groups render localized empty fallback, not blank");
         Check(!renderer.Contains("DesiredToggle", StringComparison.Ordinal) &&
               !renderer.Contains("DesiredValue", StringComparison.Ordinal),
             "renderer never consumes optimistic pending desired values");
@@ -542,6 +949,277 @@ internal static class Program
               !renderer.Contains("DoubleAnimation", StringComparison.Ordinal) &&
               !renderer.Contains("DispatcherTimer", StringComparison.Ordinal),
             "renderer has no animations/timers");
+    }
+
+    private static void TestLiveThemeAndReadability()
+    {
+        string renderer = ReadSource("src/app-v3/Views/V4ReadOnlyRenderer.cs");
+        Check(!renderer.Contains("Microsoft.UI.Colors.", StringComparison.Ordinal),
+            "renderer has no hard-coded color literals");
+        Check(!renderer.Contains("new SolidColorBrush", StringComparison.Ordinal),
+            "renderer leaves theme colors to resources/defaults, not bespoke brushes");
+        Check(renderer.Contains("Application.Current.Resources.TryGetValue(key, out object value)", StringComparison.Ordinal) &&
+              renderer.Contains("return null;", StringComparison.Ordinal),
+            "renderer resolves theme resources and lets missing ones inherit defaults");
+        Check(!Regex.IsMatch(renderer, @"ThemeBrush\(""[^""]+"",\s*"), "ThemeBrush has no hard-coded fallback argument");
+        foreach (string key in new[]
+                 {
+                     "CardBackgroundFillColorDefaultBrush", "CardBackgroundFillColorSecondaryBrush",
+                     "CardStrokeColorDefaultBrush", "TextFillColorPrimaryBrush",
+                     "TextFillColorSecondaryBrush", "AccentFillColorDefaultBrush",
+                     "AccentTextFillColorPrimaryBrush", "TextOnAccentFillColorPrimaryBrush",
+                     "ControlFillColorDefaultBrush", "ControlStrokeColorDefaultBrush",
+                     "SubtleFillColorSecondaryBrush", "SystemFillColorSuccessBrush",
+                     "SystemFillColorCautionBrush", "SystemFillColorCriticalBrush",
+                 })
+        {
+            Check(renderer.Contains("\"" + key + "\"", StringComparison.Ordinal), "renderer uses theme key " + key);
+        }
+
+        Check(renderer.Contains("private const double TileCardWidth = 300;", StringComparison.Ordinal) &&
+              renderer.Contains("private const double TileCardInnerWidth = 276;", StringComparison.Ordinal),
+            "tile logical width constants documented");
+        Check(renderer.Contains("card.Width = TileCardWidth;", StringComparison.Ordinal) &&
+              renderer.Contains("card.MaxWidth = TileCardWidth;", StringComparison.Ordinal),
+            "tile width is capped by MaxWidth without changing the 300-DIP roomy layout");
+        Check(renderer.Contains("TextTrimming.CharacterEllipsis", StringComparison.Ordinal) &&
+              renderer.Contains("block.MaxLines = lines;", StringComparison.Ordinal),
+            "bounded multi-line text uses ellipsis when a max line count is supplied");
+        Check(Regex.Matches(renderer, @"maxLines:\s*2").Count >= 2,
+            "provider/group/tile titles are bounded to two lines");
+        Check(renderer.Contains("maxLines: props.MaxLines", StringComparison.Ordinal),
+            "v4.text maxLines is forwarded to the bounded text helper");
+        Check(renderer.Contains("textMaxWidth: TileCardInnerWidth", StringComparison.Ordinal),
+            "tile label is constrained to inner card width");
+        Check(renderer.Contains("RowSpacerMaxWidth = 64", StringComparison.Ordinal) &&
+              renderer.Contains("TileSpacerMaxWidth = 32", StringComparison.Ordinal),
+            "large legal spacers are capped in rows/tiles to avoid horizontal clipping");
+        Check(renderer.Contains("Math.Clamp(spacer.SpacerWidth, 0, 480)", StringComparison.Ordinal) &&
+              renderer.Contains("if (double.IsFinite(maxWidth) && maxWidth >= 0 && width > maxWidth) width = maxWidth;",
+                  StringComparison.Ordinal),
+            "spacer render width is clamped and viewport-bounded");
+        Check(renderer.Contains("textMaxWidth: grow ? 276 : 360", StringComparison.Ordinal),
+            "grow info rows use a bounded text width at 640-DIP content width");
+        Check(renderer.Contains("maxWidth: statusMaxWidth", StringComparison.Ordinal),
+            "status text is bounded by its host column instead of overflowing tiles");
+
+        string xaml = ReadSource("src/app-v3/Views/SliderAreaPage.xaml");
+        Check(xaml.Contains("HorizontalScrollBarVisibility=\"Disabled\"", StringComparison.Ordinal) &&
+              xaml.Contains("TextWrapping=\"Wrap\"", StringComparison.Ordinal),
+            "page disables horizontal scrolling and wraps page copy");
+        Check(!Regex.IsMatch(xaml, @"\bWidth=""[0-9]"), "page XAML has no fixed numeric widths");
+        string page = ReadSource("src/app-v3/Views/SliderAreaPage.xaml.cs");
+        Check(page.Contains("SaGroupsPanel", StringComparison.Ordinal) &&
+              page.Contains("V4ReadOnlyRenderer.BuildProviderCard(provider)", StringComparison.Ordinal),
+            "page hosts live cards in the stretchable vertical panel");
+    }
+
+    private static void TestSourceSafety()
+    {
+        string[] pureFiles =
+        {
+            "src/app-v3/Views/V4LiveViewBuilder.cs",
+            "src/app-v3/Views/V4ReadOnlyRenderer.cs",
+            "src/app-v3/Views/ControlDraftPreviewLoader.cs",
+        };
+        string[] forbiddenPure =
+        {
+            "HttpClient", "HttpRequestMessage", "HttpResponseMessage", "WebRequest", "WebClient",
+            "WebSocket", "Socket", "TcpClient", "TcpListener", "UdpClient", "Process", "ProcessStartInfo",
+            "System.Diagnostics", "Registry", "Windows.Devices", "HidDevice", "SerialPort", "NamedPipe",
+            "DllImport", "LibraryImport", "extern ", "SendInput", "keybd_event", "mouse_event",
+            "PostMessage", "SendMessage", "SetForegroundWindow", "Clipboard", "DeviceInformation",
+            "File.Write", "File.Append", "File.Delete", "File.Move", "File.Copy",
+            "Directory.CreateDirectory", "Directory.Delete", "Directory.Move",
+            "CreateDraft", "UpdateDraft", "RequestReview", "ValidateDraft", "SetDraftAuthoringEnabled",
+            "StateChanged", "Tapped +=", "Click +=", "PointerPressed +=", "ValueChanged +=",
+        };
+        foreach (string file in pureFiles)
+        {
+            string src = ReadSource(file);
+            foreach (string forbidden in forbiddenPure)
+            {
+                Check(!src.Contains(forbidden, StringComparison.Ordinal),
+                    file + " has no write/device/event/process/network call: " + forbidden);
+            }
+            Check(!src.Contains("+=", StringComparison.Ordinal), file + " has no event subscription");
+        }
+
+        string loader = ReadSource("src/app-v3/Views/ControlDraftPreviewLoader.cs");
+        Check(loader.Contains("store.ListDrafts()", StringComparison.Ordinal) &&
+              loader.Contains("store.ReadDraft(", StringComparison.Ordinal),
+            "draft loader only uses read-only store APIs");
+        Check(loader.Contains("File.GetAttributes(path)", StringComparison.Ordinal) &&
+              loader.Contains("(attributes & FileAttributes.Directory) != 0", StringComparison.Ordinal) &&
+              !loader.Contains("Directory.Exists(root)", StringComparison.Ordinal) &&
+              !loader.Contains("Directory.Exists(draftsDir)", StringComparison.Ordinal),
+            "loader probes existence strictly instead of swallowing permission failures");
+        Check(loader.Contains("State = ControlDraftLoadState.Error", StringComparison.Ordinal) &&
+              !loader.Contains("ex.Message", StringComparison.Ordinal) &&
+              !loader.Contains("ex.ToString", StringComparison.Ordinal),
+            "loader maps every failure to a generic error without exception text");
+
+        string page = ReadSource("src/app-v3/Views/SliderAreaPage.xaml.cs");
+        string[] forbiddenPage =
+        {
+            "HttpClient", "HttpRequestMessage", "WebRequest", "WebClient", "WebSocket", "Socket",
+            "Process.", "ProcessStartInfo", "System.Diagnostics", "Registry", "Windows.Devices",
+            "HidDevice", "SerialPort", "NamedPipe", "DllImport", "LibraryImport", "SendInput",
+            "keybd_event", "mouse_event", "PostMessage", "SendMessage", "SetForegroundWindow",
+            "Clipboard", "File.Write", "File.Append", "File.Delete", "File.Move", "File.Copy",
+            "Directory.CreateDirectory", "Directory.Delete", "Directory.Move",
+            "SetDraftAuthoringEnabled", "CreateDraft", "UpdateDraft", "RequestReview", "ValidateDraft",
+            "HttpMethod.Post", "HttpMethod.Put", "HttpMethod.Patch", "HttpMethod.Delete",
+            "PostAsync", "PutAsync", "PatchAsync", "DeleteAsync", "writeToken",
+        };
+        foreach (string forbidden in forbiddenPage)
+        {
+            Check(!page.Contains(forbidden, StringComparison.Ordinal),
+                "page has no write/device/process/network call: " + forbidden);
+        }
+        Check(page.Contains("_v4Hub.FetchSnapshotAsync(ct)", StringComparison.Ordinal) &&
+              page.Contains("_hub.FetchAsync(ct)", StringComparison.Ordinal),
+            "page only invokes the two read-only snapshot fetches");
+        Check(page.Contains("if (gen == _draftsGeneration) _draftsRefreshing = false;", StringComparison.Ordinal),
+            "stale draft refresh generation cannot clear a newer page refresh guard");
+        var subscriptions = Regex.Matches(page, @"\b(?:Loaded|Unloaded|_timer\.Tick)\s*\+=");
+        Check(subscriptions.Count == 3 &&
+              Regex.Matches(page, @"\+=").Count == 3,
+            "page subscribes only to Loaded/Unloaded/timer.Tick (plus two XAML chrome clicks)");
+        Check(!page.Contains("StateRev", StringComparison.Ordinal) &&
+              !page.Contains("AckOpId", StringComparison.Ordinal) &&
+              !page.Contains(".Seq", StringComparison.Ordinal) &&
+              !page.Contains("ErrorCode", StringComparison.Ordinal),
+            "page does not surface internal metadata");
+        string xaml = ReadSource("src/app-v3/Views/SliderAreaPage.xaml");
+        Check(Regex.Matches(xaml, "Click=\"").Count == 2, "XAML keeps only two chrome click handlers");
+
+        string client = ReadSource("src/app-v3/Services/V4HubClient.cs");
+        Check(client.Contains("HttpMethod.Get", StringComparison.Ordinal) &&
+              !Regex.IsMatch(client, @"HttpMethod\.(Post|Put|Patch|Delete|Head|Options)"),
+            "V4HubClient uses read-only GET only");
+        Check(client.Contains("UseProxy = false", StringComparison.Ordinal) &&
+              client.Contains("AllowAutoRedirect = false", StringComparison.Ordinal),
+            "V4HubClient stays loopback/direct without redirects");
+    }
+
+    private static void TestUiCopyAndAbout()
+    {
+        string[] viewFiles =
+        {
+            "src/app-v3/Views/SliderAreaPage.xaml",
+            "src/app-v3/Views/SliderAreaPage.xaml.cs",
+            "src/app-v3/Views/V4LiveViewBuilder.cs",
+            "src/app-v3/Views/V4ReadOnlyRenderer.cs",
+            "src/app-v3/Views/ControlDraftPreviewLoader.cs",
+            "src/app-v3/Views/AboutPage.xaml",
+            "src/app-v3/Views/AboutPage.xaml.cs",
+            "src/app-v3/Views/McpPage.xaml",
+            "src/app-v3/Views/McpPage.xaml.cs",
+        };
+        foreach (string file in viewFiles)
+        {
+            string src = ReadSource(file);
+            Check(!Regex.IsMatch(src, "[\u4e00-\u9fff]"), file + " contains no hard-coded CJK UI copy");
+        }
+
+        var literalAssignment = new Regex(
+            @"\.(?:Text|Content|Title|Message|PrimaryButtonText|CloseButtonText|OnContent|OffContent)\s*=\s*""([^""]*)""",
+            RegexOptions.CultureInvariant);
+        string[] codeFiles =
+        {
+            "src/app-v3/Views/SliderAreaPage.xaml.cs", "src/app-v3/Views/V4LiveViewBuilder.cs",
+            "src/app-v3/Views/V4ReadOnlyRenderer.cs", "src/app-v3/Views/ControlDraftPreviewLoader.cs",
+            "src/app-v3/Views/McpPage.xaml.cs", "src/app-v3/Views/AboutPage.xaml.cs",
+        };
+        foreach (string file in codeFiles)
+        {
+            string src = ReadSource(file);
+            foreach (Match m in literalAssignment.Matches(src))
+            {
+                Check(m.Groups[1].Value.Length == 0,
+                    file + " has non-empty literal visible text: " + m.Value);
+            }
+        }
+
+        var xamlLiteral = new Regex(
+            @"\b(?:Text|Content|Title|Message|OnContent|OffContent)=""([^""]*)""",
+            RegexOptions.CultureInvariant);
+        foreach (string file in new[]
+                 {
+                     "src/app-v3/Views/SliderAreaPage.xaml", "src/app-v3/Views/McpPage.xaml",
+                     "src/app-v3/Views/AboutPage.xaml",
+                 })
+        {
+            foreach (Match m in xamlLiteral.Matches(ReadSource(file)))
+            {
+                string value = m.Groups[1].Value;
+                Check(value.Length == 0 || value.StartsWith("{", StringComparison.Ordinal),
+                    file + " has static literal visible text: " + m.Value);
+            }
+        }
+
+        string renderer = ReadSource("src/app-v3/Views/V4ReadOnlyRenderer.cs");
+        Check(!Regex.IsMatch(renderer, @"NewText\(\s*"""), "renderer never passes literal copy to NewText");
+        var iconLiterals = new Regex(@"NewIcon\(\s*""([^""]*)""", RegexOptions.CultureInvariant);
+        foreach (Match m in iconLiterals.Matches(renderer))
+        {
+            Check(Regex.IsMatch(m.Groups[1].Value, @"\A\\u[0-9A-Fa-f]{4}\z"),
+                "renderer NewIcon literal is a theme glyph only: " + m.Value);
+        }
+
+        // Every explicit Loc key referenced by the audited pages/renderer must resolve in both languages.
+        Loc.SetLanguage(Loc.EnUs);
+        var keys = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (string file in new[]
+                 {
+                     "src/app-v3/Views/SliderAreaPage.xaml.cs", "src/app-v3/Views/V4ReadOnlyRenderer.cs",
+                     "src/app-v3/Views/McpPage.xaml.cs",
+                 })
+        {
+            foreach (Match m in Regex.Matches(ReadSource(file), "(?:\\bL|Loc\\.T)\\(\"([a-z0-9_]+)\"\\)"))
+                keys.Add(m.Groups[1].Value);
+        }
+        Check(keys.Count >= 35, "audited views reference a substantial Loc key set");
+        foreach (string key in keys)
+        {
+            string en = Loc.T(key);
+            Check(en.Length > 0 && en != key && !Regex.IsMatch(en, "[\u4e00-\u9fff]"),
+                "English Loc key resolves without CJK: " + key);
+            Loc.SetLanguage(Loc.ZhCn);
+            string zh = Loc.T(key);
+            Check(zh.Length > 0 && zh != key, "Chinese Loc key resolves: " + key);
+            Loc.SetLanguage(Loc.EnUs);
+        }
+        Loc.SetLanguage(Loc.ZhCn);
+
+        // About page stays completely blank and carries no origin/license/attribution.
+        string aboutXaml = ReadSource("src/app-v3/Views/AboutPage.xaml");
+        string aboutCode = ReadSource("src/app-v3/Views/AboutPage.xaml.cs");
+        string aboutXamlNoNamespaces = aboutXaml
+            .Replace("http://schemas.microsoft.com/winfx/2006/xaml/presentation", "", StringComparison.Ordinal)
+            .Replace("http://schemas.microsoft.com/winfx/2006/xaml", "", StringComparison.Ordinal);
+        foreach (string forbidden in new[]
+                 {
+                     "TextBlock", "Image", "Button", "Hyperlink", "WebView", "TextBox", "RichTextBlock",
+                     "Text=", "Content=", "Source=", "NavigateUri", "http", "Copyright", "License", "©",
+                 })
+        {
+            Check(!aboutXamlNoNamespaces.Contains(forbidden, StringComparison.OrdinalIgnoreCase),
+                "AboutPage.xaml stays blank (no " + forbidden + ")");
+        }
+        Check(aboutXaml.Contains("<Grid x:Name=\"AboutRoot\" />", StringComparison.Ordinal) &&
+              !aboutXamlNoNamespaces.Contains("<StackPanel", StringComparison.Ordinal),
+            "AboutPage has only the empty root Grid");
+        foreach (string forbidden in new[]
+                 {
+                     "Text =", "Content =", "Loc.", "L(", "http", "Copyright", "License", "©",
+                     "GitHub", "Author", "Attribution",
+                 })
+        {
+            Check(!aboutCode.Contains(forbidden, StringComparison.OrdinalIgnoreCase),
+                "AboutPage.xaml.cs stays blank (no " + forbidden + ")");
+        }
     }
 
     // ------------------------------------------------------------------ draft loader
@@ -691,6 +1369,199 @@ internal static class Program
               !spacerBody.Contains("L(", StringComparison.Ordinal) &&
               !spacerBody.Contains("\"spacer\"", StringComparison.Ordinal),
             "draft spacer renders no placeholder text");
+
+        string renderDrafts = ExtractMethodBody(page, "private void RenderDraftsState()");
+        Check(renderDrafts.Length > 0, "RenderDraftsState method found");
+        Check(renderDrafts.Contains("L(\"cg_drafts_loading\")", StringComparison.Ordinal) &&
+              renderDrafts.Contains("L(\"cg_drafts_empty\")", StringComparison.Ordinal) &&
+              renderDrafts.Contains("L(\"cg_drafts_error\")", StringComparison.Ordinal),
+            "draft loading/empty/error states use localized copy");
+        Check(renderDrafts.Contains("SaDraftsPanel.Children.Clear();", StringComparison.Ordinal) &&
+              renderDrafts.Contains("if (_draftState != ControlDraftLoadState.Loaded) return;", StringComparison.Ordinal),
+            "non-loaded draft states clear previous cards before returning");
+        Check(!renderDrafts.Contains("Exception", StringComparison.Ordinal) &&
+              !renderDrafts.Contains(".Message", StringComparison.Ordinal) &&
+              !renderDrafts.Contains("Path", StringComparison.Ordinal),
+            "draft error UI carries no exception/path detail");
+
+        string refreshDrafts = ExtractMethodBody(page, "private async Task RefreshDraftsAsync(bool force)");
+        Check(refreshDrafts.Length > 0, "RefreshDraftsAsync method found");
+        Check(refreshDrafts.Contains("_draftState = ControlDraftLoadState.Error;", StringComparison.Ordinal) &&
+              refreshDrafts.Contains("_draftItems = Array.Empty<ControlDraftPreviewItem>();", StringComparison.Ordinal),
+            "draft refresh failure resets to generic Error with no cards");
+        Check(!refreshDrafts.Contains("result.Message", StringComparison.Ordinal) &&
+              !refreshDrafts.Contains("ex.Message", StringComparison.Ordinal),
+            "draft refresh does not surface loader/exception messages");
+    }
+
+    private static void TestDraftFailClosedStates()
+    {
+        string baseDir = Path.Combine(Path.GetTempPath(), "wcb-v4-draft-edge-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            // Existing layout but no drafts: Empty (fail closed, no error copy).
+            string emptyRoot = Path.Combine(baseDir, "emptyroot");
+            Directory.CreateDirectory(Path.Combine(emptyRoot, "drafts"));
+            ControlDraftLoadResult empty = ControlDraftPreviewLoader.Load(null, emptyRoot);
+            Check(empty.State == ControlDraftLoadState.Empty && empty.Drafts.Count == 0 &&
+                  empty.Signature == "", "empty drafts dir -> Empty");
+
+            // A regular file in place of the root is not a draft store -> Empty.
+            string fileRoot = Path.Combine(baseDir, "fileroot");
+            File.WriteAllText(fileRoot, "not a directory");
+            ControlDraftLoadResult fileRootResult = ControlDraftPreviewLoader.Load(null, fileRoot);
+            Check(fileRootResult.State == ControlDraftLoadState.Empty,
+                "non-directory root -> Empty");
+
+            ControlDraftLoadResult badRoot = ControlDraftPreviewLoader.Load(null, "");
+            Check(badRoot.State == ControlDraftLoadState.Error && badRoot.Drafts.Count == 0,
+                "blank root -> generic Error");
+
+            // Only generic fields exist on the result; no path/message/detail channel.
+            var resultProps = typeof(ControlDraftLoadResult).GetProperties()
+                .Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+            Check(resultProps.SetEquals(new[] { "State", "Changed", "Signature", "Drafts" }),
+                "loader result exposes no path/message/detail fields");
+
+            // Partially corrupt store -> whole table Error, no healthy-card preview.
+            string partialRoot = Path.Combine(baseDir, "partial");
+            var partialStore = new ControlGroupDraftStore(partialRoot);
+            partialStore.CreateDraft(DraftJson("healthy", "Healthy draft", 8, false, true));
+            partialStore.CreateDraft(DraftJson("broken", "Broken draft", 12, false, true));
+            RewriteEnvelopeAndMeta(partialRoot, "broken", "{ this is not json", updateHash: true);
+            ControlDraftLoadResult partial = ControlDraftPreviewLoader.Load(null, partialRoot);
+            Check(partial.State == ControlDraftLoadState.Error && partial.Changed &&
+                  partial.Drafts.Count == 0 && partial.Signature == null,
+                "partial corruption fails closed for the whole table");
+
+            // All drafts corrupt.
+            string allRoot = Path.Combine(baseDir, "allbad");
+            var allStore = new ControlGroupDraftStore(allRoot);
+            allStore.CreateDraft(DraftJson("first", "First", 8, false, true));
+            allStore.CreateDraft(DraftJson("second", "Second", 12, false, true));
+            File.Delete(Path.Combine(allRoot, "drafts", "first", "envelope.json"));
+            RewriteEnvelopeAndMeta(allRoot, "second", "null", updateHash: true);
+            ControlDraftLoadResult all = ControlDraftPreviewLoader.Load(null, allRoot);
+            Check(all.State == ControlDraftLoadState.Error && all.Drafts.Count == 0 && all.Signature == null,
+                "all corrupt drafts fail closed");
+
+            // Bad JSON + matching meta hash must fail in schema validation (not just hash check).
+            string badJsonRoot = Path.Combine(baseDir, "badjson");
+            var badJsonStore = new ControlGroupDraftStore(badJsonRoot);
+            badJsonStore.CreateDraft(DraftJson("draft", "Draft", 8, false, true));
+            RewriteEnvelopeAndMeta(badJsonRoot, "draft", "{\"draftSchemaVersion\":1,", updateHash: true);
+            ControlDraftLoadResult badJson = ControlDraftPreviewLoader.Load(null, badJsonRoot);
+            Check(badJson.State == ControlDraftLoadState.Error, "bad JSON with matching hash -> Error");
+
+            // Unknown fields (including provider/truncated) are rejected by the draft validator.
+            foreach (string extraField in new[] { "provider", "truncated" })
+            {
+                string unknownRoot = Path.Combine(baseDir, "unknown-" + extraField);
+                var unknownStore = new ControlGroupDraftStore(unknownRoot);
+                unknownStore.CreateDraft(DraftJson("draft", "Draft", 8, false, true));
+                string valid = File.ReadAllText(Path.Combine(unknownRoot, "drafts", "draft", "envelope.json"));
+                JsonObject envelope = JsonNode.Parse(valid)!.AsObject();
+                envelope[extraField] = extraField == "truncated" ? true : "unexpected-provider";
+                RewriteEnvelopeAndMeta(unknownRoot, "draft", envelope.ToJsonString(), updateHash: true);
+                ControlDraftLoadResult unknown = ControlDraftPreviewLoader.Load(null, unknownRoot);
+                Check(unknown.State == ControlDraftLoadState.Error && unknown.Drafts.Count == 0,
+                    "unknown envelope field fails closed: " + extraField);
+            }
+
+            // Oversized envelope (above the store's 64 KiB limit).
+            string hugeRoot = Path.Combine(baseDir, "huge");
+            var hugeStore = new ControlGroupDraftStore(hugeRoot);
+            hugeStore.CreateDraft(DraftJson("draft", "Draft", 8, false, true));
+            string hugeValid = File.ReadAllText(Path.Combine(hugeRoot, "drafts", "draft", "envelope.json"));
+            int pad = ControlGroupDraftStore.MaxEnvelopeBytes + 32 - Encoding.UTF8.GetByteCount(hugeValid);
+            string huge = hugeValid + new string(' ', Math.Max(1, pad));
+            RewriteEnvelopeAndMeta(hugeRoot, "draft", huge, updateHash: true);
+            ControlDraftLoadResult hugeResult = ControlDraftPreviewLoader.Load(null, hugeRoot);
+            Check(hugeResult.State == ControlDraftLoadState.Error && hugeResult.Drafts.Count == 0,
+                "oversized envelope fails closed");
+
+            // Recovery: fixing the store clears the error on the next forced load.
+            RewriteEnvelopeAndMeta(partialRoot, "broken", DraftJson("broken", "Broken draft", 12, false, true), updateHash: true);
+            ControlDraftLoadResult recovered = ControlDraftPreviewLoader.Load(null, partialRoot);
+            Check(recovered.State == ControlDraftLoadState.Loaded && recovered.Drafts.Count == 2,
+                "healthy store recovers after corruption is fixed");
+        }
+        finally
+        {
+            try { if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true); } catch { }
+        }
+    }
+
+    private static void TestDraftPermissionDenied()
+    {
+        string baseDir = Path.Combine(Path.GetTempPath(), "wcb-v4-draft-acl-" + Guid.NewGuid().ToString("N"));
+        string? sid = null;
+        bool denied = false;
+        try
+        {
+            string root = Path.Combine(baseDir, "root");
+            var store = new ControlGroupDraftStore(root);
+            store.CreateDraft(DraftJson("draft", "Draft", 8, false, true));
+            string draftsDir = Path.Combine(root, "drafts");
+            sid = WindowsIdentity.GetCurrent().User?.Value;
+            Check(!string.IsNullOrEmpty(sid), "current Windows SID available");
+            RunIcacls(baseDir, draftsDir, "/deny", "*" + sid + ":(OI)(CI)(RX)");
+            denied = true;
+
+            ControlDraftLoadResult deniedResult = ControlDraftPreviewLoader.Load(null, root);
+            Check(deniedResult.State == ControlDraftLoadState.Error &&
+                  deniedResult.Drafts.Count == 0 && deniedResult.Signature == null,
+                "permission-denied drafts directory -> generic Error (not Empty)");
+
+            RunIcacls(baseDir, draftsDir, "/remove:d", "*" + sid);
+            denied = false;
+            ControlDraftLoadResult recovered = ControlDraftPreviewLoader.Load(null, root);
+            Check(recovered.State == ControlDraftLoadState.Loaded && recovered.Drafts.Count == 1,
+                "permission recovery reloads drafts");
+        }
+        finally
+        {
+            if (denied && sid != null)
+            {
+                try { RunIcacls(baseDir, Path.Combine(baseDir, "root", "drafts"), "/remove:d", "*" + sid); }
+                catch { }
+            }
+            try { if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true); } catch { }
+        }
+    }
+
+    private static void RewriteEnvelopeAndMeta(string root, string id, string envelopeText, bool updateHash)
+    {
+        string dir = Path.Combine(root, "drafts", id);
+        string envelopePath = Path.Combine(dir, "envelope.json");
+        string metaPath = Path.Combine(dir, "meta.json");
+        File.WriteAllText(envelopePath, envelopeText, new UTF8Encoding(false));
+        if (!updateHash) return;
+        string hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(envelopePath))).ToLowerInvariant();
+        JsonObject meta = JsonNode.Parse(File.ReadAllText(metaPath))!.AsObject();
+        meta["baseSha256"] = hash;
+        File.WriteAllText(metaPath, meta.ToJsonString(), new UTF8Encoding(false));
+    }
+
+    private static void RunIcacls(string baseDir, string path, string action, string trustee)
+    {
+        var psi = new ProcessStartInfo("icacls")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            WorkingDirectory = baseDir,
+        };
+        psi.ArgumentList.Add(path);
+        psi.ArgumentList.Add(action);
+        psi.ArgumentList.Add(trustee);
+        using Process process = Process.Start(psi) ?? throw new Exception("icacls did not start");
+        string stdout = process.StandardOutput.ReadToEnd();
+        string stderr = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        if (process.ExitCode != 0)
+            throw new Exception("icacls failed: " + stdout + " " + stderr);
     }
 
     // ------------------------------------------------------------------ helpers

@@ -1,0 +1,5 @@
+===== app-v4-l10n =====
+COMMAND: .runtime\dotnet\dotnet.exe run --project tests\app-v4-l10n\AppV4L10nTests.csproj -c Release --no-restore
+v4 P1 l10n: 1423/1423 checks passed
+
+EXIT_CODE: 0

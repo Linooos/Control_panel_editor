@@ -75,6 +75,8 @@ public static class V4LiveViewBuilder
     public const string TemplateInfoRow = "v4.info_row";
 
     private static readonly Regex ItemIdRegex = new(@"\A[a-z][a-z0-9_.-]{0,47}\z", RegexOptions.CultureInvariant);
+    private static readonly Regex ProviderIdRegex = new(@"\A[a-z0-9][a-z0-9._-]{0,47}\z", RegexOptions.CultureInvariant);
+    private static readonly Regex OpIdRegex = new(@"\A[A-Za-z0-9:_.-]{1,64}\z", RegexOptions.CultureInvariant);
 
     private sealed record SlotRule(string Slot, bool Required, string[] Kinds);
 
@@ -130,14 +132,24 @@ public static class V4LiveViewBuilder
         IReadOnlyList<V4ProviderView> sourceProviders =
             snapshot.Providers ?? Array.Empty<V4ProviderView>();
         var providers = new List<V4LiveProviderView>(sourceProviders.Count);
+        var seenProviderIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (V4ProviderView? provider in sourceProviders)
         {
             if (provider == null) continue;
+            string providerId = provider.Id ?? "";
+            if (!ProviderIdRegex.IsMatch(providerId) || !seenProviderIds.Add(providerId)) continue;
+            if (!IsValidPlainText(provider.Title ?? "", 64)) continue;
+            if (provider.Order < -1000 || provider.Order > 1000) continue;
+
             var groups = new List<V4LiveGroupView>();
+            var seenGroupIds = new HashSet<string>(StringComparer.Ordinal);
             IReadOnlyList<V4GroupView> sourceGroups =
                 provider.Groups ?? Array.Empty<V4GroupView>();
             foreach (V4GroupView? group in sourceGroups)
             {
+                if (group == null) continue;
+                string groupId = group.Id ?? "";
+                if (!seenGroupIds.Add(groupId)) continue;
                 try
                 {
                     V4LiveGroupView? built = BuildGroup(group);
@@ -217,6 +229,7 @@ public static class V4LiveViewBuilder
         {
             if (rule.Required && !bySlot.ContainsKey(rule.Slot)) return null;
         }
+        if (!IsGroupSchemaValid(group)) return null;
 
         var builtItems = new List<V4LiveItemView>(sourceItems.Count);
         foreach (V4ItemView item in sourceItems)
@@ -275,11 +288,15 @@ public static class V4LiveViewBuilder
         if (item.Pending != null)
         {
             V4PendingView pending = item.Pending;
-            if (!double.IsFinite(pending.Deadline)) return null;
+            if (!double.IsFinite(pending.Deadline) ||
+                !OpIdRegex.IsMatch(pending.OpId ?? ""))
+            {
+                return null;
+            }
             if (pending.Type == "commit")
             {
                 if (kind != "v4.slider" || pending.DesiredValue is not double desired ||
-                    !double.IsFinite(desired))
+                    !double.IsFinite(desired) || pending.DesiredToggle is not null)
                 {
                     return null;
                 }
@@ -300,7 +317,7 @@ public static class V4LiveViewBuilder
                 if (kind is not ("v4.state_button" or "v4.split_state_button" or "v4.slider_trailing_button"))
                     return null;
                 if (kind == "v4.slider_trailing_button" && props.Mode != "toggle") return null;
-                if (pending.DesiredToggle is not bool) return null;
+                if (pending.DesiredToggle is not bool || pending.DesiredValue is not null) return null;
             }
             else
             {
@@ -324,6 +341,121 @@ public static class V4LiveViewBuilder
             SpacerGrow = spacerGrow,
         };
     }
+
+    /// <summary>
+    /// Re-runs the authoritative group/props validator on the DTO projection.
+    /// Pending is outside the group schema and is checked separately by
+    /// <see cref="BuildItem"/>; every other field is validated by the same
+    /// closure rules used by the snapshot parser.
+    /// </summary>
+    private static bool IsGroupSchemaValid(V4GroupView group)
+    {
+        try
+        {
+            byte[] raw = SerializeGroupForValidation(group);
+            _ = ControlV4Validator.ValidateGroup(raw);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static byte[] SerializeGroupForValidation(V4GroupView group)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("id", group.Id ?? "");
+            writer.WriteString("title", group.Title ?? "");
+            writer.WriteString("template", group.Template ?? "");
+            writer.WriteStartArray("items");
+            foreach (V4ItemView? item in group.Items ?? Array.Empty<V4ItemView>())
+            {
+                if (item == null)
+                {
+                    writer.WriteNullValue();
+                    continue;
+                }
+                writer.WriteStartObject();
+                writer.WriteString("id", item.Id ?? "");
+                writer.WriteString("slot", item.Slot ?? "");
+                writer.WriteString("kind", item.Kind ?? "");
+                writer.WriteNumber("stateRev", item.StateRev);
+                if (item.AckOpId != null) writer.WriteString("ackOpId", item.AckOpId);
+                writer.WritePropertyName("props");
+                WriteProps(writer, item.Props ?? new V4PropsView());
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        }
+        return stream.ToArray();
+    }
+
+    private static void WriteProps(Utf8JsonWriter writer, V4PropsView props)
+    {
+        writer.WriteStartObject();
+        if (props.Visible is bool visible) writer.WriteBoolean("visible", visible);
+        if (props.Enabled is bool enabled) writer.WriteBoolean("enabled", enabled);
+        if (props.Busy is bool busy) writer.WriteBoolean("busy", busy);
+        if (props.AutomationName != null) writer.WriteString("automationName", props.AutomationName);
+        if (props.Status != null) writer.WriteString("status", props.Status);
+        if (props.StatusText != null) writer.WriteString("statusText", props.StatusText);
+        if (props.ErrorCode != null) writer.WriteString("errorCode", props.ErrorCode);
+        if (props.Variant != null) writer.WriteString("variant", props.Variant);
+        if (props.Glyph != null) writer.WriteString("glyph", props.Glyph);
+        if (props.Label != null) writer.WriteString("label", props.Label);
+        if (props.Checked is bool isChecked) writer.WriteBoolean("checked", isChecked);
+        if (props.MoreGlyph != null) writer.WriteString("moreGlyph", props.MoreGlyph);
+        if (props.MoreEnabled is bool moreEnabled) writer.WriteBoolean("moreEnabled", moreEnabled);
+        if (props.Size != null) writer.WriteString("size", props.Size);
+        if (props.Tone != null) writer.WriteString("tone", props.Tone);
+        if (props.Text != null) writer.WriteString("text", props.Text);
+        if (props.Typography != null) writer.WriteString("typography", props.Typography);
+        if (props.MaxLines is int maxLines) writer.WriteNumber("maxLines", maxLines);
+        if (props.Min is double min) writer.WriteNumber("min", min);
+        if (props.Max is double max) writer.WriteNumber("max", max);
+        if (props.Step is double step) writer.WriteNumber("step", step);
+        if (props.Value is double value) writer.WriteNumber("value", value);
+        if (props.Unit != null) writer.WriteString("unit", props.Unit);
+        if (props.ShowValue is bool showValue) writer.WriteBoolean("showValue", showValue);
+        if (props.Mode != null) writer.WriteString("mode", props.Mode);
+        if (props.Width is double width) writer.WriteNumber("width", width);
+        if (props.Grow is bool grow) writer.WriteBoolean("grow", grow);
+        writer.WriteEndObject();
+    }
+
+    private static bool IsValidPlainText(string value, int limit)
+    {
+        int scalars = 0;
+        for (int i = 0; i < value.Length; i++)
+        {
+            char ch = value[i];
+            if (char.IsHighSurrogate(ch) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+            {
+                i++;
+                scalars++;
+                continue;
+            }
+            if (char.IsSurrogate(ch)) return false;
+            int cp = ch;
+            if (IsBidi(cp)) return false;
+            if (cp < 0x20) return false;
+            if ((cp >= 0x7F && cp <= 0x9F) || cp == 0x2028 || cp == 0x2029) return false;
+            scalars++;
+            if (scalars > limit) return false;
+        }
+        return scalars <= limit;
+    }
+
+    private static bool IsBidi(int cp) =>
+        cp == 0x061C ||
+        cp == 0x200E || cp == 0x200F ||
+        (cp >= 0x202A && cp <= 0x202E) ||
+        (cp >= 0x2066 && cp <= 0x2069);
 
     private static bool IsBoundedFinite(double value) =>
         double.IsFinite(value) && Math.Abs(value) <= ControlV4Validator.MaxAbsNumber;

@@ -346,6 +346,19 @@ string[] DefaultIds = { "screenshot", "lock", "screenoff", "taskmgr" };
     var zhMap = keyValue.Matches(zhPart).Cast<Match>().ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value, StringComparer.Ordinal);
     var enMap = keyValue.Matches(enPart).Cast<Match>().ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value, StringComparer.Ordinal);
     Check(zhMap.Count > 200 && enMap.Count > 200, $"p4 l10n: Loc.cs maps parsed (zh={zhMap.Count}, en={enMap.Count})");
+    Check(zhMap.Count == enMap.Count && zhMap.Keys.All(enMap.ContainsKey) && enMap.Keys.All(zhMap.ContainsKey),
+        $"loc: zh/en key parity (zh={zhMap.Count}, en={enMap.Count})");
+    bool HasCjkAny(string s) => s.Any(c => (c >= '\u3400' && c <= '\u9fff') ||
+                                           (c >= '\u3000' && c <= '\u303f') ||
+                                           (c >= '\uff00' && c <= '\uffef'));
+    foreach (var pair in enMap)
+    {
+        Check(pair.Value.Length > 0 && pair.Value != pair.Key, $"loc en: nonempty value for {pair.Key}");
+        Check(!HasCjkAny(pair.Value), $"loc en: no CJK/CJK punctuation for {pair.Key}");
+    }
+    Check(zhMap.TryGetValue("ca_dlg_save", out string? caSaveZh) && caSaveZh == "保存" &&
+          enMap.TryGetValue("ca_dlg_save", out string? caSaveEn) && caSaveEn == "Save",
+        "loc: ca_dlg_save has both zh and en (existing P1 gap closed)");
 
     // Every MCP key shipped in Loc.cs must be translated in English (no CJK,
     // not the bare key, not empty) and present in Chinese as well.
@@ -383,6 +396,7 @@ string[] DefaultIds = { "screenshot", "lock", "screenoff", "taskmgr" };
     {
         Path.Combine(repoRoot, "src", "app-v3", "Views", "McpPage.xaml.cs"),
         Path.Combine(repoRoot, "src", "app-v3", "Views", "SliderAreaPage.xaml.cs"),
+        Path.Combine(repoRoot, "src", "app-v3", "Views", "V4ReadOnlyRenderer.cs"),
         Path.Combine(repoRoot, "src", "app-v3", "Views", "SettingsPage.xaml.cs"),
     };
     foreach (string path in viewFiles)
@@ -429,10 +443,103 @@ string[] DefaultIds = { "screenshot", "lock", "screenoff", "taskmgr" };
     Check(Loc.T("cg_drafts_error") == "Review drafts are unavailable right now. Try again later.", "p4 en: draft error copy");
     Check(Loc.T("cg_draft_validation_failed") == "Failed" && Loc.T("cg_draft_status_unknown") == "Unknown state",
         "p4 en: draft validation/status fallback copy");
+    Check(Loc.T("cg_preview_note") == "Preview only — it will not change your devices. This is an illustrative appearance, not the final native look.",
+        "edge en: preview-only copy");
+    Check(Loc.T("cg_drafts_note") == "Drafts are preview only — they are not installed or run.",
+        "edge en: draft preview-only copy");
+    Check(Loc.T("cg_loading_title") == "Loading controls…" && Loc.T("cg_loading_detail") == "Connecting to the local control service.",
+        "edge en: loading copy");
+    Check(Loc.T("cg_error_title") == "Controls are unavailable" &&
+          Loc.T("cg_error_detail") == "Make sure the control service is running, then retry.",
+        "edge en: error copy");
+    Check(Loc.T("cg_empty_title") == "No controls yet" && Loc.T("cg_empty_detail") == "Connect an Agent to view controls here.",
+        "edge en: empty copy");
+    Check(Loc.T("cg_draft_no_visible_items") == "Nothing to preview.", "edge en: empty draft preview copy");
     Loc.SetLanguage(Loc.ZhCn);
     Check(Loc.T("mcp_access_readonly") == "当前权限：只读（Read only）", "p4 zh: readonly access copy unchanged");
     Check(Loc.T("mcp_draft_confirm_title") == "允许 Agent 写入待审草稿？", "p4 zh: draft confirm title unchanged");
     Check(Loc.T("cg_drafts_error") == "暂时无法读取待审草稿，请稍后重试。", "p4 zh: draft error copy unchanged");
+    Check(Loc.T("cg_preview_note").Contains("仅预览", StringComparison.Ordinal), "edge zh: preview-only copy");
+    Check(Loc.T("cg_drafts_title") == "待审草稿（仅预览）", "edge zh: draft preview-only title");
+    Check(Loc.T("cg_loading_title") == "正在加载控件…" && Loc.T("cg_empty_title") == "还没有控件" &&
+          Loc.T("cg_error_title") == "暂时无法加载控件", "edge zh: loading/empty/error copy");
+}
+
+// ---------- 12. Edge UI copy audit: no hard-coded CJK, no literal visible text, blank About ----------
+{
+    string repoRoot = FindRepoRoot();
+    string[] audited =
+    {
+        "SliderAreaPage.xaml", "SliderAreaPage.xaml.cs", "V4LiveViewBuilder.cs",
+        "V4ReadOnlyRenderer.cs", "ControlDraftPreviewLoader.cs", "AboutPage.xaml",
+        "AboutPage.xaml.cs", "McpPage.xaml", "McpPage.xaml.cs",
+    };
+    bool HasCjkAny(string s) => s.Any(c => (c >= '\u3400' && c <= '\u9fff') ||
+                                           (c >= '\u3000' && c <= '\u303f') ||
+                                           (c >= '\uff00' && c <= '\uffef'));
+    var literalAssignment = new Regex(
+        @"\.(?:Text|Content|Title|Message|PrimaryButtonText|CloseButtonText|OnContent|OffContent)\s*=\s*""([^""]*)""",
+        RegexOptions.CultureInvariant);
+    var xamlLiteral = new Regex(
+        @"\b(?:Text|Content|Title|Message|OnContent|OffContent)=""([^""]*)""",
+        RegexOptions.CultureInvariant);
+    foreach (string name in audited)
+    {
+        string path = Path.Combine(repoRoot, "src", "app-v3", "Views", name);
+        Check(File.Exists(path), "edge l10n: source exists: " + name);
+        if (!File.Exists(path)) continue;
+        string src = File.ReadAllText(path);
+        Check(!HasCjkAny(src), "edge l10n: no hard-coded CJK in " + name);
+        if (!name.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (Match m in literalAssignment.Matches(src))
+            {
+                Check(m.Groups[1].Value.Length == 0,
+                    $"edge l10n: {name} literal visible text must be empty/localized: {m.Value}");
+            }
+        }
+        else
+        {
+            foreach (Match m in xamlLiteral.Matches(src))
+            {
+                string value = m.Groups[1].Value;
+                Check(value.Length == 0 || value.StartsWith("{", StringComparison.Ordinal),
+                    $"edge l10n: {name} has static literal visible text: {m.Value}");
+            }
+        }
+    }
+
+    string renderer = File.ReadAllText(Path.Combine(repoRoot, "src", "app-v3", "Views", "V4ReadOnlyRenderer.cs"));
+    Check(!Regex.IsMatch(renderer, @"NewText\(\s*"""), "edge l10n: renderer text never hard-coded");
+    Check(!renderer.Contains("Microsoft.UI.Colors.", StringComparison.Ordinal) &&
+          !renderer.Contains("new SolidColorBrush", StringComparison.Ordinal),
+        "edge theme: renderer uses theme resources, not hard-coded light colors");
+
+    string aboutXaml = File.ReadAllText(Path.Combine(repoRoot, "src", "app-v3", "Views", "AboutPage.xaml"));
+    string aboutCode = File.ReadAllText(Path.Combine(repoRoot, "src", "app-v3", "Views", "AboutPage.xaml.cs"));
+    string aboutNoNs = aboutXaml
+        .Replace("http://schemas.microsoft.com/winfx/2006/xaml/presentation", "", StringComparison.Ordinal)
+        .Replace("http://schemas.microsoft.com/winfx/2006/xaml", "", StringComparison.Ordinal);
+    Check(aboutXaml.Contains("<Grid x:Name=\"AboutRoot\" />", StringComparison.Ordinal),
+        "edge about: empty root Grid remains");
+    foreach (string forbidden in new[]
+             {
+                 "TextBlock", "Image", "Button", "Hyperlink", "WebView", "Text=", "Content=",
+                 "Source=", "http", "Copyright", "License", "©",
+             })
+    {
+        Check(!aboutNoNs.Contains(forbidden, StringComparison.OrdinalIgnoreCase),
+            "edge about: xaml has no " + forbidden);
+    }
+    foreach (string forbidden in new[]
+             {
+                 "Text =", "Content =", "Loc.", "L(", "http", "Copyright", "License", "©",
+                 "GitHub", "Author", "Attribution",
+             })
+    {
+        Check(!aboutCode.Contains(forbidden, StringComparison.OrdinalIgnoreCase),
+            "edge about: code-behind has no " + forbidden);
+    }
 }
 
 Console.WriteLine($"v4 P1 l10n: {checks - failures.Count}/{checks} checks passed");

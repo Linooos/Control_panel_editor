@@ -466,7 +466,10 @@ public sealed partial class SliderAreaPage : Page
                 RenderDraftsState();
             }
         }
-        finally { _draftsRefreshing = false; }
+        finally
+        {
+            if (gen == _draftsGeneration) _draftsRefreshing = false;
+        }
     }
 
     private void RenderDraftsState()

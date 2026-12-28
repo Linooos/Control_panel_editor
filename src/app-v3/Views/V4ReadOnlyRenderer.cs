@@ -16,10 +16,18 @@ namespace WinControlBar.App.Views;
 internal static class V4ReadOnlyRenderer
 {
     private const double TileCardWidth = 300;
+    private const double TileCardInnerWidth = 276;
+    private const double TileSpacerMaxWidth = 32;
+    private const double RowSpacerMaxWidth = 64;
 
     private static string L(string key) => Loc.T(key);
 
-    private static Brush ThemeBrush(string key, Brush fallback)
+    /// <summary>
+    /// Resolves a theme resource when available. A missing resource leaves the
+    /// element's default theme styling in place instead of embedding a
+    /// hard-coded light color that would break Dark / High Contrast.
+    /// </summary>
+    private static Brush? ThemeBrush(string key)
     {
         try
         {
@@ -29,14 +37,12 @@ internal static class V4ReadOnlyRenderer
         catch
         {
         }
-        return fallback;
+        return null;
     }
 
-    private static Brush SecondaryBrush() =>
-        ThemeBrush("TextFillColorSecondaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray));
+    private static Brush? SecondaryBrush() => ThemeBrush("TextFillColorSecondaryBrush");
 
-    private static Brush PrimaryBrush() =>
-        ThemeBrush("TextFillColorPrimaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray));
+    private static Brush? PrimaryBrush() => ThemeBrush("TextFillColorPrimaryBrush");
 
     private static T Static<T>(T element) where T : UIElement
     {
@@ -50,29 +56,47 @@ internal static class V4ReadOnlyRenderer
         Static(new StackPanel { Orientation = orientation });
     private static Grid NewGrid() => Static(new Grid());
 
-    private static TextBlock NewText(string text, double fontSize, Brush foreground,
-        bool wrap = true, double? maxWidth = null)
+    private static TextBlock NewText(string text, double fontSize, Brush? foreground,
+        bool wrap = true, double? maxWidth = null, int? maxLines = null)
     {
         var block = Static(new TextBlock
         {
             Text = text,
             FontSize = fontSize,
-            Foreground = foreground,
             TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
             VerticalAlignment = VerticalAlignment.Center,
         });
+        if (foreground != null) block.Foreground = foreground;
         if (maxWidth is double width) block.MaxWidth = width;
+        if (maxLines is int lines && lines > 0)
+        {
+            block.MaxLines = lines;
+            block.TextTrimming = TextTrimming.CharacterEllipsis;
+        }
         return block;
     }
 
-    private static FontIcon NewIcon(string glyph, double size, Brush foreground) =>
-        Static(new FontIcon
+    private static FontIcon NewIcon(string glyph, double size, Brush? foreground)
+    {
+        var icon = Static(new FontIcon
         {
             Glyph = glyph,
             FontSize = size,
-            Foreground = foreground,
             VerticalAlignment = VerticalAlignment.Center,
         });
+        if (foreground != null) icon.Foreground = foreground;
+        return icon;
+    }
+
+    private static void SetBackground(Border border, Brush? brush)
+    {
+        if (brush != null) border.Background = brush;
+    }
+
+    private static void SetBorderBrush(Border border, Brush? brush)
+    {
+        if (brush != null) border.BorderBrush = brush;
+    }
 
     public static FrameworkElement BuildProviderCard(V4LiveProviderView provider)
     {
@@ -85,13 +109,13 @@ internal static class V4ReadOnlyRenderer
         head.ColumnSpacing = 12;
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        TextBlock titleBlock = NewText(title, 16, PrimaryBrush());
+        TextBlock titleBlock = NewText(title, 16, PrimaryBrush(), maxLines: 2);
         head.Children.Add(titleBlock);
         var statusRow = NewStack(Orientation.Horizontal);
         statusRow.Spacing = 5;
         statusRow.VerticalAlignment = VerticalAlignment.Center;
-        Brush statusBrush = provider.Online
-            ? ThemeBrush("SystemFillColorSuccessBrush", new SolidColorBrush(Microsoft.UI.Colors.ForestGreen))
+        Brush? statusBrush = provider.Online
+            ? ThemeBrush("SystemFillColorSuccessBrush")
             : SecondaryBrush();
         statusRow.Children.Add(NewIcon(provider.Online ? "\uE73E" : "\uE711", 12, statusBrush));
         statusRow.Children.Add(NewText(statusText, 12, SecondaryBrush(), wrap: false));
@@ -138,10 +162,8 @@ internal static class V4ReadOnlyRenderer
         root.Children.Add(groupsHost);
 
         Border card = NewBorder();
-        card.Background = ThemeBrush("CardBackgroundFillColorDefaultBrush",
-            new SolidColorBrush(Microsoft.UI.Colors.Transparent));
-        card.BorderBrush = ThemeBrush("CardStrokeColorDefaultBrush",
-            new SolidColorBrush(Microsoft.UI.Colors.Gray));
+        SetBackground(card, ThemeBrush("CardBackgroundFillColorDefaultBrush"));
+        SetBorderBrush(card, ThemeBrush("CardStrokeColorDefaultBrush"));
         card.BorderThickness = new Thickness(1);
         card.CornerRadius = new CornerRadius(8);
         card.Padding = new Thickness(18, 14, 18, 14);
@@ -154,16 +176,15 @@ internal static class V4ReadOnlyRenderer
     {
         string title = string.IsNullOrWhiteSpace(group.Title) ? L("cg_unnamed") : group.Title;
         Border card = NewBorder();
-        card.Background = ThemeBrush("CardBackgroundFillColorSecondaryBrush",
-            new SolidColorBrush(Microsoft.UI.Colors.Transparent));
-        card.BorderBrush = ThemeBrush("CardStrokeColorDefaultBrush",
-            new SolidColorBrush(Microsoft.UI.Colors.Gray));
+        SetBackground(card, ThemeBrush("CardBackgroundFillColorSecondaryBrush"));
+        SetBorderBrush(card, ThemeBrush("CardStrokeColorDefaultBrush"));
         card.BorderThickness = new Thickness(1);
         card.CornerRadius = new CornerRadius(6);
         card.Padding = new Thickness(12, 10, 12, 10);
         if (tile)
         {
             card.Width = TileCardWidth;
+            card.MaxWidth = TileCardWidth;
             card.HorizontalAlignment = HorizontalAlignment.Left;
             card.Child = BuildTileGroup(group, title);
         }
@@ -171,7 +192,7 @@ internal static class V4ReadOnlyRenderer
         {
             var root = NewStack();
             root.Spacing = 8;
-            root.Children.Add(NewText(title, 14, PrimaryBrush()));
+            root.Children.Add(NewText(title, 14, PrimaryBrush(), maxLines: 2));
             FrameworkElement? body = BuildRowTemplate(group);
             if (body != null)
             {
@@ -229,7 +250,7 @@ internal static class V4ReadOnlyRenderer
         {
             AddSlot(grid, ref column,
                 grow ? new GridLength(1, GridUnitType.Star) : GridLength.Auto,
-                BuildSpacerElement(spacer));
+                BuildSpacerElement(spacer, RowSpacerMaxWidth));
         }
         if (main != null)
         {
@@ -270,11 +291,11 @@ internal static class V4ReadOnlyRenderer
         {
             AddSlot(grid, ref column,
                 grow ? new GridLength(1, GridUnitType.Star) : GridLength.Auto,
-                BuildSpacerElement(spacer));
+                BuildSpacerElement(spacer, RowSpacerMaxWidth));
         }
         AddSlot(grid, ref column,
             grow ? GridLength.Auto : new GridLength(1, GridUnitType.Star),
-            text == null ? null : BuildItem(text, textMaxWidth: grow ? 300 : 360));
+            text == null ? null : BuildItem(text, textMaxWidth: grow ? 276 : 360));
         AddSlot(grid, ref column, GridLength.Auto,
             action == null ? null : BuildItem(action, labelMaxWidth: 130));
         return grid.Children.Count == 0 ? null : grid;
@@ -297,7 +318,7 @@ internal static class V4ReadOnlyRenderer
 
         AddSlot(grid, ref column, GridLength.Auto,
             badge == null ? null : BuildItem(badge));
-        TextBlock titleBlock = NewText(title, 14, PrimaryBrush(), maxWidth: grow ? 104 : null);
+        TextBlock titleBlock = NewText(title, 14, PrimaryBrush(), maxWidth: grow ? 104 : null, maxLines: 2);
         titleBlock.VerticalAlignment = VerticalAlignment.Center;
         AddSlot(grid, ref column,
             grow ? GridLength.Auto : new GridLength(1, GridUnitType.Star), titleBlock);
@@ -305,14 +326,14 @@ internal static class V4ReadOnlyRenderer
         {
             AddSlot(grid, ref column,
                 grow ? new GridLength(1, GridUnitType.Star) : GridLength.Auto,
-                BuildSpacerElement(spacer));
+                BuildSpacerElement(spacer, TileSpacerMaxWidth));
         }
         AddSlot(grid, ref column, GridLength.Auto,
             action == null ? null : BuildItem(action, labelMaxWidth: 104));
         if (grid.Children.Count > 0) root.Children.Add(grid);
         if (label != null)
         {
-            FrameworkElement? labelElement = BuildItem(label, textMaxWidth: 276);
+            FrameworkElement? labelElement = BuildItem(label, textMaxWidth: TileCardInnerWidth);
             if (labelElement != null) root.Children.Add(labelElement);
         }
         bool anyVisibleControl = group.Items.Any(i => i.Visible && i.Kind != "v4.spacer");
@@ -350,16 +371,16 @@ internal static class V4ReadOnlyRenderer
             _ => null,
         };
         if (core == null) return null;
-        return WrapWithStatus(core, item);
+        return WrapWithStatus(core, item, textMaxWidth);
     }
 
-    private static FrameworkElement? BuildSpacerElement(V4LiveItemView spacer)
+    private static FrameworkElement? BuildSpacerElement(V4LiveItemView spacer, double maxWidth)
     {
         if (!spacer.Visible || !spacer.IsSpacer) return null;
         Border blank = NewBorder();
-        blank.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         blank.Child = null;
         double width = Math.Clamp(spacer.SpacerWidth, 0, 480);
+        if (double.IsFinite(maxWidth) && maxWidth >= 0 && width > maxWidth) width = maxWidth;
         if (spacer.SpacerGrow)
         {
             blank.MinWidth = width;
@@ -377,7 +398,7 @@ internal static class V4ReadOnlyRenderer
         return blank;
     }
 
-    private static FrameworkElement WrapWithStatus(FrameworkElement core, V4LiveItemView item)
+    private static FrameworkElement WrapWithStatus(FrameworkElement core, V4LiveItemView item, double statusMaxWidth)
     {
         string? statusText = string.IsNullOrWhiteSpace(item.Props.StatusText) ? null : item.Props.StatusText;
         bool showPending = item.HasPending;
@@ -402,25 +423,23 @@ internal static class V4ReadOnlyRenderer
         }
         if (statusText != null)
         {
-            column.Children.Add(NewText(statusText, 11, StatusBrush(item.Props.Status)));
+            column.Children.Add(NewText(statusText, 11, StatusBrush(item.Props.Status), maxWidth: statusMaxWidth));
         }
         return column;
     }
 
     private static FrameworkElement BuildStatusPill(string glyph, string text, bool warning)
     {
-        Brush foreground = warning
-            ? ThemeBrush("SystemFillColorCautionBrush", new SolidColorBrush(Microsoft.UI.Colors.DarkGoldenrod))
+        Brush? foreground = warning
+            ? ThemeBrush("SystemFillColorCautionBrush")
             : SecondaryBrush();
         var content = NewStack(Orientation.Horizontal);
         content.Spacing = 4;
         content.Children.Add(NewIcon(glyph, 11, foreground));
         content.Children.Add(NewText(text, 11, foreground, wrap: false));
         Border pill = NewBorder();
-        pill.Background = ThemeBrush("SubtleFillColorSecondaryBrush",
-            new SolidColorBrush(Microsoft.UI.Colors.Transparent));
-        pill.BorderBrush = ThemeBrush("CardStrokeColorDefaultBrush",
-            new SolidColorBrush(Microsoft.UI.Colors.Gray));
+        SetBackground(pill, ThemeBrush("SubtleFillColorSecondaryBrush"));
+        SetBorderBrush(pill, ThemeBrush("CardStrokeColorDefaultBrush"));
         pill.BorderThickness = new Thickness(1);
         pill.CornerRadius = new CornerRadius(8);
         pill.Padding = new Thickness(6, 1, 6, 1);
@@ -429,16 +448,13 @@ internal static class V4ReadOnlyRenderer
         return pill;
     }
 
-    private static Brush StatusBrush(string? status)
+    private static Brush? StatusBrush(string? status)
     {
         return status switch
         {
-            "ok" => ThemeBrush("SystemFillColorSuccessBrush",
-                new SolidColorBrush(Microsoft.UI.Colors.ForestGreen)),
-            "warning" => ThemeBrush("SystemFillColorCautionBrush",
-                new SolidColorBrush(Microsoft.UI.Colors.DarkGoldenrod)),
-            "error" or "offline" => ThemeBrush("SystemFillColorCriticalBrush",
-                new SolidColorBrush(Microsoft.UI.Colors.IndianRed)),
+            "ok" => ThemeBrush("SystemFillColorSuccessBrush"),
+            "warning" => ThemeBrush("SystemFillColorCautionBrush"),
+            "error" or "offline" => ThemeBrush("SystemFillColorCriticalBrush"),
             _ => SecondaryBrush(),
         };
     }
@@ -490,9 +506,8 @@ internal static class V4ReadOnlyRenderer
     {
         V4PropsView props = item.Props;
         double size = props.Typography switch { "title" => 16, "caption" => 12, "value" => 14, _ => 14 };
-        TextBlock text = NewText(props.Text ?? "", size, ToneBrush(props.Tone), maxWidth: maxWidth);
-        if (props.MaxLines is int maxLines && maxLines > 0) text.MaxLines = maxLines;
-        return text;
+        return NewText(props.Text ?? "", size, ToneBrush(props.Tone),
+            maxWidth: maxWidth, maxLines: props.MaxLines);
     }
 
     private static FrameworkElement BuildActionVisual(V4LiveItemView item, bool isState, bool isSplit,
@@ -502,19 +517,19 @@ internal static class V4ReadOnlyRenderer
         bool checkedNow = item.AuthoritativeChecked;
         bool accent = props.Variant == "accent" || ((isState || isSplit) && checkedNow);
         bool subtle = props.Variant == "subtle";
-        Brush bg = accent
-            ? ThemeBrush("AccentFillColorDefaultBrush", new SolidColorBrush(Microsoft.UI.Colors.SteelBlue))
+        Brush? bg = accent
+            ? ThemeBrush("AccentFillColorDefaultBrush")
             : subtle
-                ? ThemeBrush("SubtleFillColorSecondaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Transparent))
-                : ThemeBrush("ControlFillColorDefaultBrush", new SolidColorBrush(Microsoft.UI.Colors.Transparent));
-        Brush fg = accent
-            ? ThemeBrush("TextOnAccentFillColorPrimaryBrush", new SolidColorBrush(Microsoft.UI.Colors.White))
+                ? ThemeBrush("SubtleFillColorSecondaryBrush")
+                : ThemeBrush("ControlFillColorDefaultBrush");
+        Brush? fg = accent
+            ? ThemeBrush("TextOnAccentFillColorPrimaryBrush")
             : props.Variant == "danger"
-                ? ThemeBrush("SystemFillColorCriticalBrush", new SolidColorBrush(Microsoft.UI.Colors.IndianRed))
-                : ThemeBrush("TextFillColorPrimaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray));
-        Brush stroke = accent
+                ? ThemeBrush("SystemFillColorCriticalBrush")
+                : ThemeBrush("TextFillColorPrimaryBrush");
+        Brush? stroke = accent
             ? bg
-            : ThemeBrush("ControlStrokeColorDefaultBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray));
+            : ThemeBrush("ControlStrokeColorDefaultBrush");
 
         var content = NewStack(Orientation.Horizontal);
         content.Spacing = 6;
@@ -534,7 +549,7 @@ internal static class V4ReadOnlyRenderer
             Border divider = NewBorder();
             divider.Width = 1;
             divider.Height = 16;
-            divider.Background = stroke;
+            SetBackground(divider, stroke);
             divider.Opacity = 0.6;
             divider.VerticalAlignment = VerticalAlignment.Center;
             content.Children.Add(divider);
@@ -544,8 +559,8 @@ internal static class V4ReadOnlyRenderer
         }
 
         Border visual = NewBorder();
-        visual.Background = bg;
-        visual.BorderBrush = stroke;
+        SetBackground(visual, bg);
+        SetBorderBrush(visual, stroke);
         visual.BorderThickness = new Thickness(1);
         visual.CornerRadius = new CornerRadius(6);
         visual.Padding = new Thickness(10, 6, 10, 6);
@@ -560,16 +575,15 @@ internal static class V4ReadOnlyRenderer
     {
         V4PropsView props = item.Props;
         bool toggled = props.Mode == "toggle" && item.AuthoritativeChecked;
-        Brush bg = toggled
-            ? ThemeBrush("AccentFillColorDefaultBrush", new SolidColorBrush(Microsoft.UI.Colors.SteelBlue))
-            : ThemeBrush("SubtleFillColorSecondaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Transparent));
-        Brush fg = toggled
-            ? ThemeBrush("TextOnAccentFillColorPrimaryBrush", new SolidColorBrush(Microsoft.UI.Colors.White))
-            : ThemeBrush("TextFillColorPrimaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray));
+        Brush? bg = toggled
+            ? ThemeBrush("AccentFillColorDefaultBrush")
+            : ThemeBrush("SubtleFillColorSecondaryBrush");
+        Brush? fg = toggled
+            ? ThemeBrush("TextOnAccentFillColorPrimaryBrush")
+            : ThemeBrush("TextFillColorPrimaryBrush");
         Border visual = NewBorder();
-        visual.Background = bg;
-        visual.BorderBrush = ThemeBrush("ControlStrokeColorDefaultBrush",
-            new SolidColorBrush(Microsoft.UI.Colors.Gray));
+        SetBackground(visual, bg);
+        SetBorderBrush(visual, ThemeBrush("ControlStrokeColorDefaultBrush"));
         visual.BorderThickness = new Thickness(1);
         visual.CornerRadius = new CornerRadius(6);
         visual.Padding = new Thickness(8, 6, 8, 6);
@@ -581,7 +595,7 @@ internal static class V4ReadOnlyRenderer
         return visual;
     }
 
-    private static Brush ToneBrush(string? tone)
+    private static Brush? ToneBrush(string? tone)
     {
         string key = tone switch
         {
@@ -592,7 +606,6 @@ internal static class V4ReadOnlyRenderer
             "danger" => "SystemFillColorCriticalBrush",
             _ => "TextFillColorPrimaryBrush",
         };
-        return ThemeBrush(key, ThemeBrush("TextFillColorPrimaryBrush",
-            new SolidColorBrush(Microsoft.UI.Colors.Gray)));
+        return ThemeBrush(key) ?? PrimaryBrush();
     }
 }

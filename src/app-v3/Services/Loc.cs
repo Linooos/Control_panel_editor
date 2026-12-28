@@ -624,6 +624,7 @@ public static class Loc
         "ca_default_screenoff" => "Screen off",
         "ca_default_taskmgr" => "Task Manager",
         "ca_dlg_add" => "Add",
+        "ca_dlg_save" => "Save",
         "ca_dlg_cancel" => "Cancel",
         "ca_icon_0" => "Screenshot / Camera",
         "ca_icon_1" => "Lock Screen",
