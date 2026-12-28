@@ -472,7 +472,7 @@ string[] DefaultIds = { "screenshot", "lock", "screenoff", "taskmgr" };
     Check(Loc.T("cg_error_title") == "Controls are unavailable" &&
           Loc.T("cg_error_detail") == "Make sure the control service is running, then retry.",
         "edge en: error copy");
-    Check(Loc.T("cg_empty_title") == "No controls yet" && Loc.T("cg_empty_detail") == "Connect an Agent to view controls here.",
+    Check(Loc.T("cg_empty_title") == "No controls yet" && Loc.T("cg_empty_detail") == "Approved and deployed controls appear here.",
         "edge en: empty copy");
     Loc.SetLanguage(Loc.ZhCn);
     Check(Loc.T("mcp_access_readonly") == "当前权限：只读（Read only）", "p4 zh: readonly access copy unchanged");

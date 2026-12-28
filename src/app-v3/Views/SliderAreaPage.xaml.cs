@@ -1334,6 +1334,7 @@ public sealed partial class SliderAreaPage : Page
                     HubDeploymentRecord saved = result.Value;
                     _activeDeployments = MergeActiveDeployment(_activeDeployments, saved);
                     _deploymentsSignature = DeploymentsSignature(_activeDeployments);
+                    ClearDeployNotice();
                     ShowDeployedNotice(string.Format(CultureInfo.CurrentCulture,
                         L("cg_manage_retire_success_fmt"), groupTitle));
                     _nextDeployPoll = DateTimeOffset.MinValue;
@@ -1451,6 +1452,13 @@ public sealed partial class SliderAreaPage : Page
             TextWrapping = TextWrapping.Wrap,
         };
         content.Children.Add(summaryText);
+        var currentText = new TextBlock
+        {
+            Text = string.Format(CultureInfo.CurrentCulture, L("cg_manage_rollback_current_fmt"), initial.Revision),
+            FontSize = 12,
+            TextWrapping = TextWrapping.Wrap,
+        };
+        content.Children.Add(currentText);
         var statusText = new TextBlock
         {
             Text = L("cg_manage_history_loading"),
@@ -1487,6 +1495,8 @@ public sealed partial class SliderAreaPage : Page
             selectedTarget = null;
             choices = null;
             historyHost.Children.Clear();
+            currentText.Text = string.Format(CultureInfo.CurrentCulture,
+                L("cg_manage_rollback_current_fmt"), targetCurrent);
             summaryText.Text = L("cg_manage_rollback_choose");
             dialog.IsPrimaryButtonEnabled = false;
             statusText.Text = L("cg_manage_history_loading");
@@ -1600,6 +1610,7 @@ public sealed partial class SliderAreaPage : Page
                     string restoredTitle = saved.DeploymentId;
                     if (saved.Blueprint.Groups.Count > 0 && !string.IsNullOrWhiteSpace(saved.Blueprint.Groups[0].Title))
                         restoredTitle = saved.Blueprint.Groups[0].Title;
+                    ClearDeployNotice();
                     ShowDeployedNotice(string.Format(CultureInfo.CurrentCulture,
                         L("cg_manage_rollback_success_fmt"), restoredTitle, saved.Revision));
                     _nextDeployPoll = DateTimeOffset.MinValue;
@@ -1701,6 +1712,12 @@ public sealed partial class SliderAreaPage : Page
     {
         SaDeployStatusText.Text = text;
         SaDeployStatusText.Visibility = Visibility.Visible;
+    }
+
+    private void ClearDeployNotice()
+    {
+        SaDeployStatusText.Text = "";
+        SaDeployStatusText.Visibility = Visibility.Collapsed;
     }
 
     private static string MapComposeFailure(DeploymentComposeError? error) =>

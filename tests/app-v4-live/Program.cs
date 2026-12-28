@@ -92,7 +92,7 @@ internal static class Program
             ("cg_loading_title", "正在加载控件…", "Loading controls…"),
             ("cg_loading_detail", "正在连接本机控件服务。", "Connecting to the local control service."),
             ("cg_empty_title", "还没有控件", "No controls yet"),
-            ("cg_empty_detail", "连接 Agent 后，可以在这里查看控件。", "Connect an Agent to view controls here."),
+            ("cg_empty_detail", "批准并部署后会显示在这里。", "Approved and deployed controls appear here."),
             ("cg_error_title", "暂时无法加载控件", "Controls are unavailable"),
             ("cg_error_detail", "请确认控件服务正在运行，然后重试。", "Make sure the control service is running, then retry."),
             ("cg_drafts_loading", "正在加载预览…", "Loading preview…"),

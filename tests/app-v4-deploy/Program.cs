@@ -1769,6 +1769,7 @@ internal static class Program
         Check(retire.Contains("_deployHub.RetireAsync(current.DeploymentId, current.Revision)", StringComparison.Ordinal) &&
               retire.Contains("MergeActiveDeployment(_activeDeployments, saved)", StringComparison.Ordinal) &&
               retire.Contains("L(\"cg_manage_retire_success_fmt\")", StringComparison.Ordinal) &&
+              retire.Contains("ClearDeployNotice();", StringComparison.Ordinal) &&
               retire.Contains("await RefreshAfterDeployAsync();", StringComparison.Ordinal) &&
               retire.Contains("await RefreshDeployContextNowAsync();", StringComparison.Ordinal) &&
               retire.Contains("await RefreshDraftsAsync(force: false);", StringComparison.Ordinal),
@@ -1801,9 +1802,17 @@ internal static class Program
         Check(rollback.Contains("_deployHub.RollbackAsync(current.DeploymentId, current.Revision, target)", StringComparison.Ordinal) &&
               rollback.Contains("MergeActiveDeployment(_activeDeployments, saved)", StringComparison.Ordinal) &&
               rollback.Contains("L(\"cg_manage_rollback_success_fmt\")", StringComparison.Ordinal) &&
+              rollback.Contains("ClearDeployNotice();", StringComparison.Ordinal) &&
               rollback.Contains("await RefreshAfterDeployAsync();", StringComparison.Ordinal) &&
               rollback.Contains("await RefreshDeployContextNowAsync();", StringComparison.Ordinal),
             "rollback calls the client with current revision + target, refreshes live/deployments and shows a notice");
+        Check(rollback.Contains("L(\"cg_manage_rollback_current_fmt\")", StringComparison.Ordinal) &&
+              rollback.Contains("currentText.Text = string.Format(CultureInfo.CurrentCulture,", StringComparison.Ordinal) &&
+              rollback.Contains("L(\"cg_manage_rollback_current_fmt\"), targetCurrent)", StringComparison.Ordinal),
+            "rollback dialog identifies the current revision and refreshes that label on conflict");
+        Check(page.Contains("private void ClearDeployNotice()", StringComparison.Ordinal) &&
+              page.Contains("SaDeployStatusText.Visibility = Visibility.Collapsed;", StringComparison.Ordinal),
+            "retire/rollback success clears the old approval notice so deployed state never contradicts live state");
         Check(rollback.Contains("args.Cancel = true;", StringComparison.Ordinal) &&
               rollback.Contains("HubControlCodes.RevisionConflict", StringComparison.Ordinal) &&
               rollback.Contains("await LoadHistoryAsync();", StringComparison.Ordinal) &&
