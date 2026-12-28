@@ -1568,6 +1568,13 @@ struct V4HookRenderer::Impl {
             ApplyModelToGroups(model, groups, now, gen);
             TickStates(groups, now);
             UpdateAllVisuals(groups, theme);
+            for (const auto& gu : groups) {
+                if (!gu) continue;
+                for (const auto& it : gu->items) {
+                    if (!it || !it->visual) continue;
+                    try { it->visual->on_tick(); } catch (...) {}
+                }
+            }
             UpdateWaitPhase(now);
         } catch (const winrt::hresult_error& e) {
             Log("v4_tick_hresult " + HrText(e));

@@ -66,6 +66,8 @@ unsigned WaitPhaseForTickForTest(std::uint64_t tick_ms);
 std::string WaitMarkTextForPhaseForTest(unsigned phase);
 int CaptureLostDecisionForTest(bool dragging, bool pointer_down, bool still_in_contact,
                                bool dirty, bool interactive);
+double SliderKeyboardStepForTest(double step);
+bool SliderGesturePointerFromButtonForTest(bool left_button_down);
 
 } // namespace wcbv4::detail
 
@@ -440,15 +442,54 @@ static void TestPendingAnimationHelpers() {
     CHECK(WaitMarkTextForPhaseForTest(4) == two);
     CHECK(WaitMarkTextForPhaseForTest(999999) == WaitMarkTextForPhaseForTest(999999 % 3));
 
-    // Capture-lost decision table:
-    // 0 = Ignore, 1 = Commit, 2 = Restore.
+    // Capture-lost decision table (0 = Ignore, 1 = Commit, 2 = Restore).
+    // Capture ownership is only taken by a pointer on this Slider; pure
+    // keyboard gestures never receive PointerCaptureLost.
     CHECK(CaptureLostDecisionForTest(false, false, false, true, true) == 0); // no gesture
-    CHECK(CaptureLostDecisionForTest(true, false, false, true, true) == 0);  // keyboard gesture
-    CHECK(CaptureLostDecisionForTest(true, true, true, true, true) == 2);    // capture lost while held
+    CHECK(CaptureLostDecisionForTest(true, false, true, true, true) == 0);   // keyboard + pointer still held
+    CHECK(CaptureLostDecisionForTest(true, true, true, true, true) == 2);    // pointer gesture interrupted while held
     CHECK(CaptureLostDecisionForTest(true, true, true, false, true) == 2);
     CHECK(CaptureLostDecisionForTest(true, true, false, true, true) == 1);   // release-like capture loss
     CHECK(CaptureLostDecisionForTest(true, true, false, false, true) == 2);  // no movement -> restore
     CHECK(CaptureLostDecisionForTest(true, true, false, true, false) == 2);  // disabled mid-drag
+    // Track click: native Slider emits ValueChanged during release, after the
+    // physical button is already up (gesture misattributed to keyboard); the
+    // capture loss with the pointer out of contact proves it was a pointer
+    // gesture and must commit when dirty, restore when clean/disabled.
+    CHECK(CaptureLostDecisionForTest(true, false, false, true, true) == 1);
+    CHECK(CaptureLostDecisionForTest(true, false, false, false, true) == 2);
+    CHECK(CaptureLostDecisionForTest(true, false, false, true, false) == 2);
+
+    // Regression: pointer drags / track clicks. The native Slider consumes
+    // PointerPressed/PointerReleased before the primitive's routed handlers,
+    // so the gesture is classified by the physical button at the first
+    // ValueChanged. A dirty pointer gesture released with the button up must
+    // commit (normal release-time capture loss and the tick fallback share
+    // this table); a clean click or a disabled slider restores; a keyboard
+    // gesture is never finalized here.
+    using wcbv4::detail::SliderGesturePointerFromButtonForTest;
+    CHECK(SliderGesturePointerFromButtonForTest(true));   // drag / track click
+    CHECK(!SliderGesturePointerFromButtonForTest(false)); // keyboard step
+    CHECK(CaptureLostDecisionForTest(true, true, false, true, true) == 1);
+    CHECK(CaptureLostDecisionForTest(true, true, true, true, true) == 2); // still held: cancel
+    CHECK(CaptureLostDecisionForTest(true, true, false, false, true) == 2);
+    CHECK(CaptureLostDecisionForTest(true, false, false, true, true) == 1); // track click release
+}
+
+static void TestKeyboardStepHelpers() {
+    using wcbv4::detail::SliderKeyboardStepForTest;
+    CHECK(Near(SliderKeyboardStepForTest(5.0), 5.0));
+    CHECK(Near(SliderKeyboardStepForTest(0.25), 0.25));
+    CHECK(Near(SliderKeyboardStepForTest(0.0), 1.0));
+    CHECK(Near(SliderKeyboardStepForTest(-2.0), 1.0));
+    CHECK(Near(SliderKeyboardStepForTest(std::nan("")), 1.0));
+    CHECK(Near(SliderKeyboardStepForTest(INFINITY), 1.0));
+    // A native arrow step of one declared step from an on-step value must not
+    // quantize back to the original value.
+    using wcbv4::detail::QuantizeForTest;
+    CHECK(Near(QuantizeForTest(0, 100, 5, 60 + SliderKeyboardStepForTest(5.0)), 65.0));
+    CHECK(Near(QuantizeForTest(0, 100, 5, 60 - SliderKeyboardStepForTest(5.0)), 55.0));
+    CHECK(Near(QuantizeForTest(0, 10, 1, 4 + SliderKeyboardStepForTest(1.0)), 5.0));
 }
 
 static void TestThemeContrast() {
@@ -527,6 +568,7 @@ int main() {
     TestSliderProps();
     TestTrailingProps();
     TestQuantizeAndFormat();
+    TestKeyboardStepHelpers();
     TestIds();
     TestPendingAnimationHelpers();
     TestThemeContrast();

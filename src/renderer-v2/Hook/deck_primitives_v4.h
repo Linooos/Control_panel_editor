@@ -182,6 +182,13 @@ public:
     // more spinner/guard; the main pending state is untouched.
     virtual void set_more_pending(const std::optional<PendingV4>&) {}
 
+    // Lightweight per-tick hook driven by the renderer's UI tick (same cadence
+    // as set_wait_phase). Sliders use it as a safety net to notice that the
+    // physical pointer button was released when no PointerReleased /
+    // PointerCaptureLost routed event reached the primitive. No-op for every
+    // other primitive.
+    virtual void on_tick() {}
+
     // Drop any in-progress slider gesture and local preview, then resynchronise
     // the thumb/value text to the latest authoritative props (or to a still
     // active pending commit's desired value). No event is emitted. No-op for

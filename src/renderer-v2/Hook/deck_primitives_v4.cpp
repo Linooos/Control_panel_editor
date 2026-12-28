@@ -1970,19 +1970,56 @@ std::string FormatSliderValue(double value, double step, const std::string& unit
     return text;
 }
 
-// Decision table for a pointer-capture loss on the slider. A normal release
-// raises PointerReleased (and may raise capture-lost with the pointer already
-// up); an unexpected capture loss while the pointer is still in contact (e.g.
-// alt-tab / lock / forced capture steal) must cancel and restore the
-// authoritative value instead of committing an unfinished gesture. Keyboard
-// gestures (pointer_down == false) are never finalized by capture loss.
+// Decision table for a pointer-capture loss on the slider.
+//
+// The native Slider consumes PointerPressed / PointerReleased in its own class
+// handlers before the primitive's routed handlers run, so PointerCaptureLost
+// is the release signal the primitive actually receives. Capture ownership is
+// only ever taken by a pointer on this Slider; pure keyboard gestures never
+// capture and never see this event.
+//
+//   * pointer still in contact: a pointer-attributed gesture was interrupted
+//     (alt-tab / lock / forced capture steal) -> cancel and restore the
+//     authoritative value. A keyboard-attributed gesture is left alone.
+//   * pointer no longer in contact: normal release of a pointer gesture ->
+//     commit iff a value actually changed and the slider is still interactive,
+//     otherwise restore. This also covers a track click, where the native
+//     Slider reports ValueChanged during release (after the physical button is
+//     already up), so the gesture was initially attributed to the keyboard; the
+//     capture loss proves the pointer drove it.
 enum class CaptureLostDecision { Ignore, Commit, Restore };
+
+extern "C" __declspec(dllimport) short __stdcall GetAsyncKeyState(int vKey);
+#pragma comment(lib, "user32.lib")
+
+bool PhysicalLeftDown() {
+    return (::GetAsyncKeyState(0x01) & 0x8000) != 0;
+}
 
 CaptureLostDecision DecideCaptureLost(bool dragging, bool pointer_down, bool still_in_contact,
                                       bool dirty, bool interactive) {
-    if (!dragging || !pointer_down) return CaptureLostDecision::Ignore;
-    if (still_in_contact) return CaptureLostDecision::Restore;
+    if (!dragging) return CaptureLostDecision::Ignore;
+    if (still_in_contact) {
+        return pointer_down ? CaptureLostDecision::Restore : CaptureLostDecision::Ignore;
+    }
     return (dirty && interactive) ? CaptureLostDecision::Commit : CaptureLostDecision::Restore;
+}
+
+// Keyboard arrow/page steps must follow the declared slider step. WinUI's
+// Slider moves by RangeBase::SmallChange (default 1.0) for arrow keys and
+// LargeChange for PageUp/PageDown, independently of StepFrequency; leaving
+// the defaults makes Left/Right from an on-step value quantize back to the
+// same value (no visible or emitted change).
+double SliderKeyboardStep(double step) {
+    return (std::isfinite(step) && step > 0.0) ? step : 1.0;
+}
+
+// The native Slider marks PointerPressed/PointerReleased handled before the
+// primitive's routed handlers run, so the start of a gesture is classified by
+// the physical left mouse button: down at the first ValueChanged means a
+// pointer drag or track click; up means keyboard stepping.
+bool SliderGesturePointerFromButton(bool left_button_down) {
+    return left_button_down;
 }
 
 // ===========================================================================
@@ -2059,9 +2096,12 @@ public:
             }
         });
 
-        // Typed direct events only (same wiring style as the proven v2 deck
-        // slider). Avoid AddHandler/boxed delegates and unloaded-tree routed
-        // registration, which are new to this ShellHost path.
+        // PointerCaptureLost is the release signal that actually arrives:
+        // the native Slider consumes PointerPressed / PointerReleased in its
+        // own class handlers. The direct PointerPressed / PointerReleased
+        // subscriptions are kept for hosts/templates where those routed events
+        // do bubble unhandled; the gesture state machine is idempotent if both
+        // a routed release and capture-lost arrive.
         auto pressed = m_slider.PointerPressed(
             [weak](wf::IInspectable const&, wuxi::PointerRoutedEventArgs const& e) {
                 if (auto s = weak.lock()) s->OnPointerPressed(e);
@@ -2217,6 +2257,18 @@ public:
         Refresh();
     }
 
+    // Safety net driven by the renderer tick. PointerReleased is normally
+    // swallowed by the native Slider, so the release is observed through
+    // PointerCaptureLost; if that routed event is ever missed (e.g. capture
+    // torn down without a capture-lost notification), the physical button
+    // state is the fallback. Keyboard gestures (pointer_down == false) are
+    // never finalized here.
+    void on_tick() override {
+        if (m_disposed || !m_dragging || !m_pointer_down) return;
+        if (PhysicalLeftDown()) return;
+        OnPointerReleased();
+    }
+
     void dispose() override {
         if (m_disposed) return;
         m_pending.reset();
@@ -2300,6 +2352,9 @@ private:
                 m_slider.Maximum(m_props.max);
             }
             m_slider.StepFrequency(m_props.step > 0.0 ? m_props.step : 1.0);
+            const double keyboard_step = SliderKeyboardStep(m_props.step);
+            m_slider.SmallChange(keyboard_step);
+            m_slider.LargeChange(keyboard_step);
             const double shown = Quantize(DisplayValue());
             if (m_has_preview) m_preview_value = shown;
             m_slider.Value(shown);
@@ -2389,7 +2444,18 @@ private:
         }
         const double q = Quantize(raw);
         if (!m_dragging) {
-            BeginGesture(false, DisplayValue());
+            // The native Slider handles PointerPressed / PointerReleased in its
+            // own class handlers and marks them handled, so the primitive's
+            // routed handlers for those two events never run. Infer the gesture
+            // origin from the physical left button at the first ValueChanged:
+            // a drag starts while the button is down, a keyboard step starts
+            // with it up. pointer_down then stays true for the whole pointer
+            // gesture even if the last ValueChanged is dispatched just after
+            // the button was released. A track click may report its only
+            // ValueChanged during release (button already up); it is then
+            // recognized as a pointer gesture by PointerCaptureLost, see
+            // DecideCaptureLost.
+            BeginGesture(SliderGesturePointerFromButton(PhysicalLeftDown()), DisplayValue());
         }
         const bool hadPreview = m_has_preview;
         const double oldPreview = m_preview_value;
@@ -2779,6 +2845,14 @@ int CaptureLostDecisionForTest(bool dragging, bool pointer_down, bool still_in_c
     if (d == CaptureLostDecision::Commit) return 1;
     if (d == CaptureLostDecision::Restore) return 2;
     return 0;
+}
+
+double SliderKeyboardStepForTest(double step) {
+    return SliderKeyboardStep(step);
+}
+
+bool SliderGesturePointerFromButtonForTest(bool left_button_down) {
+    return SliderGesturePointerFromButton(left_button_down);
 }
 
 } // namespace detail
