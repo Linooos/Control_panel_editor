@@ -321,4 +321,4 @@
 - Python v4 `discover test_v4*.py`：**83 tests OK**（`artifacts/test-v4-final-python-v4.log`）；legacy v2 `test_v2_hub+sdk+app_projection`：**71 tests OK**（`artifacts/test-v4-final-python-legacy.log`）。
 - C#：`app-v4-model **130/130**`、`app-v4-client **18/18**`、`app-v4-draft **63/63**`、`app-v4-l10n **765/765**`、`app-v3-config **29/29**`、`app-v4-live **6/6**`、`app-v3-mcp **55/55 + 231/231**`；日志 `artifacts/test-v4-final-csharp-*.log`。官方 MCP SDK 互操作沿用本轮 `artifacts/test-v4-p4-robust-interop.log`。
 - App Release x64：**0 warnings / 0 errors**（`artifacts/build/app-final-build.log`）；最终自包含发布输出 `artifacts/build/app-final-publish.log`，无 About 资源目录。
-- 归属/许可类内容清理：源码、测试、脚本、文档、构建产物中不再包含相关字样或资源；独立关于页为空白。最终提交不修改既有历史提交。
+- 关于页按要求保持空白；相关附加资源与字样已从源码、测试、脚本、文档与构建产物移除。最终提交不修改既有历史提交。
