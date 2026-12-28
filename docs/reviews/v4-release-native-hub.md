@@ -150,4 +150,4 @@ python scripts\smoke-release.py --package-dir .runtime\release-v4 `
 本轮实测退出码：构建 0、校验 0、冒烟 0。
 # 最终状态补记
 
-上述候选包（`ed8675a`、`dirty=true`、Hub `0.1.0-foundation`）为迁移过程记录。最终提交 `6fda224` 已将 Hub 版本提升为 `1.0.0` 并在干净工作树重建：verify 169 PASS、smoke 127 PASS，最终 hashes/包结构见 [RELEASE-v4.md](../RELEASE-v4.md)；VM 实机验证见 [v4-native-e2e.md](v4-native-e2e.md)。
+上述候选包（`ed8675a`、`dirty=true`、Hub `0.1.0-foundation`）以及随后 `6fda224` 的中间包均为迁移过程记录。最终包由提交 `ef42e4d` 在干净工作树重建（`dirty=false`，`builtAtUtc=2026-12-28T19:27:46Z`）：WinExe GUI Hub `1.0.0` 无窗口自启、新版控件组 UI/部署管理/多组合并/回滚停用均包含；verify **169 PASS**、smoke **127 PASS**。最终 hashes/包结构见 [RELEASE-v4.md](../RELEASE-v4.md)；VM 实机证据见 [v4-native-e2e.md](v4-native-e2e.md)、[v4-native-remaining.md](v4-native-remaining.md)、[v4-ui-merge-e2e.md](v4-ui-merge-e2e.md)。

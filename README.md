@@ -80,4 +80,4 @@ python scripts\smoke-release.py --package-dir .runtime\release-v4
 
 - 原生 Hub 基础契约、v4 运行时/部署、Host/控制面、Hook 看护/自启、legacy/bridge：`tests/hub-native-tests`、`tests/hub-v4-tests`、`tests/hub-host-tests`、`tests/hub-hook-tests`、`tests/hub-legacy-tests`
 - App 生命周期、预览/部署、MCP、l10n：`tests/app-v4-lifecycle`、`tests/app-v4-live`、`tests/app-v4-deploy`、`tests/app-v4-draft`、`tests/app-v3-mcp`、`tests/app-v4-l10n`
-- 最近一次发布候选包的打包、校验与冒烟证据：[docs/reviews/v4-release-native-hub.md](docs/reviews/v4-release-native-hub.md)
+- 最近一次发布包的打包、校验与冒烟证据：[docs/reviews/v4-release-native-hub.md](docs/reviews/v4-release-native-hub.md)
