@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using WinControlBar.App.Models;
 using WinControlBar.App.Services;
@@ -332,6 +333,108 @@ string[] DefaultIds = { "screenshot", "lock", "screenoff", "taskmgr" };
     finally { try { Directory.Delete(dir, true); } catch { } }
 }
 
+// ---------- 11. P4 / MCP copy: every key used by the MCP and draft views exists in both languages ----------
+{
+    string repoRoot = FindRepoRoot();
+    string locPath = Path.Combine(repoRoot, "src", "app-v3", "Services", "Loc.cs");
+    string locSrc = File.ReadAllText(locPath);
+    int split = locSrc.IndexOf("private static string GetEn", StringComparison.Ordinal);
+    Check(split > 0, "p4 l10n: Loc.cs has GetEn after GetZh");
+    string zhPart = split > 0 ? locSrc[..split] : locSrc;
+    string enPart = split > 0 ? locSrc[split..] : "";
+    var keyValue = new Regex("\"([a-z0-9_]+)\"\\s*=>\\s*\"((?:[^\"\\\\]|\\\\.)*)\"", RegexOptions.CultureInvariant);
+    var zhMap = keyValue.Matches(zhPart).Cast<Match>().ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value, StringComparer.Ordinal);
+    var enMap = keyValue.Matches(enPart).Cast<Match>().ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value, StringComparer.Ordinal);
+    Check(zhMap.Count > 200 && enMap.Count > 200, $"p4 l10n: Loc.cs maps parsed (zh={zhMap.Count}, en={enMap.Count})");
+
+    // Every MCP key shipped in Loc.cs must be translated in English (no CJK,
+    // not the bare key, not empty) and present in Chinese as well.
+    string[] mcpKeys = zhMap.Keys.Where(k => k.StartsWith("mcp_", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+    Check(mcpKeys.Length >= 50, "p4 l10n: mcp_* key family discovered (" + mcpKeys.Length + ")");
+    foreach (string key in mcpKeys)
+    {
+        Check(enMap.ContainsKey(key), $"p4 en: mcp key present: {key}");
+        if (!enMap.TryGetValue(key, out string? enValue)) continue;
+        Check(enValue.Length >= 2 && enValue != key, $"p4 en: mcp key has English copy: {key}");
+        Check(!HasCjk(enValue), $"p4 en: mcp key has no CJK: {key}");
+        Check(zhMap[key].Length >= 1 && zhMap[key] != key, $"p4 zh: mcp key has Chinese copy: {key}");
+    }
+
+    // Every control-group / review-draft key (cg_*) must exist in both maps and
+    // must not leak Chinese into the English UI.
+    string[] cgKeys = zhMap.Keys.Where(k => k.StartsWith("cg_", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+    Check(cgKeys.Length >= 25, "p4 l10n: cg_* draft/control-group key family discovered (" + cgKeys.Length + ")");
+    foreach (string key in cgKeys)
+    {
+        Check(enMap.ContainsKey(key), $"p4 en: cg key present: {key}");
+        if (enMap.TryGetValue(key, out string? enValue))
+        {
+            Check(enValue.Length >= 2 && enValue != key, $"p4 en: cg key has English copy: {key}");
+            Check(!HasCjk(enValue), $"p4 en: cg key has no CJK: {key}");
+        }
+        Check(zhMap[key].Length >= 1 && zhMap[key] != key, $"p4 zh: cg key has Chinese copy: {key}");
+    }
+
+    // Read-only source scan: every literal key referenced by the MCP page and
+    // the controls/draft page (L("key") / Loc.T("key")) must resolve in both
+    // languages, so a new P4 string cannot ship as a raw key in either UI.
+    var viewKeys = new SortedSet<string>(StringComparer.Ordinal);
+    string[] viewFiles =
+    {
+        Path.Combine(repoRoot, "src", "app-v3", "Views", "McpPage.xaml.cs"),
+        Path.Combine(repoRoot, "src", "app-v3", "Views", "SliderAreaPage.xaml.cs"),
+        Path.Combine(repoRoot, "src", "app-v3", "Views", "SettingsPage.xaml.cs"),
+    };
+    foreach (string path in viewFiles)
+    {
+        Check(File.Exists(path), "p4 l10n: view source exists: " + Path.GetFileName(path));
+        if (!File.Exists(path)) continue;
+        string src = File.ReadAllText(path);
+        foreach (Match m in Regex.Matches(src, "(?:\\bL|Loc\\.T)\\(\"([a-z0-9_]+)\"\\)"))
+        {
+            if (m.Groups[1].Value.StartsWith("ca_default_", StringComparison.Ordinal)) continue;
+            viewKeys.Add(m.Groups[1].Value);
+        }
+    }
+    Check(viewKeys.Count >= 35, "p4 l10n: view literal keys discovered (" + viewKeys.Count + ")");
+    foreach (string key in viewKeys)
+    {
+        Loc.SetLanguage(Loc.EnUs);
+        string en = Loc.T(key);
+        Check(en != key && en.Length > 0, $"p4 view en: key resolves to English: {key}");
+        Check(!HasCjk(en), $"p4 view en: value has no CJK: {key}");
+        Loc.SetLanguage(Loc.ZhCn);
+        string zh = Loc.T(key);
+        Check(zh != key && zh.Length > 0, $"p4 view zh: key resolves to Chinese: {key}");
+    }
+
+    // Spot-check the P4 copy the UI relies on for the read-only / draft-authoring
+    // permission, the confirmation dialog and draft loading/empty/error states.
+    Loc.SetLanguage(Loc.EnUs);
+    Check(Loc.T("mcp_title") == "Connect Agent", "p4 en: mcp title copy");
+    Check(Loc.T("mcp_access_readonly") == "Current access: Read only", "p4 en: readonly access copy");
+    Check(Loc.T("mcp_access_draft") == "Current access: Draft authoring", "p4 en: draft access copy");
+    Check(Loc.T("mcp_permission_draft").Contains("reconnect", StringComparison.Ordinal), "p4 en: draft permission mentions reconnect");
+    Check(Loc.T("mcp_draft_confirm_title") == "Allow Agents to write review drafts?", "p4 en: draft confirm title");
+    Check(Loc.T("mcp_draft_confirm_body").Contains("never executed", StringComparison.Ordinal) &&
+          Loc.T("mcp_draft_confirm_body").Contains("returns to read-only", StringComparison.Ordinal),
+        "p4 en: draft confirm body states no execution and returns to read-only");
+    Check(Loc.T("mcp_draft_confirm_yes") == "Allow draft authoring" && Loc.T("mcp_cancel") == "Cancel",
+        "p4 en: confirm/cancel button copy");
+    Check(Loc.T("mcp_draft_err").StartsWith("Could not change draft authoring permission", StringComparison.Ordinal),
+        "p4 en: draft failure keeps read-only message");
+    Check(Loc.T("cg_drafts_title") == "Review drafts (preview only)", "p4 en: draft section title");
+    Check(Loc.T("cg_drafts_loading") == "Loading review drafts…", "p4 en: draft loading copy");
+    Check(Loc.T("cg_drafts_empty") == "No review drafts yet", "p4 en: draft empty copy");
+    Check(Loc.T("cg_drafts_error") == "Review drafts are unavailable right now. Try again later.", "p4 en: draft error copy");
+    Check(Loc.T("cg_draft_validation_failed") == "Failed" && Loc.T("cg_draft_status_unknown") == "Unknown state",
+        "p4 en: draft validation/status fallback copy");
+    Loc.SetLanguage(Loc.ZhCn);
+    Check(Loc.T("mcp_access_readonly") == "当前权限：只读（Read only）", "p4 zh: readonly access copy unchanged");
+    Check(Loc.T("mcp_draft_confirm_title") == "允许 Agent 写入待审草稿？", "p4 zh: draft confirm title unchanged");
+    Check(Loc.T("cg_drafts_error") == "暂时无法读取待审草稿，请稍后重试。", "p4 zh: draft error copy unchanged");
+}
+
 Console.WriteLine($"v4 P1 l10n: {checks - failures.Count}/{checks} checks passed");
 if (failures.Count > 0)
 {
@@ -339,3 +442,14 @@ if (failures.Count > 0)
     return 1;
 }
 return 0;
+
+string FindRepoRoot()
+{
+    var dir = new DirectoryInfo(AppContext.BaseDirectory);
+    while (dir != null)
+    {
+        if (File.Exists(Path.Combine(dir.FullName, "src", "app-v3", "Services", "Loc.cs"))) return dir.FullName;
+        dir = dir.Parent;
+    }
+    throw new Exception("repository root not found from " + AppContext.BaseDirectory);
+}

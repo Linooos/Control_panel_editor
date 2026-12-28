@@ -74,12 +74,17 @@ public sealed class ControlGroupDraftStore
     public const int MaxEnvelopeBytes = 64 * 1024;
     public const int MaxDraftsTotal = 64;
     public const int MaxMetaBytes = 16 * 1024;
+    public const int DefaultLockTimeoutMs = 5000;
+    public const int MaxLockTimeoutMs = 30000;
 
     private const string EnvelopeFileName = "envelope.json";
     private const string MetaFileName = "meta.json";
+    private const string LockFileName = "store.lock";
     private const string DraftsDirectoryName = "drafts";
     private const string TempDirectoryName = "tmp";
     private const int ParserNestingGuard = 256;
+    private const int LockRetryMinDelayMs = 1;
+    private const int LockRetryMaxDelayMs = 20;
 
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private static readonly HashSet<string> ReservedDeviceStems = new(StringComparer.OrdinalIgnoreCase)
@@ -99,6 +104,7 @@ public sealed class ControlGroupDraftStore
     private readonly string _root;
     private readonly string _draftsDir;
     private readonly string _tmpDir;
+    private readonly int _lockTimeoutMs;
 
     public static string DefaultRoot => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -107,11 +113,15 @@ public sealed class ControlGroupDraftStore
 
     public string RootPath => _root;
 
-    public ControlGroupDraftStore(string? root = null)
+    public ControlGroupDraftStore(string? root = null, TimeSpan? lockTimeout = null)
     {
         _root = NormalizeRoot(root ?? DefaultRoot);
         _draftsDir = Path.Combine(_root, DraftsDirectoryName);
         _tmpDir = Path.Combine(_root, TempDirectoryName);
+        double requestedMs = (lockTimeout ?? TimeSpan.FromMilliseconds(DefaultLockTimeoutMs)).TotalMilliseconds;
+        _lockTimeoutMs = double.IsNaN(requestedMs) || requestedMs <= 0
+            ? 0
+            : (int)Math.Min(MaxLockTimeoutMs, Math.Ceiling(requestedMs));
         lock (_gate)
         {
             EnsureLayout();
@@ -122,6 +132,7 @@ public sealed class ControlGroupDraftStore
     {
         lock (_gate)
         {
+            using var storeLock = AcquireStoreFileLock();
             var entries = EnumerateDraftEntries();
             var records = new List<ControlDraftRecord>(entries.Count);
             foreach (var (name, _) in entries.OrderBy(entry => entry.Name, StringComparer.Ordinal))
@@ -137,6 +148,7 @@ public sealed class ControlGroupDraftStore
     {
         lock (_gate)
         {
+            using var storeLock = AcquireStoreFileLock();
             var parts = LoadStoredParts(id, requireValidEnvelope: true);
             return BuildRecord(parts.Envelope!, parts.Meta);
         }
@@ -147,6 +159,7 @@ public sealed class ControlGroupDraftStore
         ArgumentNullException.ThrowIfNull(envelopeUtf8);
         lock (_gate)
         {
+            using var storeLock = AcquireStoreFileLock();
             var parsed = ValidateEnvelopeBytesForWrite(envelopeUtf8);
             EnsureValidStoredId(parsed.Envelope.Id);
             EnsureLayout();
@@ -221,6 +234,7 @@ public sealed class ControlGroupDraftStore
         ArgumentNullException.ThrowIfNull(envelopeUtf8);
         lock (_gate)
         {
+            using var storeLock = AcquireStoreFileLock();
             EnsureValidStoredId(id);
             var current = LoadStoredParts(id, requireValidEnvelope: true);
             if (!string.Equals(baseSha256, current.Meta.BaseSha256, StringComparison.Ordinal))
@@ -263,6 +277,7 @@ public sealed class ControlGroupDraftStore
     {
         lock (_gate)
         {
+            using var storeLock = AcquireStoreFileLock();
             var parts = LoadStoredParts(id, requireValidEnvelope: false);
             if (baseSha256 is not null &&
                 !string.Equals(baseSha256, parts.Meta.BaseSha256, StringComparison.Ordinal))
@@ -295,6 +310,7 @@ public sealed class ControlGroupDraftStore
     {
         lock (_gate)
         {
+            using var storeLock = AcquireStoreFileLock();
             var parts = LoadStoredParts(id, requireValidEnvelope: true);
             if (!string.Equals(baseSha256, parts.Meta.BaseSha256, StringComparison.Ordinal))
                 throw Error("base_sha_mismatch");
@@ -326,6 +342,77 @@ public sealed class ControlGroupDraftStore
         string? validationCode = null,
         string? validationPath = null)
         => new(code, path, detail, validationCode, validationPath);
+
+    /// <summary>
+    /// Exclusive cross-instance / cross-process lease for one store root. The
+    /// rendezvous token is an exclusively opened handle (FileShare.None) on
+    /// tmp/store.lock with DeleteOnClose: the file is never read, written or
+    /// trusted as state, the OS drops the handle when the holder dies, and a
+    /// zero-byte residue left by a crash is opened (and then removed) like any
+    /// other acquisition. Path shape is fixed (plain file name under the
+    /// already-validated tmp directory) and re-checked on every attempt so a
+    /// reparse point, directory or ADS alias cannot be substituted. Contention
+    /// uses bounded jittered backoff and ends in the closed error store_busy.
+    /// </summary>
+    private StoreFileLock AcquireStoreFileLock()
+    {
+        string lockPath = Path.Combine(_tmpDir, LockFileName);
+        long deadline = Environment.TickCount64 + _lockTimeoutMs;
+        int delayMs = LockRetryMinDelayMs;
+        while (true)
+        {
+            EnsureLayout();
+            EnsureNoReparseChain(lockPath, includeSelf: false);
+            FileAttributes? existing = TryReadAttributes(lockPath);
+            if (existing is { } attrs &&
+                ((attrs & FileAttributes.ReparsePoint) != 0 || (attrs & FileAttributes.Directory) != 0))
+            {
+                throw Error("path_unsafe");
+            }
+
+            try
+            {
+                var stream = new FileStream(
+                    lockPath,
+                    FileMode.OpenOrCreate,
+                    FileAccess.ReadWrite,
+                    FileShare.None,
+                    1,
+                    FileOptions.DeleteOnClose);
+                try
+                {
+                    FileAttributes opened = ReadAttributes(lockPath);
+                    if ((opened & FileAttributes.ReparsePoint) != 0 || (opened & FileAttributes.Directory) != 0)
+                        throw Error("path_unsafe");
+                }
+                catch (ControlDraftStoreException)
+                {
+                    stream.Dispose();
+                    throw;
+                }
+                return new StoreFileLock(lockPath, stream);
+            }
+            catch (ControlDraftStoreException)
+            {
+                throw;
+            }
+            catch (IOException)
+            {
+                // Sharing violation: another instance or process holds the lease.
+            }
+            catch (UnauthorizedAccessException)
+            {
+                throw Error("store_io_error");
+            }
+
+            long remaining = deadline - Environment.TickCount64;
+            if (remaining <= 0)
+                throw Error("store_busy");
+            int sleep = Math.Min(delayMs, (int)Math.Min(remaining, int.MaxValue)) + Random.Shared.Next(0, 3);
+            Thread.Sleep(sleep);
+            delayMs = Math.Min(LockRetryMaxDelayMs, delayMs * 2);
+        }
+    }
 
     private static DateTimeOffset NormalizeNow(DateTimeOffset? now)
         => (now ?? DateTimeOffset.UtcNow).ToUniversalTime();
@@ -1469,6 +1556,46 @@ public sealed class ControlGroupDraftStore
 
         public string Code { get; }
         public string Path { get; }
+    }
+
+    private sealed class StoreFileLock : IDisposable
+    {
+        private readonly string _path;
+        private FileStream? _stream;
+
+        public StoreFileLock(string path, FileStream stream)
+        {
+            _path = path;
+            _stream = stream;
+        }
+
+        public void Dispose()
+        {
+            FileStream? stream = Interlocked.Exchange(ref _stream, null);
+            if (stream == null)
+                return;
+            try
+            {
+                stream.Dispose();
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+            // DeleteOnClose removes the file as the lease handle closes. Remove
+            // any residue too; when a successor already holds the lease the
+            // delete is denied by sharing and is left to that holder's close.
+            try
+            {
+                if (File.Exists(_path))
+                    File.Delete(_path);
+            }
+            catch (Exception)
+            {
+            }
+        }
     }
 
     private sealed class Meta

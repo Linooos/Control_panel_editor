@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -12,9 +14,11 @@ internal static class Program
     private static string _baseDir = "";
     private static readonly List<string> _junctionLinks = new();
 
-    private static int Main()
+    private static int Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        if (args.Length > 0 && args[0] == "--worker")
+            return RunWorker(args);
         _baseDir = Path.Combine(Path.GetTempPath(), "wcb-v4-draft-tests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_baseDir);
         try
@@ -28,6 +32,7 @@ internal static class Program
             RunLegacyIsolation();
             RunCorruption();
             RunSecurityShape();
+            RunConcurrency();
         }
         finally
         {
@@ -1018,6 +1023,580 @@ internal static class Program
                 path.EndsWith(".py") || path.EndsWith(".ps1") || path.EndsWith(".cmd")),
                 "no executable artifacts");
         });
+    }
+
+    // =====================================================================
+    // Cross-instance / cross-process store lease, CAS and reader atomicity
+    // =====================================================================
+
+    private static void RunConcurrency()
+    {
+        Run("concurrency.same_process_multiple_stores_serialize_cas", () =>
+        {
+            string root = Root("conc-sameproc");
+            var seed = new ControlGroupDraftStore(root);
+            var created = seed.CreateDraft(Json(ValidDraft(id: "fan", title: "seed")), Utc(2026, 12, 27, 15, 0, 0));
+            const int workers = 8;
+            using var gate = new ManualResetEventSlim(false);
+            var bag = new ConcurrentBag<(bool Ok, string Code, string Title, string Sha)>();
+            var threads = new List<Thread>();
+            for (int i = 0; i < workers; i++)
+            {
+                int index = i;
+                var thread = new Thread(() =>
+                {
+                    gate.Wait();
+                    try
+                    {
+                        // Each thread owns a separate store instance over the same
+                        // root: the in-process Monitor does not protect these, only
+                        // the store-owned file lease does.
+                        var store = new ControlGroupDraftStore(root, TimeSpan.FromSeconds(10));
+                        var record = store.UpdateDraft(
+                            "fan",
+                            Json(ValidDraft(id: "fan", title: "same-" + index.ToString(CultureInfo.InvariantCulture))),
+                            created.BaseSha256,
+                            Utc(2026, 12, 27, 15, 1, index));
+                        bag.Add((true, "", record.Envelope.Title, record.BaseSha256));
+                    }
+                    catch (ControlDraftStoreException ex)
+                    {
+                        bag.Add((false, ex.Code, "", ""));
+                    }
+                    catch (Exception ex)
+                    {
+                        bag.Add((false, "unexpected:" + ex.GetType().Name, "", ""));
+                    }
+                });
+                threads.Add(thread);
+                thread.Start();
+            }
+            Thread.Sleep(50);
+            gate.Set();
+            foreach (var thread in threads)
+                Check(thread.Join(30000), "store thread completed");
+
+            var wins = bag.Where(r => r.Ok).ToList();
+            var losses = bag.Where(r => !r.Ok).ToList();
+            Check(wins.Count == 1, "exactly one same-process CAS update wins; got " + wins.Count);
+            Check(losses.Count == workers - 1 && losses.All(r => r.Code is "base_sha_mismatch" or "store_busy"),
+                "same-process losers get base_sha_mismatch or store_busy only; got " +
+                string.Join(",", losses.Select(r => r.Code)));
+            var final = new ControlGroupDraftStore(root).ReadDraft("fan");
+            Check(final.BaseSha256 == wins[0].Sha && final.Envelope.Title == wins[0].Title,
+                "stored draft matches the single winner");
+            Check(Sha256Hex(File.ReadAllBytes(DraftPath(root, "fan", "envelope.json"))) == wins[0].Sha,
+                "envelope bytes match winner sha");
+            Check(Directory.GetFileSystemEntries(Path.Combine(root, "tmp")).Length == 0,
+                "tmp empty after same-process contention");
+        });
+
+        Run("concurrency.multiprocess_update_cas_single_winner", () =>
+        {
+            string root = Root("conc-mp-update");
+            var store = new ControlGroupDraftStore(root);
+            var created = store.CreateDraft(Json(ValidDraft(id: "fan", title: "seed")));
+            const int n = 6;
+            long startAt = NowMs() + 1500;
+            var procs = new List<Process>();
+            for (int i = 0; i < n; i++)
+            {
+                procs.Add(StartWorker(
+                    "update-race", root, "fan", created.BaseSha256,
+                    "proc-" + i.ToString(CultureInfo.InvariantCulture),
+                    startAt.ToString(CultureInfo.InvariantCulture)));
+            }
+            var parts = new List<string[]>();
+            foreach (var proc in procs)
+                parts.Add(ResultParts(FinishWorker(proc, 40000)));
+
+            var wins = parts.Where(p => p.Length >= 4 && p[1] == "OK").ToList();
+            var losses = parts.Where(p => p.Length >= 3 && p[1] == "ERR").ToList();
+            Check(wins.Count == 1, "exactly one child process wins the CAS update; got " + wins.Count +
+                " results: " + string.Join(" ; ", parts.Select(p => string.Join("|", p))));
+            Check(losses.Count == n - 1, "all other child processes fail with a store error code");
+            Check(losses.All(p => p[2] is "base_sha_mismatch" or "store_busy"),
+                "child-process losers get base_sha_mismatch or store_busy; got " +
+                string.Join(",", losses.Select(p => p[2])));
+            string winnerSha = wins[0][2];
+            string winnerTitle = wins[0][3];
+            Check(IsSha256(winnerSha) && winnerTitle.StartsWith("proc-", StringComparison.Ordinal),
+                "winner reported sha and title");
+            var final = store.ReadDraft("fan");
+            Check(final.BaseSha256 == winnerSha && final.Envelope.Title == winnerTitle,
+                "final draft is exactly the single winner's version");
+            Check(Sha256Hex(File.ReadAllBytes(DraftPath(root, "fan", "envelope.json"))) == winnerSha,
+                "stored envelope bytes match winner sha");
+            Check(File.ReadAllText(DraftPath(root, "fan", "meta.json")).Contains(winnerSha, StringComparison.Ordinal),
+                "stored meta sidecar matches winner sha");
+            Check(Directory.GetFileSystemEntries(Path.Combine(root, "tmp")).Length == 0,
+                "tmp empty after multi-process CAS race");
+            Check(Directory.GetFiles(root, "*", SearchOption.AllDirectories).Length == 2,
+                "only envelope.json and meta.json remain after race");
+        });
+
+        Run("concurrency.multiprocess_create_race_single_winner", () =>
+        {
+            string root = Root("conc-mp-create");
+            var store = new ControlGroupDraftStore(root);
+            const int n = 6;
+            long startAt = NowMs() + 1500;
+            var procs = new List<Process>();
+            for (int i = 0; i < n; i++)
+            {
+                procs.Add(StartWorker(
+                    "create-race", root, "fan",
+                    "creator-" + i.ToString(CultureInfo.InvariantCulture),
+                    startAt.ToString(CultureInfo.InvariantCulture)));
+            }
+            var parts = new List<string[]>();
+            foreach (var proc in procs)
+                parts.Add(ResultParts(FinishWorker(proc, 40000)));
+            var wins = parts.Where(p => p.Length >= 4 && p[1] == "OK").ToList();
+            var losses = parts.Where(p => p.Length >= 3 && p[1] == "ERR").ToList();
+            Check(wins.Count == 1, "exactly one child process creates the draft; got " + wins.Count +
+                " results: " + string.Join(" ; ", parts.Select(p => string.Join("|", p))));
+            Check(losses.Count == n - 1 && losses.All(p => p[2] is "draft_exists" or "store_busy"),
+                "create race losers get draft_exists or store_busy; got " +
+                string.Join(",", losses.Select(p => p[2])));
+            string winnerSha = wins[0][2];
+            string winnerTitle = wins[0][3];
+            var final = store.ReadDraft("fan");
+            Check(final.BaseSha256 == winnerSha && final.Envelope.Title == winnerTitle,
+                "stored draft equals the single create winner");
+            Check(Sha256Hex(File.ReadAllBytes(DraftPath(root, "fan", "envelope.json"))) == winnerSha,
+                "created envelope bytes match reported sha");
+            Check(Directory.GetDirectories(Path.Combine(root, "drafts")).Length == 1,
+                "exactly one draft directory exists");
+            Check(Directory.GetFileSystemEntries(Path.Combine(root, "tmp")).Length == 0,
+                "tmp empty after create race");
+            Check(store.ValidateDraft("fan", winnerSha).Ok, "winning draft validates");
+        });
+
+        Run("concurrency.multiprocess_quota_enforced_under_lock", () =>
+        {
+            string root = Root("conc-mp-quota");
+            var store = new ControlGroupDraftStore(root);
+            for (int i = 0; i < ControlGroupDraftStore.MaxDraftsTotal - 1; i++)
+                store.CreateDraft(Json(ValidDraft(id: "d" + i.ToString("D3", CultureInfo.InvariantCulture))));
+            Check(store.ListDrafts().Count == ControlGroupDraftStore.MaxDraftsTotal - 1, "63 drafts seeded");
+            long startAt = NowMs() + 1500;
+            var a = StartWorker("create-race", root, "overflow-a", "quota a", startAt.ToString(CultureInfo.InvariantCulture));
+            var b = StartWorker("create-race", root, "overflow-b", "quota b", startAt.ToString(CultureInfo.InvariantCulture));
+            var parts = new[] { ResultParts(FinishWorker(a, 40000)), ResultParts(FinishWorker(b, 40000)) };
+            int ok = parts.Count(p => p.Length >= 4 && p[1] == "OK");
+            var losers = parts.Where(p => p.Length >= 3 && p[1] == "ERR").ToList();
+            Check(ok == 1, "exactly one concurrent create fits the last quota slot; got " +
+                string.Join(" ; ", parts.Select(p => string.Join("|", p))));
+            Check(losers.Count == 1 && losers[0][2] is "quota_exceeded" or "store_busy",
+                "the other create fails with quota_exceeded or store_busy; got " +
+                string.Join(",", losers.Select(p => p[2])));
+            Check(store.ListDrafts().Count == ControlGroupDraftStore.MaxDraftsTotal, "total drafts capped at 64");
+            Check(Directory.GetDirectories(Path.Combine(root, "drafts")).Length == ControlGroupDraftStore.MaxDraftsTotal,
+                "no 65th draft directory was created");
+            Check(Directory.GetFileSystemEntries(Path.Combine(root, "tmp")).Length == 0, "tmp empty after quota race");
+        });
+
+        Run("concurrency.multiprocess_readers_never_observe_partial_update", () =>
+        {
+            string root = Root("conc-mp-rw");
+            var store = new ControlGroupDraftStore(root);
+            var created = store.CreateDraft(Json(ValidDraft(id: "fan", title: "seed")));
+            const int durationMs = 2400;
+            long startAt = NowMs() + 1500;
+            var workers = new List<Process>();
+            for (int i = 0; i < 3; i++)
+            {
+                workers.Add(StartWorker(
+                    "write-loop", root, "fan", i.ToString(CultureInfo.InvariantCulture),
+                    durationMs.ToString(CultureInfo.InvariantCulture),
+                    startAt.ToString(CultureInfo.InvariantCulture)));
+            }
+            for (int i = 0; i < 2; i++)
+            {
+                workers.Add(StartWorker(
+                    "read-loop", root, "fan",
+                    durationMs.ToString(CultureInfo.InvariantCulture),
+                    startAt.ToString(CultureInfo.InvariantCulture)));
+            }
+            var writeParts = new List<string[]>();
+            var readParts = new List<string[]>();
+            foreach (var proc in workers)
+            {
+                var parts = ResultParts(FinishWorker(proc, 50000));
+                if (parts.Length > 1 && parts[1] == "WRITES") writeParts.Add(parts);
+                else if (parts.Length > 1 && parts[1] == "READS") readParts.Add(parts);
+                else throw new Exception("unexpected worker result: " + string.Join("|", parts));
+            }
+            Check(writeParts.Count == 3 && readParts.Count == 2, "all writer and reader workers reported");
+            int okWrites = writeParts.Sum(p => int.Parse(p[2], CultureInfo.InvariantCulture));
+            int mismatches = writeParts.Sum(p => int.Parse(p[3], CultureInfo.InvariantCulture));
+            int busyWrites = writeParts.Sum(p => int.Parse(p[4], CultureInfo.InvariantCulture));
+            int writeErrors = writeParts.Sum(p => int.Parse(p[5], CultureInfo.InvariantCulture));
+            int totalReads = readParts.Sum(p => int.Parse(p[2], CultureInfo.InvariantCulture));
+            int readErrors = readParts.Sum(p => int.Parse(p[3], CultureInfo.InvariantCulture));
+            Check(okWrites >= 10, "concurrent writers made progress; ok=" + okWrites);
+            Check(writeErrors == 0 && busyWrites == 0,
+                "writers saw no unexpected errors/busy; errors=" + writeErrors + " busy=" + busyWrites +
+                " first=" + string.Join(",", writeParts.Select(p => p.Length > 6 ? p[6] : "")));
+            Check(totalReads >= 10, "concurrent readers made progress; reads=" + totalReads);
+            Check(readErrors == 0,
+                "readers never observed draft_corrupt or torn state; errors=" + readErrors +
+                " first=" + string.Join(",", readParts.Select(p => p.Length > 4 ? p[4] : "")));
+            Check(mismatches >= 0, "cas mismatches counted");
+            Console.WriteLine(
+                $"INFO rw: okWrites={okWrites} mismatches={mismatches} busyWrites={busyWrites} writeErrors={writeErrors} reads={totalReads} readErrors={readErrors}");
+            var final = store.ReadDraft("fan");
+            Check(final.BaseSha256 != created.BaseSha256 && IsSha256(final.BaseSha256),
+                "final state is a valid updated draft");
+            Check(Sha256Hex(File.ReadAllBytes(DraftPath(root, "fan", "envelope.json"))) == final.BaseSha256,
+                "final envelope hash matches meta baseSha256");
+            Check(Directory.GetFileSystemEntries(Path.Combine(root, "tmp")).Length == 0,
+                "tmp empty after mixed reader/writer load");
+            string[] files = Directory.GetFiles(root, "*", SearchOption.AllDirectories)
+                .Select(p => Path.GetRelativePath(root, p).Replace('\\', '/'))
+                .OrderBy(p => p, StringComparer.Ordinal).ToArray();
+            Check(files.SequenceEqual(new[] { "drafts/fan/envelope.json", "drafts/fan/meta.json" }),
+                "only the two JSON state files remain after mixed load; got " + string.Join(",", files));
+        });
+
+        Run("concurrency.busy_lock_fails_closed_then_recovers", () =>
+        {
+            string root = Root("conc-busy");
+            var store = new ControlGroupDraftStore(root, TimeSpan.FromMilliseconds(250));
+            var created = store.CreateDraft(Json(ValidDraft(id: "fan", title: "seed")));
+            string ready = Path.Combine(_baseDir, "busy-ready-" + Guid.NewGuid().ToString("N"));
+            string release = Path.Combine(_baseDir, "busy-release-" + Guid.NewGuid().ToString("N"));
+            var holder = StartWorker("hold-lock", root, ready, release, "20000");
+            try
+            {
+                WaitForFile(ready, 15000);
+                var sw = Stopwatch.StartNew();
+                ExpectStoreCode("store_busy", () => store.ReadDraft("fan"));
+                ExpectStoreCode("store_busy", () => store.UpdateDraft("fan", Json(ValidDraft(id: "fan", title: "blocked")), created.BaseSha256));
+                ExpectStoreCode("store_busy", () => store.CreateDraft(Json(ValidDraft(id: "other"))));
+                ExpectStoreCode("store_busy", () => store.ListDrafts());
+                Check(sw.ElapsedMilliseconds >= 4 * 200, "each busy call waits out its bounded timeout");
+                Check(sw.ElapsedMilliseconds < 10000, "busy timeout stays bounded");
+            }
+            finally
+            {
+                File.WriteAllText(release, "go");
+                var holderResult = FinishWorker(holder, 15000);
+                Check(!holderResult.TimedOut && holderResult.ExitCode == 0, "lock holder exited cleanly");
+            }
+            // The foreign holder used a plain exclusive handle without DeleteOnClose,
+            // so a zero-byte lock file remains: it must never be mistaken for a held lock.
+            var after = store.ReadDraft("fan");
+            Check(after.Envelope.Title == "seed" && after.BaseSha256 == created.BaseSha256,
+                "draft unchanged while lock was held");
+            ExpectStoreCode("draft_not_found", () => store.ReadDraft("other"));
+            Check(Directory.GetFileSystemEntries(Path.Combine(root, "tmp")).Length == 0,
+                "stale lock file cleaned by the next operation");
+        });
+
+        Run("concurrency.killed_lock_holder_recovers_via_os_handle_close", () =>
+        {
+            string root = Root("conc-kill");
+            var quick = new ControlGroupDraftStore(root, TimeSpan.FromMilliseconds(200));
+            var created = quick.CreateDraft(Json(ValidDraft(id: "fan", title: "seed")));
+            string ready = Path.Combine(_baseDir, "kill-ready-" + Guid.NewGuid().ToString("N"));
+            string release = Path.Combine(_baseDir, "kill-release-" + Guid.NewGuid().ToString("N"));
+            var holder = StartWorker("hold-lock", root, ready, release, "60000");
+            WaitForFile(ready, 15000);
+            ExpectStoreCode("store_busy", () => quick.UpdateDraft("fan", Json(ValidDraft(id: "fan", title: "blocked")), created.BaseSha256));
+            try { holder.Kill(entireProcessTree: true); } catch { }
+            var killed = FinishWorker(holder, 15000);
+            Check(!killed.TimedOut, "lock holder process was terminated");
+            // OS closed the dead process's handles, so the lease is free immediately,
+            // even though the zero-byte token file was left behind.
+            var after = new ControlGroupDraftStore(root, TimeSpan.FromMilliseconds(500)).ReadDraft("fan");
+            Check(after.BaseSha256 == created.BaseSha256 && after.Envelope.Title == "seed",
+                "draft intact and readable after lock holder was killed");
+            var updated = new ControlGroupDraftStore(root).UpdateDraft(
+                "fan", Json(ValidDraft(id: "fan", title: "after-kill")), created.BaseSha256);
+            Check(updated.Envelope.Title == "after-kill", "draft mutable again after holder death");
+            Check(Directory.GetFileSystemEntries(Path.Combine(root, "tmp")).Length == 0,
+                "stale lock token removed after recovery");
+        });
+
+        Run("concurrency.lock_path_unsafe_objects_rejected", () =>
+        {
+            string root = Root("conc-lock-path");
+            var store = new ControlGroupDraftStore(root);
+            store.CreateDraft(Json(ValidDraft(id: "fan")));
+            string lockPath = Path.Combine(root, "tmp", "store.lock");
+
+            // A directory substituted for the lease token must fail closed.
+            Directory.CreateDirectory(lockPath);
+            try
+            {
+                ExpectStoreCode("path_unsafe", () => store.ReadDraft("fan"));
+                ExpectStoreCode("path_unsafe", () => store.UpdateDraft("fan", Json(ValidDraft(id: "fan", title: "x")), new string('0', 64)));
+                ExpectStoreCode("path_unsafe", () => store.CreateDraft(Json(ValidDraft(id: "other"))));
+                ExpectStoreCode("path_unsafe", () => store.ListDrafts());
+            }
+            finally
+            {
+                Directory.Delete(lockPath);
+            }
+
+            // A junction (reparse point) at the token path must also fail closed.
+            string target = Path.Combine(_baseDir, "lock-target-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(target);
+            CreateJunction(lockPath, target);
+            try
+            {
+                ExpectStoreCode("path_unsafe", () => store.ReadDraft("fan"));
+                ExpectStoreCode("path_unsafe", () => store.ListDrafts());
+                Check(Directory.GetFileSystemEntries(target).Length == 0, "junction target untouched");
+            }
+            finally
+            {
+                RemoveJunction(lockPath);
+            }
+
+            // Removing the substituted object restores normal operation.
+            var recovered = store.ReadDraft("fan");
+            Check(recovered.Envelope.Id == "fan", "store recovers once unsafe lock path object is removed");
+            Check(Directory.GetFileSystemEntries(Path.Combine(root, "tmp")).Length == 0, "tmp clean after lock path tests");
+        });
+    }
+
+    // ---------- worker entrypoint (child process) ----------
+
+    private static int RunWorker(string[] args)
+    {
+        try
+        {
+            string mode = args.Length > 1 ? args[1] : "";
+            switch (mode)
+            {
+                case "update-race":
+                {
+                    string root = args[2], id = args[3], baseSha = args[4], title = args[5];
+                    WaitUntil(long.Parse(args[6], CultureInfo.InvariantCulture));
+                    var store = new ControlGroupDraftStore(root, TimeSpan.FromSeconds(20));
+                    try
+                    {
+                        var record = store.UpdateDraft(id, Json(ValidDraft(id: id, title: title)), baseSha, DateTimeOffset.UtcNow);
+                        Console.WriteLine("RESULT|OK|" + record.BaseSha256 + "|" + record.Envelope.Title);
+                    }
+                    catch (ControlDraftStoreException ex)
+                    {
+                        Console.WriteLine("RESULT|ERR|" + ex.Code);
+                    }
+                    return 0;
+                }
+                case "create-race":
+                {
+                    string root = args[2], id = args[3], title = args[4];
+                    WaitUntil(long.Parse(args[5], CultureInfo.InvariantCulture));
+                    var store = new ControlGroupDraftStore(root, TimeSpan.FromSeconds(20));
+                    try
+                    {
+                        var record = store.CreateDraft(Json(ValidDraft(id: id, title: title)), DateTimeOffset.UtcNow);
+                        Console.WriteLine("RESULT|OK|" + record.BaseSha256 + "|" + record.Envelope.Title);
+                    }
+                    catch (ControlDraftStoreException ex)
+                    {
+                        Console.WriteLine("RESULT|ERR|" + ex.Code);
+                    }
+                    return 0;
+                }
+                case "hold-lock":
+                {
+                    string root = args[2], readyFile = args[3], releaseFile = args[4];
+                    int maxHoldMs = int.Parse(args[5], CultureInfo.InvariantCulture);
+                    Directory.CreateDirectory(Path.Combine(root, "tmp"));
+                    string lockPath = Path.Combine(root, "tmp", "store.lock");
+                    using (var stream = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+                    {
+                        File.WriteAllText(readyFile, "ready");
+                        long end = Environment.TickCount64 + maxHoldMs;
+                        while (!File.Exists(releaseFile) && Environment.TickCount64 < end)
+                            Thread.Sleep(10);
+                    }
+                    Console.WriteLine("RESULT|RELEASED");
+                    return 0;
+                }
+                case "read-loop":
+                {
+                    string root = args[2], id = args[3];
+                    int durationMs = int.Parse(args[4], CultureInfo.InvariantCulture);
+                    WaitUntil(long.Parse(args[5], CultureInfo.InvariantCulture));
+                    var store = new ControlGroupDraftStore(root, TimeSpan.FromSeconds(20));
+                    long end = Environment.TickCount64 + durationMs;
+                    int reads = 0, errors = 0;
+                    string firstError = "";
+                    while (Environment.TickCount64 < end)
+                    {
+                        try
+                        {
+                            var record = store.ReadDraft(id);
+                            if (record.Envelope.Id != id || !IsSha256(record.BaseSha256) ||
+                                record.Envelope.Title.Length == 0 || record.Envelope.Items.Count == 0)
+                            {
+                                errors++;
+                                if (firstError.Length == 0) firstError = "inconsistent_record";
+                            }
+                            reads++;
+                            if ((reads & 7) == 0)
+                            {
+                                var list = store.ListDrafts();
+                                if (list.Count != 1 || list[0].Envelope.Id != id)
+                                {
+                                    errors++;
+                                    if (firstError.Length == 0) firstError = "inconsistent_list";
+                                }
+                            }
+                        }
+                        catch (ControlDraftStoreException ex)
+                        {
+                            errors++;
+                            if (firstError.Length == 0) firstError = ex.Code;
+                        }
+                        catch (Exception ex)
+                        {
+                            errors++;
+                            if (firstError.Length == 0) firstError = ex.GetType().Name;
+                        }
+                    }
+                    Console.WriteLine($"RESULT|READS|{reads}|{errors}|{firstError}");
+                    return 0;
+                }
+                case "write-loop":
+                {
+                    string root = args[2], id = args[3], tag = args[4];
+                    int durationMs = int.Parse(args[5], CultureInfo.InvariantCulture);
+                    WaitUntil(long.Parse(args[6], CultureInfo.InvariantCulture));
+                    var store = new ControlGroupDraftStore(root, TimeSpan.FromSeconds(20));
+                    long end = Environment.TickCount64 + durationMs;
+                    int ok = 0, mismatches = 0, busy = 0, errors = 0;
+                    string firstError = "";
+                    while (Environment.TickCount64 < end)
+                    {
+                        try
+                        {
+                            var current = store.ReadDraft(id);
+                            string title = "w" + tag + "-" + ok.ToString(CultureInfo.InvariantCulture);
+                            try
+                            {
+                                store.UpdateDraft(id, Json(ValidDraft(id: id, title: title)), current.BaseSha256, DateTimeOffset.UtcNow);
+                                ok++;
+                            }
+                            catch (ControlDraftStoreException ex) when (ex.Code == "base_sha_mismatch")
+                            {
+                                mismatches++;
+                            }
+                            catch (ControlDraftStoreException ex) when (ex.Code == "store_busy")
+                            {
+                                busy++;
+                            }
+                        }
+                        catch (ControlDraftStoreException ex)
+                        {
+                            errors++;
+                            if (firstError.Length == 0) firstError = ex.Code;
+                        }
+                        catch (Exception ex)
+                        {
+                            errors++;
+                            if (firstError.Length == 0) firstError = ex.GetType().Name;
+                        }
+                    }
+                    Console.WriteLine($"RESULT|WRITES|{ok}|{mismatches}|{busy}|{errors}|{firstError}");
+                    return 0;
+                }
+                default:
+                    Console.WriteLine("RESULT|ERR|unknown_worker_mode");
+                    return 2;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("RESULT|EXC|" + ex.GetType().Name + "|" + ex.Message.Replace('\r', ' ').Replace('\n', ' '));
+            return 3;
+        }
+    }
+
+    private sealed record WorkerResult(int ExitCode, string[] Lines, string Stderr, bool TimedOut);
+
+    private static long NowMs() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+    private static void WaitUntil(long startAtMs)
+    {
+        while (true)
+        {
+            long remaining = startAtMs - NowMs();
+            if (remaining <= 0) break;
+            Thread.Sleep((int)Math.Min(remaining, 25));
+        }
+    }
+
+    private static Process StartWorker(params string[] workerArgs)
+    {
+        string exe = Environment.ProcessPath ?? throw new Exception("current process path unavailable");
+        var info = new ProcessStartInfo
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+        if (string.Equals(Path.GetFileNameWithoutExtension(exe), "dotnet", StringComparison.OrdinalIgnoreCase))
+        {
+            info.FileName = exe;
+            info.ArgumentList.Add(Assembly.GetEntryAssembly()!.Location);
+        }
+        else
+        {
+            info.FileName = exe;
+        }
+        info.ArgumentList.Add("--worker");
+        foreach (string arg in workerArgs)
+            info.ArgumentList.Add(arg);
+        return Process.Start(info) ?? throw new Exception("failed to start worker process");
+    }
+
+    private static WorkerResult FinishWorker(Process process, int timeoutMs)
+    {
+        var stdoutTask = process.StandardOutput.ReadToEndAsync();
+        var stderrTask = process.StandardError.ReadToEndAsync();
+        bool exited = process.WaitForExit(timeoutMs);
+        if (!exited)
+        {
+            try { process.Kill(entireProcessTree: true); } catch { }
+            try { process.WaitForExit(5000); } catch { }
+        }
+        string stdout = stdoutTask.GetAwaiter().GetResult();
+        string stderr = stderrTask.GetAwaiter().GetResult();
+        int exitCode = exited ? process.ExitCode : -1;
+        process.Dispose();
+        var lines = stdout.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        return new WorkerResult(exitCode, lines, stderr, !exited);
+    }
+
+    private static string[] ResultParts(WorkerResult result)
+    {
+        Check(!result.TimedOut, "worker process finished before timeout");
+        Check(result.ExitCode == 0, "worker process exit code 0, got " + result.ExitCode + " stderr=" + result.Stderr);
+        var lines = result.Lines.Where(l => l.StartsWith("RESULT|", StringComparison.Ordinal)).ToArray();
+        Check(lines.Length == 1, "worker emitted exactly one RESULT line, got: " + string.Join(" / ", result.Lines));
+        return lines[0].Split('|');
+    }
+
+    private static void WaitForFile(string path, int timeoutMs)
+    {
+        long deadline = Environment.TickCount64 + timeoutMs;
+        while (!File.Exists(path))
+        {
+            if (Environment.TickCount64 >= deadline)
+                throw new Exception("timed out waiting for " + Path.GetFileName(path));
+            Thread.Sleep(10);
+        }
     }
 
     private static string Root(string name) => Path.Combine(_baseDir, name);

@@ -24,13 +24,20 @@ public sealed partial class McpPage : Page
     {
         _loaded = true; _revealed = false;
         App.Mcp.StateChanged += OnServiceChanged;
+        Loc.LanguageChanged += OnLanguageChanged;
         ApplyLanguage(); Sync();
     }
     private async void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _loaded = false; _revealed = false;
         App.Mcp.StateChanged -= OnServiceChanged;
+        Loc.LanguageChanged -= OnLanguageChanged;
         await ClearOwnedClipboardAsync();
+    }
+    private void OnLanguageChanged()
+    {
+        if (!_loaded) return;
+        DispatcherQueue.TryEnqueue(ApplyLanguage);
     }
     private void OnServiceChanged()
     {

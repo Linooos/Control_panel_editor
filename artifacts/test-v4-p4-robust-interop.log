@@ -1,0 +1,56 @@
+# 2026-12-28 16:08:54 +08:00 official MCP Python SDK interop (tests/app-v3-mcp/run_mcp_sdk_interop.ps1)
+INFO mcp_sdk_version=2.4.1 endpoint_port=58234 mode=readonly
+PASS initialize serverInfo.name is wincontrolbar-v4
+PASS initialize negotiated protocol 2025-06-18
+PASS initialize advertises tools capability
+PASS readonly tools/list is exactly the 3 wcb_* tools
+PASS readonly tools carry inputSchema
+PASS readonly wcb_status call succeeds via SDK
+PASS readonly wcb_status content text
+PASS readonly wcb_status reports level
+PASS readonly draft list rejected as unknown tool
+PASS readonly draft create rejected as unknown tool
+PASS readonly legacy tool rejected as unknown tool
+PASS token never appears in tool results collected by the SDK client
+SUMMARY mcp_sdk=2.4.1 mode=readonly checks=12 passed=12 failed=0
+INFO interop mode=readonly probe_exit=0 token_leak_in_probe_output=False
+HOST[readonly] READY 58234
+INFO mcp_sdk_version=2.4.1 endpoint_port=58246 mode=draft
+PASS initialize serverInfo.name is wincontrolbar-v4
+PASS initialize negotiated protocol 2025-06-18
+PASS initialize advertises tools capability
+PASS draft tools/list is 3 read + 6 control_group_draft_* tools in order
+PASS draft tools/list exposes no legacy custom_control_* tool
+PASS draft tools/list exposes no execution/approval tool names
+PASS schema root closed object: wcb_status
+PASS schema root closed object: wcb_catalog_describe
+PASS schema root closed object: wcb_snapshot_read
+PASS schema root closed object: control_group_draft_list
+PASS schema root closed object: control_group_draft_read
+PASS schema root closed object: control_group_draft_create
+PASS schema root closed object: control_group_draft_update
+PASS schema root closed object: control_group_draft_validate
+PASS schema root closed object: control_group_draft_request_review
+PASS jsonschema accepts a valid create(control_group_draft_create) argument
+PASS jsonschema rejects kind<->props mismatch (v4.icon with text-only props)
+PASS jsonschema rejects unknown prop field (xaml) inside a closed props object
+PASS jsonschema rejects an unknown top-level argument
+PASS draft list starts empty on a fresh draft root
+PASS draft create succeeds and returns draft envelope + sha
+PASS draft create content text token
+PASS draft read round-trips the created envelope
+PASS draft update with current baseSha succeeds and returns new hash
+PASS stale draft update -> isError base_sha_mismatch
+PASS draft validate succeeds with validation.ok indicative
+PASS draft request_review reaches ready_for_review
+PASS draft list is a summary without envelope/items
+PASS draft read traversal id -> JSON-RPC -32602 invalid_argument
+PASS draft read unexpected argument -> JSON-RPC -32602
+PASS non-existent approve tool rejected as unknown tool
+PASS legacy custom_control_create rejected as unknown tool
+PASS token never appears in tool results collected by the SDK client
+SUMMARY mcp_sdk=2.4.1 mode=draft checks=33 passed=33 failed=0
+INFO interop mode=draft probe_exit=0 token_leak_in_probe_output=False
+HOST[draft] READY 58246
+INTEROP_RESULT: PASS (official MCP Python SDK readonly + draft)
+EXIT_CODE=0

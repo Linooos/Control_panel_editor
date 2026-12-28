@@ -49,14 +49,41 @@ internal static class Program
     private static readonly string[] DraftSummaryRequiredKeys = { "id", "title", "template", "baseSha256", "status", "updatedAt" };
     private static readonly string[] DraftSummaryAllowedKeys = { "id", "title", "template", "baseSha256", "status", "validation", "updatedAt" };
     private static readonly string[] ErrorKeys = { "code", "path", "validationCode", "validationPath" };
+    private static readonly string[] DraftKinds =
+    {
+        "v4.button", "v4.state_button", "v4.split_state_button", "v4.icon",
+        "v4.text", "v4.slider", "v4.slider_trailing_button", "v4.spacer"
+    };
+
+    // Expected props contract per kind, mirrored from ControlV4Validator's
+    // PropsByKind and per-kind required-field checks.
+    private static readonly Dictionary<string, (string[] Props, string[] Required, string[] AnyOfRequired)> KindPropsSpec = new(StringComparer.Ordinal)
+    {
+        ["v4.button"] = (new[] { "visible", "enabled", "automationName", "status", "statusText", "errorCode", "variant", "glyph", "label" },
+            Array.Empty<string>(), new[] { "glyph", "label" }),
+        ["v4.state_button"] = (new[] { "visible", "enabled", "automationName", "status", "statusText", "errorCode", "variant", "glyph", "label", "checked", "busy" },
+            Array.Empty<string>(), new[] { "glyph", "label" }),
+        ["v4.split_state_button"] = (new[] { "visible", "enabled", "automationName", "status", "statusText", "errorCode", "variant", "glyph", "label", "checked", "busy", "moreGlyph", "moreEnabled" },
+            Array.Empty<string>(), new[] { "glyph", "label" }),
+        ["v4.icon"] = (new[] { "visible", "glyph", "size", "tone", "automationName" },
+            new[] { "glyph" }, Array.Empty<string>()),
+        ["v4.text"] = (new[] { "visible", "text", "typography", "tone", "maxLines", "automationName" },
+            new[] { "text" }, Array.Empty<string>()),
+        ["v4.slider"] = (new[] { "visible", "enabled", "automationName", "status", "statusText", "errorCode", "busy", "min", "max", "step", "value", "unit", "showValue" },
+            new[] { "min", "max", "step", "value" }, Array.Empty<string>()),
+        ["v4.spacer"] = (new[] { "visible", "width", "grow" },
+            Array.Empty<string>(), Array.Empty<string>()),
+    };
     private static readonly string[] ForbiddenNameWords =
     {
         "approve", "install", "run", "enable", "start", "stop", "backend", "device", "execute", "launch", "delete"
     };
 
-    private static async Task<int> Main()
+    private static async Task<int> Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        if (args.Length > 0 && args[0] == "--serve")
+            return await RunServeAsync(args);
         var p1 = new Tally("v4 P1 MCP baseline (adapted)");
         var p4 = new Tally("v4 P4 MCP draft integration");
         try
@@ -78,6 +105,81 @@ internal static class Program
             return 1;
         }
         return 0;
+    }
+
+    /// <summary>
+    /// Interop host mode: exposes the real runtime endpoint on an ephemeral
+    /// loopback port for an external MCP client probe. The bearer token is
+    /// handed over only through a short-lived file in a private temp work dir
+    /// (never printed), and the file is deleted when the host stops.
+    /// </summary>
+    private static async Task<int> RunServeAsync(string[] args)
+    {
+        string handoff = "", stopFile = "", work = "";
+        bool draft = false;
+        int maxMs = 120000;
+        for (int i = 1; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--handoff" when i + 1 < args.Length: handoff = args[++i]; break;
+                case "--stop" when i + 1 < args.Length: stopFile = args[++i]; break;
+                case "--work" when i + 1 < args.Length: work = args[++i]; break;
+                case "--max-ms" when i + 1 < args.Length: maxMs = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
+                case "--draft": draft = true; break;
+                default:
+                    Console.Error.WriteLine("unknown argument: " + args[i]);
+                    return 2;
+            }
+        }
+        if (handoff.Length == 0 || stopFile.Length == 0 || work.Length == 0)
+        {
+            Console.Error.WriteLine("--serve requires --handoff --stop --work");
+            return 2;
+        }
+        Directory.CreateDirectory(work);
+        var svc = new McpRuntimeService(
+            secretPath: Path.Combine(work, "secret", "mcp-secret.json"),
+            port: 0,
+            elevatedCheck: () => false,
+            draftRoot: Path.Combine(work, "control-group-drafts-v4"));
+        try
+        {
+            if (!svc.Start())
+            {
+                Console.Error.WriteLine("start failed: " + svc.LastErrorCode);
+                return 3;
+            }
+            if (draft && !svc.SetDraftAuthoringEnabled(true))
+            {
+                Console.Error.WriteLine("draft enable failed: " + svc.LastErrorCode);
+                return 4;
+            }
+            if (!svc.TryCopyToken(out string token) || token.Length != 64)
+            {
+                Console.Error.WriteLine("token unavailable");
+                return 5;
+            }
+            var handoffJson = new JsonObject
+            {
+                ["endpoint"] = svc.Endpoint,
+                ["port"] = svc.Port,
+                ["token"] = token,
+                ["mode"] = draft ? "draft" : "readonly"
+            };
+            File.WriteAllText(handoff, handoffJson.ToJsonString(), new UTF8Encoding(false));
+            Console.WriteLine("READY " + svc.Port);
+            Console.Out.Flush();
+            long deadline = Environment.TickCount64 + maxMs;
+            while (!File.Exists(stopFile) && Environment.TickCount64 < deadline)
+                await Task.Delay(50);
+            return 0;
+        }
+        finally
+        {
+            try { await svc.StopAsync(); } catch { }
+            try { if (File.Exists(handoff)) File.Delete(handoff); } catch { }
+        }
     }
 
     // =====================================================================
@@ -1344,6 +1446,122 @@ internal static class Program
                 return name + ": kind enum must list the 8 v4 primitives";
             if (ip["props"]!["anyOf"] is not JsonArray branches || branches.Count != 8)
                 return name + ": props union must have 8 closed branches";
+            string? conditionalProblem = AuditKindPropsConditionals(item, name);
+            if (conditionalProblem != null) return conditionalProblem;
+        }
+        return null;
+    }
+
+    private static string? AuditKindPropsConditionals(JsonObject item, string toolName)
+    {
+        if (item["allOf"] is not JsonArray conditionals || conditionals.Count != DraftKinds.Length)
+            return toolName + ": item schema must carry " + DraftKinds.Length + " kind->props if/then conditionals under allOf";
+        var seenKinds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var node in conditionals)
+        {
+            if (node is not JsonObject conditional) return toolName + ": allOf conditional must be an object";
+            if (conditional["if"] is not JsonObject ifSchema || conditional["then"] is not JsonObject thenSchema)
+                return toolName + ": allOf conditional must contain if and then objects";
+            var kindCondition = (ifSchema["properties"] as JsonObject)?["kind"] as JsonObject;
+            if (kindCondition?["enum"] is not JsonArray kindEnum || kindEnum.Count != 1 ||
+                kindEnum[0] is not JsonValue kindValue || kindValue.GetValueKind() != JsonValueKind.String)
+                return toolName + ": conditional if must pin exactly one kind enum value";
+            string kind = kindValue.GetValue<string>();
+            if (Array.IndexOf(DraftKinds, kind) < 0) return toolName + ": conditional names unknown kind " + kind;
+            if (!seenKinds.Add(kind)) return toolName + ": duplicate conditional for kind " + kind;
+            if (ifSchema["required"] is not JsonArray ifRequired || !SameSet(ifRequired, new[] { "kind" }))
+                return toolName + ": conditional if must require kind";
+            if (thenSchema["properties"] is not JsonObject thenProperties || thenProperties.Count != 1 ||
+                thenProperties["props"] is not JsonObject propsSchema)
+                return toolName + ": conditional then must refine only props";
+
+            int objects = 0, strings = 0;
+            string? schemaProblem = AuditSchemaNode(propsSchema, toolName + ".props[" + kind + "]", null, ref objects, ref strings);
+            if (schemaProblem != null) return schemaProblem;
+            string? shapeProblem = AuditKindPropsShape(kind, propsSchema);
+            if (shapeProblem != null) return toolName + ": " + shapeProblem;
+        }
+        if (seenKinds.Count != DraftKinds.Length || !seenKinds.SetEquals(DraftKinds))
+            return toolName + ": conditionals must cover every one of the " + DraftKinds.Length + " kinds exactly once";
+        return null;
+    }
+
+    private static string? AuditKindPropsShape(string kind, JsonObject propsSchema)
+    {
+        if (kind == "v4.slider_trailing_button")
+        {
+            // mode=click and mode=toggle each have their own closed props shape;
+            // checked is forbidden for click and required for toggle.
+            if (propsSchema["anyOf"] is not JsonArray branches || branches.Count != 2)
+                return "v4.slider_trailing_button props must be an anyOf of mode click/toggle branches";
+            if (propsSchema.ContainsKey("type") || propsSchema.ContainsKey("properties") || propsSchema.ContainsKey("required"))
+                return "v4.slider_trailing_button props wrapper must only hold the mode alternatives";
+            if (propsSchema["additionalProperties"] is JsonValue wrapperAp && wrapperAp.GetValueKind() == JsonValueKind.False)
+                return "v4.slider_trailing_button props wrapper cannot be a closed object without properties";
+            var modes = new List<string>();
+            foreach (var node in branches)
+            {
+                if (node is not JsonObject branch) return "trailing mode branch must be an object";
+                var modeEnum = (branch["properties"] as JsonObject)?["mode"] as JsonObject;
+                if (modeEnum?["enum"] is not JsonArray modeValues || modeValues.Count != 1 ||
+                    modeValues[0] is not JsonValue modeValue || modeValue.GetValueKind() != JsonValueKind.String)
+                    return "trailing mode branch must pin exactly one mode enum value";
+                string mode = modeValue.GetValue<string>();
+                if (mode is not ("click" or "toggle")) return "trailing mode branch has unexpected mode " + mode;
+                modes.Add(mode);
+                string[] expectedProps = mode == "click"
+                    ? new[] { "visible", "enabled", "automationName", "status", "statusText", "errorCode", "mode", "glyph" }
+                    : new[] { "visible", "enabled", "automationName", "status", "statusText", "errorCode", "mode", "glyph", "checked" };
+                string[] expectedRequired = mode == "click"
+                    ? new[] { "mode", "glyph" }
+                    : new[] { "mode", "glyph", "checked" };
+                string? branchProblem = AuditClosedPropsObject(branch, expectedProps, expectedRequired, Array.Empty<string>());
+                if (branchProblem != null) return "trailing(" + mode + "): " + branchProblem;
+            }
+            modes.Sort(StringComparer.Ordinal);
+            if (!modes.SequenceEqual(new[] { "click", "toggle" }))
+                return "trailing mode branches must be exactly click and toggle";
+            return null;
+        }
+        if (!KindPropsSpec.TryGetValue(kind, out var spec)) return "missing expected props spec for " + kind;
+        string? problem = AuditClosedPropsObject(propsSchema, spec.Props, spec.Required, spec.AnyOfRequired);
+        return problem == null ? null : kind + ": " + problem;
+    }
+
+    private static string? AuditClosedPropsObject(
+        JsonObject schema, string[] expectedProps, string[] expectedRequired, string[] anyOfRequired)
+    {
+        if (schema["type"]?.GetValue<string>() != "object") return "props schema type must be object";
+        if (schema["additionalProperties"] is not JsonValue ap || ap.GetValueKind() != JsonValueKind.False)
+            return "props additionalProperties must be false";
+        if (schema["required"] is not JsonArray required) return "props missing required";
+        if (!SameSet(required, expectedRequired))
+            return "props required mismatch: got [" + string.Join(",", required.Select(r => r?.ToJsonString() ?? "null")) +
+                   "] expected [" + string.Join(",", expectedRequired) + "]";
+        if (schema["properties"] is not JsonObject props) return "props missing properties";
+        var actualKeys = props.Select(kv => kv.Key).ToHashSet(StringComparer.Ordinal);
+        if (!actualKeys.SetEquals(expectedProps))
+            return "props property set mismatch: got [" + string.Join(",", actualKeys.OrderBy(k => k, StringComparer.Ordinal)) +
+                   "] expected [" + string.Join(",", expectedProps.OrderBy(k => k, StringComparer.Ordinal)) + "]";
+        if (anyOfRequired.Length > 0)
+        {
+            if (schema["anyOf"] is not JsonArray anyOf || anyOf.Count != anyOfRequired.Length)
+                return "props anyOf must be [" + string.Join("|", anyOfRequired) + "]";
+            var alternatives = new List<string>();
+            foreach (var node in anyOf)
+            {
+                if (node is not JsonObject alt || alt["required"] is not JsonArray altRequired ||
+                    altRequired.Count != 1 || altRequired[0] is not JsonValue reqValue ||
+                    reqValue.GetValueKind() != JsonValueKind.String)
+                    return "props anyOf alternative must require exactly one property";
+                alternatives.Add(reqValue.GetValue<string>());
+            }
+            if (alternatives.Count != anyOfRequired.Length || !alternatives.ToHashSet(StringComparer.Ordinal).SetEquals(anyOfRequired))
+                return "props anyOf alternatives mismatch";
+        }
+        else if (schema["anyOf"] != null)
+        {
+            return "props must not declare anyOf for " + "this kind";
         }
         return null;
     }

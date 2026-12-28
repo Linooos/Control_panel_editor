@@ -1,0 +1,5 @@
+# 2026-12-28 16:08:40 +08:00 MCP tests (P1 baseline + P4 draft integration + schema audit)
+# command: .runtime\dotnet\dotnet.exe run --project tests/app-v3-mcp/McpTests.csproj -c Release
+v4 P1 MCP baseline (adapted): 55/55 checks passed
+v4 P4 MCP draft integration: 231/231 checks passed
+EXIT_CODE=0

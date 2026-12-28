@@ -9,7 +9,10 @@ namespace WinControlBar.App.Mcp;
 /// declarative drafts for review. They never approve, install, execute,
 /// launch, stop, bind a backend or touch a device, and they are only listed
 /// at the Draft access level. Every input schema is closed
-/// (additionalProperties:false at every object level).
+/// (additionalProperties:false at every object level), and each draft item
+/// pairs its kind with that primitive's exact props schema via if/then
+/// conditionals (the base props union remains as a fallback for consumers
+/// that ignore if/then).
 /// </summary>
 internal static class ControlGroupDraftTools
 {
@@ -46,6 +49,22 @@ internal static class ControlGroupDraftTools
     {
         "v4.button", "v4.state_button", "v4.split_state_button", "v4.icon",
         "v4.text", "v4.slider", "v4.slider_trailing_button", "v4.spacer"
+    };
+
+    /// <summary>
+    /// Closed kind -> props-schema pairing. Each factory returns fresh JSON
+    /// nodes on every call (a JsonNode can only have one parent).
+    /// </summary>
+    private static readonly (string Kind, Func<JsonObject> Props)[] KindPropsBranches =
+    {
+        ("v4.button", () => ButtonFamilyProps(withChecked: false, withSplit: false)),
+        ("v4.state_button", () => ButtonFamilyProps(withChecked: true, withSplit: false)),
+        ("v4.split_state_button", () => ButtonFamilyProps(withChecked: true, withSplit: true)),
+        ("v4.icon", IconProps),
+        ("v4.text", TextProps),
+        ("v4.slider", SliderProps),
+        ("v4.slider_trailing_button", TrailingProps),
+        ("v4.spacer", SpacerProps),
     };
 
     public static bool IsDraftTool(string tool) => Array.IndexOf(DraftToolNames, tool) >= 0;
@@ -462,18 +481,41 @@ internal static class ControlGroupDraftTools
 
     private static JsonObject PropsUnion()
     {
-        return new JsonObject
+        var branches = new JsonArray();
+        foreach (var (_, props) in KindPropsBranches)
+            branches.Add(props());
+        return new JsonObject { ["anyOf"] = branches };
+    }
+
+    /// <summary>
+    /// One if/then refinement per primitive kind: when the item's kind is K,
+    /// its props must satisfy exactly K's closed props schema. This only
+    /// narrows the advertised contract (it can never admit an argument that
+    /// the executor would have rejected); server-side argument validation is
+    /// unchanged.
+    /// </summary>
+    private static JsonArray KindPropsConditionals()
+    {
+        var conditionals = new JsonArray();
+        foreach (var (kind, props) in KindPropsBranches)
         {
-            ["anyOf"] = new JsonArray(
-                ButtonFamilyProps(withChecked: false, withSplit: false),
-                ButtonFamilyProps(withChecked: true, withSplit: false),
-                ButtonFamilyProps(withChecked: true, withSplit: true),
-                IconProps(),
-                TextProps(),
-                SliderProps(),
-                TrailingProps(),
-                SpacerProps())
-        };
+            conditionals.Add(new JsonObject
+            {
+                ["if"] = new JsonObject
+                {
+                    ["properties"] = new JsonObject
+                    {
+                        ["kind"] = new JsonObject { ["enum"] = Arr(kind) }
+                    },
+                    ["required"] = Arr("kind")
+                },
+                ["then"] = new JsonObject
+                {
+                    ["properties"] = new JsonObject { ["props"] = props() }
+                }
+            });
+        }
+        return conditionals;
     }
 
     private static JsonObject ItemSchema() => new()
@@ -493,7 +535,8 @@ internal static class ControlGroupDraftTools
             ["kind"] = EnumSchema(32, Kinds),
             ["props"] = PropsUnion()
         },
-        ["additionalProperties"] = false
+        ["additionalProperties"] = false,
+        ["allOf"] = KindPropsConditionals()
     };
 
     private static JsonObject EnvelopeSchema() => new()

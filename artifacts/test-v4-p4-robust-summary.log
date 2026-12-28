@@ -1,0 +1,9 @@
+# 2026-12-28 16:09:54 +08:00 P4 robustness suite summary (p4-robust)
+# tree: D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor (no git commit made)
+draft   tests/app-v4-draft (63 checks incl. cross-process concurrency)        : PASS  -> artifacts/test-v4-p4-robust-draft.log
+l10n    tests/app-v4-l10n (765 checks incl. P4/MCP key coverage)             : PASS  -> artifacts/test-v4-p4-robust-l10n.log
+mcp     tests/app-v3-mcp (55 P1 + 231 P4 checks, schema if/then audit)       : PASS  -> artifacts/test-v4-p4-robust-mcp.log
+interop official MCP Python SDK 2.4.1 readonly(12/12) + draft(33/33)         : PASS  -> artifacts/test-v4-p4-robust-interop.log
+build   src/app-v3/WinControlBar.App.csproj -c Release -p:Platform=x64       : PASS 0 warnings 0 errors -> artifacts/build/v4-p4-robust-build.log
+env     local venv .runtime/mcp-interop-venv (mcp 2.4.1, jsonschema 4.26.0); system python untouched
+note    VM/UI real-machine verification is owned by lead/app-v4-live and was NOT run by p4-robust

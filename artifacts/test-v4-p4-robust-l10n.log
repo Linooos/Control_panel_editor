@@ -1,0 +1,4 @@
+# 2026-12-28 16:08:39 +08:00 v4 l10n tests (incl. P4/MCP key coverage)
+# command: .runtime\dotnet\dotnet.exe run --project tests/app-v4-l10n/AppV4L10nTests.csproj -c Release
+v4 P1 l10n: 765/765 checks passed
+EXIT_CODE=0
