@@ -447,3 +447,102 @@ internal static class ControlPreviewBuilder
         (cp >= 0x202A && cp <= 0x202E) ||
         (cp >= 0x2066 && cp <= 0x2069);
 }
+
+/// <summary>
+/// Pure mapping/bounds helpers for the deployed-controls management UI.
+/// Keeps provider matching, rollback history limits and timestamp formatting
+/// out of the WinUI code-behind and directly unit-testable without XAML.
+/// </summary>
+public static class DeploymentManagement
+{
+    /// <summary>Hub keeps at most 32 revisions per slot (current + 31 older).</summary>
+    public const int MaxHistoryProbe = 31;
+
+    /// <summary>
+    /// Maps one live provider to its active deployment. Hub binds a provider to
+    /// at most one active deployment. If a stale list somehow contains several
+    /// candidates for the same provider, only an unambiguous unique group-id
+    /// match is accepted; otherwise no management action is offered.
+    /// </summary>
+    public static HubDeploymentRecord? FindForProvider(
+        IReadOnlyList<HubDeploymentRecord>? records,
+        string? providerId,
+        IReadOnlyCollection<string>? groupIds = null)
+    {
+        if (records == null || records.Count == 0 || string.IsNullOrEmpty(providerId)) return null;
+        var candidates = new List<HubDeploymentRecord>(2);
+        foreach (HubDeploymentRecord record in records)
+        {
+            if (record == null || !record.IsActive) continue;
+            if (!string.Equals(record.Blueprint.Provider.Id, providerId, StringComparison.Ordinal)) continue;
+            candidates.Add(record);
+        }
+        if (candidates.Count == 0) return null;
+        if (candidates.Count == 1) return candidates[0];
+        if (groupIds == null || groupIds.Count == 0) return null;
+        HubDeploymentRecord? unique = null;
+        foreach (HubDeploymentRecord candidate in candidates)
+        {
+            bool match = false;
+            foreach (ControlGroupV4 group in candidate.Blueprint.Groups)
+            {
+                if (group != null && groupIds.Contains(group.Id))
+                {
+                    match = true;
+                    break;
+                }
+            }
+            if (!match) continue;
+            if (unique != null) return null;
+            unique = candidate;
+        }
+        return unique;
+    }
+
+    public static HubDeploymentRecord? FindActiveById(
+        IReadOnlyList<HubDeploymentRecord>? records, string? deploymentId)
+    {
+        if (records == null || string.IsNullOrEmpty(deploymentId)) return null;
+        foreach (HubDeploymentRecord record in records)
+        {
+            if (record != null && record.IsActive &&
+                string.Equals(record.DeploymentId, deploymentId, StringComparison.Ordinal))
+                return record;
+        }
+        return null;
+    }
+
+    public static bool CanRollback(HubDeploymentRecord? record) =>
+        record != null && record.IsActive && record.Revision > 1;
+
+    /// <summary>
+    /// Older revisions to probe, newest first, bounded to the Hub retention
+    /// window (current-1 down to current-31, never below 1).
+    /// </summary>
+    public static IReadOnlyList<long> HistoryCandidateRevisions(long currentRevision)
+    {
+        if (currentRevision <= 1) return Array.Empty<long>();
+        long lowest = currentRevision - MaxHistoryProbe;
+        if (lowest < 1) lowest = 1;
+        int count = (int)Math.Min((long)MaxHistoryProbe, currentRevision - 1);
+        var revisions = new List<long>(count);
+        for (long revision = currentRevision - 1; revision >= lowest; revision--)
+            revisions.Add(revision);
+        return revisions.AsReadOnly();
+    }
+
+    /// <summary>Short local-time label for a retained revision; empty when unparseable.</summary>
+    public static string FormatHistoryTime(string? approvedAt)
+    {
+        if (string.IsNullOrWhiteSpace(approvedAt)) return "";
+        if (DateTimeOffset.TryParse(
+                approvedAt,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                out DateTimeOffset parsed))
+        {
+            return parsed.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.CurrentCulture);
+        }
+        return "";
+    }
+}

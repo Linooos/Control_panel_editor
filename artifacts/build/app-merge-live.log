@@ -1,0 +1,23 @@
+﻿===== tests\app-v4-live\AppV4LiveTests.csproj =====
+PASS loc.v4_live_keys_bilingual
+PASS loc.v4_edge_draft_copy_bilingual
+PASS loc.v4_preview_copy_and_template_keys_bilingual
+PASS live.view_model_templates_primitives_spacer_pending
+PASS live.fail_closed_and_legacy_fallback_selection
+PASS live.boundaries_all_bad_duplicates_props_pending
+PASS preview.unified_live_draft_entry_model
+PASS preview.five_template_layout_metadata_and_style
+PASS preview.draft_shared_renderer_no_vertical_primitives
+PASS preview.two_sections_card_layout_and_copy_hierarchy
+PASS live.source_readonly_and_render_contract
+PASS live.source_theme_readability_and_preview_geometry
+PASS live.source_theme_runtime_refresh_and_no_brush_cache
+PASS live.source_no_write_device_process_network_calls
+PASS live.source_ui_copy_audit_and_about_blank
+PASS draft.loader_spacer_blank_and_shared_mapping
+PASS draft.source_unified_renderer_and_spacer
+PASS draft.loader_fail_closed_states_and_corruption
+PASS draft.loader_permission_denied_fail_closed
+PASS lifecycle.thin_app_background_hub_contract
+SUMMARY: 20 passed, 0 failed, 20 total
+----- exit code: 0

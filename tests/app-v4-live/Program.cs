@@ -28,6 +28,7 @@ internal static class Program
         Run("preview.unified_live_draft_entry_model", TestUnifiedPreviewModel);
         Run("preview.five_template_layout_metadata_and_style", TestFiveTemplatePreviewContract);
         Run("preview.draft_shared_renderer_no_vertical_primitives", TestDraftSharedRendererContract);
+        Run("preview.two_sections_card_layout_and_copy_hierarchy", TestTwoSectionsAndCardCopy);
         Run("live.source_readonly_and_render_contract", TestLiveSourceContracts);
         Run("live.source_theme_readability_and_preview_geometry", TestLiveThemeAndReadability);
         Run("live.source_theme_runtime_refresh_and_no_brush_cache", TestThemeRuntimeRefresh);
@@ -84,21 +85,19 @@ internal static class Program
     {
         var pairs = new (string Key, string Zh, string En)[]
         {
-            ("cg_preview_note", "仅预览：上方控件按 Control Center 实际外观只读模拟，不会更改或驱动你的设备。",
-                "Preview only: the controls above are a read-only simulation of their Control Center appearance and never change or drive your devices."),
-            ("cg_drafts_title", "待审草稿（仅预览）", "Review drafts (preview only)"),
-            ("cg_drafts_note", "待审草稿按与已发布控件相同的 Control Center 模板外观只读预览；草稿不会安装或运行。",
-                "Review drafts use the same read-only Control Center template preview as published controls; drafts are never installed or run."),
+            ("cg_section_preview", "预览", "Preview"),
+            ("cg_section_deployed", "已部署", "Deployed"),
+            ("cg_entry_id_fmt", "ID {0}", "ID {0}"),
+            ("cg_provider_line_fmt", "{0} · {1}", "{0} · {1}"),
             ("cg_loading_title", "正在加载控件…", "Loading controls…"),
             ("cg_loading_detail", "正在连接本机控件服务。", "Connecting to the local control service."),
             ("cg_empty_title", "还没有控件", "No controls yet"),
             ("cg_empty_detail", "连接 Agent 后，可以在这里查看控件。", "Connect an Agent to view controls here."),
             ("cg_error_title", "暂时无法加载控件", "Controls are unavailable"),
             ("cg_error_detail", "请确认控件服务正在运行，然后重试。", "Make sure the control service is running, then retry."),
-            ("cg_drafts_loading", "正在读取待审草稿…", "Loading review drafts…"),
-            ("cg_drafts_empty", "暂无待审草稿", "No review drafts yet"),
-            ("cg_drafts_error", "暂时无法读取待审草稿，请稍后重试。", "Review drafts are unavailable right now. Try again later."),
-            ("cg_draft_no_visible_items", "没有可预览的控件。", "Nothing to preview."),
+            ("cg_drafts_loading", "正在加载预览…", "Loading preview…"),
+            ("cg_drafts_empty", "暂无草稿", "No drafts yet"),
+            ("cg_drafts_error", "暂时无法读取草稿，请稍后重试。", "Drafts are unavailable right now. Try again later."),
             ("cg_unnamed", "未命名控件", "Unnamed control"),
             ("cg_group_empty", "暂无可用控件", "No controls available"),
             ("cg_online", "在线", "Online"),
@@ -117,11 +116,17 @@ internal static class Program
             Check(enText.Length > 0 && enText != key, "en copy nonempty for " + key);
             Check(!enText.Any(c => c >= '\u4e00' && c <= '\u9fff'), "en copy has no CJK: " + key);
         }
-        Loc.SetLanguage(Loc.EnUs);
-        Check(Loc.T("cg_preview_note").Contains("Preview only", StringComparison.Ordinal), "preview-only English copy present");
-        Check(Loc.T("cg_drafts_note").Contains("never installed or run", StringComparison.OrdinalIgnoreCase), "draft preview-only English copy present");
-        Check(Loc.T("cg_drafts_note").Contains("same read-only Control Center template preview", StringComparison.OrdinalIgnoreCase),
-            "draft note states shared template preview");
+        foreach (string removed in new[]
+                 {
+                     "cg_desc", "cg_preview_note", "cg_drafts_title", "cg_drafts_note",
+                     "cg_draft_meta_fmt", "cg_draft_validation_fmt", "cg_entry_identity_fmt",
+                 })
+        {
+            Loc.SetLanguage(Loc.ZhCn);
+            Check(Loc.T(removed) == removed, "removed verbose preview key absent (zh): " + removed);
+            Loc.SetLanguage(Loc.EnUs);
+            Check(Loc.T(removed) == removed, "removed verbose preview key absent (en): " + removed);
+        }
         Loc.SetLanguage(Loc.ZhCn);
     }
 
@@ -129,18 +134,51 @@ internal static class Program
     {
         var pairs = new (string Key, string Zh, string En)[]
         {
-            ("cg_desc", "已发布控件与待审草稿均以 Control Center 外观只读预览，不驱动设备。",
-                "Published controls and review drafts are shown as read-only previews in their Control Center appearance; nothing here drives your devices."),
             ("cg_tpl_slider_row", "滑条行", "Slider row"),
             ("cg_tpl_slider_with_state", "滑条与状态", "Slider with state"),
             ("cg_tpl_action_tile", "操作磁贴", "Action tile"),
             ("cg_tpl_split_tile", "分裂磁贴", "Split tile"),
             ("cg_tpl_info_row", "信息行", "Info row"),
             ("cg_tpl_unknown", "未知模板", "Unknown template"),
-            ("cg_entry_identity_fmt", "组件 ID：{0} · 名称：{1}", "Component ID: {0} · Name: {1}"),
             ("cg_unknown_id", "未知 ID", "Unknown ID"),
             ("cg_preview_unsupported", "不支持预览", "Preview unavailable"),
             ("cg_preview_no_controls", "无可用控件", "No controls available"),
+            ("cg_manage_rollback_button", "回滚…", "Roll back…"),
+            ("cg_manage_retire_button", "停用…", "Retire…"),
+            ("cg_manage_rollback_title", "回滚", "Roll back"),
+            ("cg_manage_rollback_choose", "选择要恢复的版本。", "Choose a revision to restore."),
+            ("cg_manage_rollback_desc_fmt", "将创建第 {0} 版并恢复第 {1} 版布局。",
+                "This will create revision {0} and restore the layout from revision {1}."),
+            ("cg_manage_rollback_confirm", "回滚到此版本", "Roll back to this revision"),
+            ("cg_manage_history_loading", "正在读取历史版本…", "Loading revisions…"),
+            ("cg_manage_history_empty", "没有可回滚的历史版本。", "No earlier revisions are available."),
+            ("cg_manage_history_error", "暂时无法读取历史版本。", "Revisions are unavailable right now."),
+            ("cg_manage_history_item_fmt", "第 {0} 版 · {1}", "Revision {0} · {1}"),
+            ("cg_manage_history_rollback_of_fmt", "回滚自第 {0} 版", "rolled back from revision {0}"),
+            ("cg_manage_history_unknown_time", "时间未知", "Time unavailable"),
+            ("cg_manage_retire_title", "停用部署", "Retire deployment"),
+            ("cg_manage_retire_summary_fmt", "将停用：{0}（{1}）", "Retiring: {0} ({1})"),
+            ("cg_manage_retire_provider_fmt", "Provider：{0}（{1}）", "Provider: {0} ({1})"),
+            ("cg_manage_retire_body", "停用后，该控件会从 Control Center 和本页移除；不会删除 Provider 本身或草稿。",
+                "After retiring, this control is removed from Control Center and this page. The Provider itself and your drafts are not deleted."),
+            ("cg_manage_retire_confirm", "停用", "Retire"),
+            ("cg_manage_retire_success_fmt", "已停用：{0}", "Retired: {0}"),
+            ("cg_manage_rollback_success_fmt", "已回滚：{0} · 第 {1} 版", "Rolled back: {0} · revision {1}"),
+            ("cg_manage_err_conflict", "部署状态已变化，已刷新，请确认后重试。",
+                "The deployment changed and was refreshed. Review it and try again."),
+            ("cg_manage_err_unavailable", "后台服务未运行或不支持管理。",
+                "The background service is not running or management is unavailable."),
+            ("cg_manage_err_unauthorized", "后台服务拒绝了管理凭据，请重启后台服务后重试。",
+                "The background service rejected the management credential; restart it and try again."),
+            ("cg_manage_err_retired", "该部署已停用。", "This deployment is already retired."),
+            ("cg_manage_err_provider_conflict", "Provider 已被其他部署占用，无法回滚。",
+                "This provider is already bound to another deployment, so it cannot be rolled back."),
+            ("cg_manage_err_revision_missing", "该版本已不可用，请重新选择。",
+                "That revision is no longer available. Choose another."),
+            ("cg_manage_err_validation", "后台拒绝了该操作，请重试。",
+                "The background service rejected the action. Try again."),
+            ("cg_manage_err_generic", "操作失败，现有部署未改变。",
+                "The action failed; existing deployments were not changed."),
         };
         foreach (var (key, zh, en) in pairs)
         {
@@ -156,20 +194,25 @@ internal static class Program
                 "en preview copy has no CJK/fullwidth punctuation: " + key);
         }
         Loc.SetLanguage(Loc.EnUs);
-        string descEn = Loc.T("cg_desc");
-        Check(descEn.Contains("read-only previews", StringComparison.OrdinalIgnoreCase) &&
-              descEn.Contains("Control Center appearance", StringComparison.Ordinal) &&
-              descEn.Contains("nothing here drives your devices", StringComparison.OrdinalIgnoreCase),
-            "cg_desc en states Control Center read-only preview and no device drive");
+        Check(Loc.T("cg_deploy_summary_fmt") == "Draft: {0} ({1})", "en deploy summary omits template detail");
+        Check(Loc.T("cg_deploy_success_fmt") == "Deployed: {0} · revision {1}", "en short deploy success notice");
+        string retireEn = Loc.T("cg_manage_retire_body");
+        Check(retireEn.Contains("Control Center", StringComparison.Ordinal) &&
+              retireEn.Contains("not deleted", StringComparison.OrdinalIgnoreCase) &&
+              retireEn.Contains("Provider", StringComparison.Ordinal) &&
+              retireEn.Contains("drafts", StringComparison.OrdinalIgnoreCase),
+            "en retire copy explains removal and keeps provider/drafts");
+        Check(Loc.T("cg_manage_rollback_desc_fmt").Contains("create revision {0}", StringComparison.Ordinal) &&
+              Loc.T("cg_manage_rollback_desc_fmt").Contains("restore the layout", StringComparison.Ordinal),
+            "en rollback copy states new revision and restored layout");
         Loc.SetLanguage(Loc.ZhCn);
-        string descZh = Loc.T("cg_desc");
-        Check(descZh.Contains("Control Center") && descZh.Contains("只读预览") && descZh.Contains("不驱动设备"),
-            "cg_desc zh states Control Center read-only preview and no device drive");
-        Check(Loc.T("cg_drafts_note").Contains("不会安装或运行", StringComparison.Ordinal) &&
-              Loc.T("cg_drafts_note").Contains("Control Center", StringComparison.Ordinal),
-            "cg_drafts_note zh states shared Control Center preview and no install/run");
-        Check(Loc.T("cg_preview_note").Contains("不会更改或驱动你的设备", StringComparison.Ordinal),
-            "cg_preview_note zh states no device drive");
+        Check(Loc.T("cg_deploy_summary_fmt") == "草稿：{0}（{1}）", "zh deploy summary omits template detail");
+        Check(Loc.T("cg_deploy_success_fmt") == "已部署：{0} · 第 {1} 版", "zh short deploy success notice");
+        Check(Loc.T("cg_manage_retire_body").Contains("Control Center", StringComparison.Ordinal) &&
+              Loc.T("cg_manage_retire_body").Contains("不会删除 Provider 本身或草稿", StringComparison.Ordinal),
+            "zh retire copy explains removal and keeps provider/drafts");
+        Check(Loc.T("cg_manage_rollback_desc_fmt").Contains("将创建第 {0} 版并恢复第 {1} 版布局", StringComparison.Ordinal),
+            "zh rollback copy states new revision and restored layout");
     }
 
     // ------------------------------------------------------------------ live view model
@@ -1244,29 +1287,45 @@ internal static class Program
               renderer.Contains("props.EffectiveMoreEnabled", StringComparison.Ordinal),
             "split button draws main and more segments in one bordered frame");
 
-        // Metadata head: localized template name + original id + id/title, bounded to two lines.
-        Check(renderer.Contains("L(ControlPreviewTemplates.LocalizationKey(entry.TemplateKind))", StringComparison.Ordinal) &&
-              renderer.Contains("ControlPreviewTemplates.TemplateId(entry.TemplateKind)", StringComparison.Ordinal) &&
-              renderer.Contains("L(\"cg_entry_identity_fmt\")", StringComparison.Ordinal) &&
-              renderer.Contains("L(\"cg_unknown_id\")", StringComparison.Ordinal) &&
-              renderer.Contains("maxLines: 2", StringComparison.Ordinal) &&
+        // Outer card + group-name-first header: no template name, template id,
+        // validation result or long identity paragraph in the renderer.
+        Check(renderer.Contains("CardCornerRadius = 10", StringComparison.Ordinal) &&
+              renderer.Contains("CardPadding = 16", StringComparison.Ordinal) &&
+              renderer.Contains("CardSpacing = 12", StringComparison.Ordinal) &&
+              renderer.Contains("CardTitleFontSize = 16", StringComparison.Ordinal) &&
+              renderer.Contains("CardIdFontSize = 11.5", StringComparison.Ordinal) &&
+              renderer.Contains("CardBackgroundFillColorDefaultBrush", StringComparison.Ordinal) &&
+              renderer.Contains("CardStrokeColorDefaultBrush", StringComparison.Ordinal),
+            "entry cards use rounded labelled-card geometry and theme brushes");
+        Check(renderer.Contains("BuildPreviewEntry(ControlPreviewEntry entry, FrameworkElement? actions = null)", StringComparison.Ordinal) &&
+              renderer.Contains("BuildCardHeader(entry, actions)", StringComparison.Ordinal) &&
+              renderer.Contains("BuildPreviewSurface(entry)", StringComparison.Ordinal) &&
+              renderer.Contains("NewCard()", StringComparison.Ordinal),
+            "one card renderer serves draft and deployed entries with an optional action host");
+        Check(!renderer.Contains("LocalizationKey", StringComparison.Ordinal) &&
+              !renderer.Contains("TemplateId", StringComparison.Ordinal) &&
+              !renderer.Contains("cg_entry_identity_fmt", StringComparison.Ordinal) &&
+              !renderer.Contains("cg_draft_meta_fmt", StringComparison.Ordinal) &&
+              !renderer.Contains("cg_draft_validation", StringComparison.Ordinal) &&
+              !renderer.Contains("v4.slider_row", StringComparison.Ordinal),
+            "renderer never prints template type names, template ids or validation metadata");
+        Check(renderer.Contains("L(\"cg_entry_id_fmt\")", StringComparison.Ordinal) &&
+              renderer.Contains("L(\"cg_provider_line_fmt\")", StringComparison.Ordinal) &&
               renderer.Contains("L(\"cg_draft_untitled\")", StringComparison.Ordinal) &&
-              renderer.Contains("L(\"cg_unnamed\")", StringComparison.Ordinal),
-            "metadata head shows localized template name, template id and bounded id/title");
-        Check(renderer.Contains("DraftStatusText(entry.DraftStatus)", StringComparison.Ordinal) &&
-              renderer.Contains("L(\"cg_draft_status_ready\")", StringComparison.Ordinal) &&
-              renderer.Contains("L(\"cg_draft_validation_fmt\")", StringComparison.Ordinal) &&
-              renderer.Contains("L(\"cg_draft_validation_none\")", StringComparison.Ordinal) &&
-              renderer.Contains("L(\"cg_draft_validation_ok\")", StringComparison.Ordinal) &&
-              renderer.Contains("L(\"cg_draft_validation_failed\")", StringComparison.Ordinal),
-            "draft metadata head shows status and validation result");
-        Check(renderer.Contains("NewText(identity, 12, SecondaryBrush(), maxLines: 2)", StringComparison.Ordinal) &&
+              renderer.Contains("L(\"cg_unnamed\")", StringComparison.Ordinal) &&
+              renderer.Contains("DraftStatusText(entry.DraftStatus)", StringComparison.Ordinal) &&
+              renderer.Contains("L(\"cg_draft_status_ready\")", StringComparison.Ordinal),
+            "card header shows group title, small ID line, provider line and draft badge only");
+        Check(renderer.Contains("NewText(DisplayTitle(entry), CardTitleFontSize, PrimaryBrush(), wrap: true, maxLines: 2)", StringComparison.Ordinal) &&
+              renderer.Contains("CardIdFontSize, SecondaryBrush(), wrap: false, maxLines: 1)", StringComparison.Ordinal) &&
+              renderer.Contains("ApplyStrong(title);", StringComparison.Ordinal) &&
               renderer.Contains("TextTrimming.CharacterEllipsis", StringComparison.Ordinal),
-            "long id/title metadata is bounded with ellipsis");
-        Check(renderer.Contains("BuildProviderHeader", StringComparison.Ordinal) &&
-              !renderer.Contains("BuildProviderCard", StringComparison.Ordinal) &&
+            "group title is the primary 16 semibold text and the ID line is small/muted");
+        Check(renderer.Contains("BuildProviderEmptyCard(V4LiveProviderView provider)", StringComparison.Ordinal) &&
+              !renderer.Contains("BuildMetadataHead", StringComparison.Ordinal) &&
+              !renderer.Contains("BuildProviderHeader", StringComparison.Ordinal) &&
               renderer.Contains("provider.Online ? L(\"cg_online\") : L(\"cg_offline\")", StringComparison.Ordinal),
-            "published provider heading is compact and online/offline aware");
+            "deployed entries carry compact provider online status inside the card");
 
         // Pure model exposes template keys and fail-closed draft validation.
         Check(model.Contains("ControlV4Validator.ValidateGroup(groupBytes)", StringComparison.Ordinal) &&
@@ -1300,7 +1359,7 @@ internal static class Program
         string draftsState = ExtractMethodBody(page, "private void RenderDraftsState()");
         Check(draftsState.Length > 0 &&
               draftsState.Contains("foreach (ControlPreviewEntry entry in _draftEntries)", StringComparison.Ordinal) &&
-              draftsState.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry)", StringComparison.Ordinal) &&
+              draftsState.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry, actions)", StringComparison.Ordinal) &&
               !draftsState.Contains("draft.Items", StringComparison.Ordinal),
             "draft section renders shared preview entries, not stacked primitives");
         string refreshDrafts = ExtractMethodBody(page, "private async Task RefreshDraftsAsync(bool force)");
@@ -1309,16 +1368,18 @@ internal static class Program
 
         string liveRender = ExtractMethodBody(page, "private void RenderV4Live(V4LiveSnapshotView live)");
         Check(liveRender.Length > 0 &&
-              liveRender.Contains("V4ReadOnlyRenderer.BuildProviderHeader(provider)", StringComparison.Ordinal) &&
+              liveRender.Contains("DeploymentManagement.FindForProvider(deployments, provider.Id, groupIds)", StringComparison.Ordinal) &&
               liveRender.Contains("ControlPreviewBuilder.FromPublished(provider, group)", StringComparison.Ordinal) &&
-              liveRender.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry)", StringComparison.Ordinal) &&
+              liveRender.Contains("BuildDeploymentActions(deployment)", StringComparison.Ordinal) &&
+              liveRender.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry, actions)", StringComparison.Ordinal) &&
+              liveRender.Contains("V4ReadOnlyRenderer.BuildProviderEmptyCard(provider)", StringComparison.Ordinal) &&
               !liveRender.Contains("BuildGroupCard", StringComparison.Ordinal),
-            "published section uses compact provider header and shared preview entries");
+            "deployed section uses shared preview cards and provider-matched management actions");
 
         string entryMethod = ExtractMethodBody(renderer, "public static FrameworkElement BuildPreviewEntry(");
         Check(entryMethod.Length > 0 &&
-              renderer.Contains("BuildPreviewEntry(ControlPreviewEntry entry)", StringComparison.Ordinal) &&
-              entryMethod.Contains("BuildMetadataHead(entry)", StringComparison.Ordinal) &&
+              renderer.Contains("BuildPreviewEntry(ControlPreviewEntry entry, FrameworkElement? actions = null)", StringComparison.Ordinal) &&
+              entryMethod.Contains("BuildCardHeader(entry, actions)", StringComparison.Ordinal) &&
               entryMethod.Contains("BuildPreviewSurface(entry)", StringComparison.Ordinal),
             "single BuildPreviewEntry renders every published/draft entry");
         string surfaceMethod = ExtractMethodBody(renderer, "private static FrameworkElement BuildPreviewSurface(");
@@ -1354,6 +1415,132 @@ internal static class Program
         }
     }
 
+    private static void TestTwoSectionsAndCardCopy()
+    {
+        string xaml = ReadSource("src/app-v3/Views/SliderAreaPage.xaml");
+        string page = ReadSource("src/app-v3/Views/SliderAreaPage.xaml.cs");
+        string renderer = ReadSource("src/app-v3/Views/V4ReadOnlyRenderer.cs");
+        string model = ReadSource("src/app-v3/Views/ControlPreviewModel.cs");
+
+        // Exactly two sections, Preview first and Deployed second.
+        int previewSection = xaml.IndexOf("x:Name=\"SaPreviewSection\"", StringComparison.Ordinal);
+        int deployedSection = xaml.IndexOf("x:Name=\"SaDeployedSection\"", StringComparison.Ordinal);
+        int previewTitle = xaml.IndexOf("x:Name=\"SaPreviewSectionTitle\"", StringComparison.Ordinal);
+        int deployedTitle = xaml.IndexOf("x:Name=\"SaDeployedSectionTitle\"", StringComparison.Ordinal);
+        Check(previewSection >= 0 && deployedSection > previewSection && previewTitle > previewSection &&
+              previewTitle < deployedSection && deployedTitle > previewTitle,
+            "page XAML orders the Preview section above the Deployed section");
+        foreach (string removed in new[]
+                 {
+                     "SaDescText", "SaPreviewNote", "SaDraftsNote", "SaDraftsTitle", "SaDraftsSection",
+                 })
+        {
+            Check(!xaml.Contains(removed, StringComparison.Ordinal), "page XAML dropped old verbose chrome: " + removed);
+        }
+        Check(xaml.Contains("Spacing=\"22\"", StringComparison.Ordinal) &&
+              xaml.Contains("x:Name=\"SaDraftsPanel\" Spacing=\"12\"", StringComparison.Ordinal) &&
+              xaml.Contains("x:Name=\"SaGroupsPanel\" Spacing=\"12\"", StringComparison.Ordinal),
+            "cards use 12 spacing and section spacing is at least 20");
+        Check(Regex.Matches(xaml, "Click=\"").Count == 2 &&
+              xaml.Contains("Click=\"Retry_Click\"", StringComparison.Ordinal) &&
+              xaml.Contains("Click=\"DraftsRefresh_Click\"", StringComparison.Ordinal),
+            "only retry and preview refresh remain as XAML chrome buttons");
+
+        // Section titles are short and localized; old long explanations are gone.
+        string applyLanguage = ExtractMethodBody(page, "private void ApplyLanguage()");
+        Check(applyLanguage.Contains("L(\"cg_section_preview\")", StringComparison.Ordinal) &&
+              applyLanguage.Contains("L(\"cg_section_deployed\")", StringComparison.Ordinal),
+            "section titles resolve from Preview/Deployed keys only");
+        foreach (string removed in new[]
+                 {
+                     "cg_desc", "cg_preview_note", "cg_drafts_note", "cg_drafts_title",
+                     "cg_draft_meta_fmt", "cg_draft_validation", "cg_entry_identity_fmt",
+                 })
+        {
+            Check(!page.Contains(removed, StringComparison.Ordinal), "page no longer references verbose copy key: " + removed);
+            Check(!renderer.Contains(removed, StringComparison.Ordinal), "renderer no longer references verbose copy key: " + removed);
+            Check(!model.Contains(removed, StringComparison.Ordinal), "model no longer references verbose copy key: " + removed);
+        }
+        Loc.SetLanguage(Loc.ZhCn);
+        Check(Loc.T("cg_section_preview") == "预览" && Loc.T("cg_section_deployed") == "已部署",
+            "zh section titles are exactly Preview and Deployed");
+        Loc.SetLanguage(Loc.EnUs);
+        Check(Loc.T("cg_section_preview") == "Preview" && Loc.T("cg_section_deployed") == "Deployed",
+            "en section titles are exactly Preview and Deployed");
+        Loc.SetLanguage(Loc.ZhCn);
+
+        // Group name is king; ID is a small muted line; no template or validation copy.
+        Check(!renderer.Contains("LocalizationKey", StringComparison.Ordinal) &&
+              !renderer.Contains("TemplateId", StringComparison.Ordinal) &&
+              !renderer.Contains("cg_tpl_", StringComparison.Ordinal) &&
+              !renderer.Contains("v4.slider_row", StringComparison.Ordinal) &&
+              !renderer.Contains("v4.slider_with_state", StringComparison.Ordinal) &&
+              !renderer.Contains("v4.action_tile", StringComparison.Ordinal) &&
+              !renderer.Contains("v4.split_tile", StringComparison.Ordinal) &&
+              !renderer.Contains("v4.info_row", StringComparison.Ordinal),
+            "renderer is free of template type names, template ids and validation copy");
+        Check(renderer.Contains("CardTitleFontSize = 16", StringComparison.Ordinal) &&
+              renderer.Contains("DisplayTitle(entry)", StringComparison.Ordinal) &&
+              renderer.Contains("ApplyStrong(title);", StringComparison.Ordinal) &&
+              renderer.Contains("L(\"cg_entry_id_fmt\")", StringComparison.Ordinal) &&
+              renderer.Contains("CardIdFontSize = 11.5", StringComparison.Ordinal) &&
+              renderer.Contains("SecondaryBrush(), wrap: false, maxLines: 1)", StringComparison.Ordinal),
+            "entry header renders the group title at 16 semibold and the ID as small muted text");
+        Check(renderer.Contains("BuildDraftBadge(DraftStatusText(entry.DraftStatus)", StringComparison.Ordinal) &&
+              renderer.Contains("BuildProviderLine(entry.ProviderTitle, entry.ProviderOnline)", StringComparison.Ordinal) &&
+              renderer.Contains("L(\"cg_provider_line_fmt\")", StringComparison.Ordinal),
+            "draft badge and compact provider status line are the only secondary status");
+
+        // Outer labelled card wraps each group, preview surface stays the second layer.
+        Check(renderer.Contains("CardCornerRadius = 10", StringComparison.Ordinal) &&
+              renderer.Contains("CardPadding = 16", StringComparison.Ordinal) &&
+              renderer.Contains("CardSpacing = 12", StringComparison.Ordinal) &&
+              renderer.Contains("BorderThickness = new Thickness(1)", StringComparison.Ordinal) &&
+              renderer.Contains("NewCard()", StringComparison.Ordinal) &&
+              renderer.Contains("CardBackgroundFillColorDefaultBrush", StringComparison.Ordinal) &&
+              renderer.Contains("CardStrokeColorDefaultBrush", StringComparison.Ordinal),
+            "every entry is wrapped in a 1px rounded labelled card with theme background");
+        string entryMethod = ExtractMethodBody(renderer, "public static FrameworkElement BuildPreviewEntry(");
+        int headerIndex = entryMethod.IndexOf("BuildCardHeader(entry, actions)", StringComparison.Ordinal);
+        int surfaceIndex = entryMethod.IndexOf("BuildPreviewSurface(entry)", StringComparison.Ordinal);
+        Check(headerIndex >= 0 && surfaceIndex > headerIndex &&
+              entryMethod.Contains("root.Children.Add(BuildCardHeader(entry, actions));", StringComparison.Ordinal) &&
+              entryMethod.Contains("root.Children.Add(BuildPreviewSurface(entry));", StringComparison.Ordinal),
+            "card header comes first, read-only preview surface is the second layer");
+        Check(renderer.Contains("PreviewSurfaceWidth = 358", StringComparison.Ordinal) &&
+              renderer.Contains("PreviewSurfacePadding = 17", StringComparison.Ordinal) &&
+              renderer.Contains("surface.CornerRadius = new CornerRadius(8);", StringComparison.Ordinal) &&
+              renderer.Contains("surface.Width = PreviewSurfaceWidth;", StringComparison.Ordinal),
+            "inner preview surface keeps the 358 DIP Control Center geometry");
+
+        // Draft action only for ready+valid; deployed actions only from a verified deployment.
+        string draftsState = ExtractMethodBody(page, "private void RenderDraftsState()");
+        Check(draftsState.Contains("if (entry.CanApproveAndDeploy)", StringComparison.Ordinal) &&
+              draftsState.Contains("CreateActionButton(L(\"cg_deploy_button\"))", StringComparison.Ordinal) &&
+              draftsState.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry, actions)", StringComparison.Ordinal) &&
+              !draftsState.Contains("host.Children.Add(preview)", StringComparison.Ordinal),
+            "draft approval action is injected into the card header only when ready+valid");
+        string actionsMethod = ExtractMethodBody(page, "private FrameworkElement BuildDeploymentActions(HubDeploymentRecord deployment)");
+        Check(actionsMethod.Length > 0 &&
+              actionsMethod.Contains("DeploymentManagement.CanRollback(deployment)", StringComparison.Ordinal) &&
+              actionsMethod.Contains("L(\"cg_manage_rollback_button\")", StringComparison.Ordinal) &&
+              actionsMethod.Contains("L(\"cg_manage_retire_button\")", StringComparison.Ordinal) &&
+              actionsMethod.Contains("BeginRollbackAsync(deploymentId)", StringComparison.Ordinal) &&
+              actionsMethod.Contains("BeginRetireAsync(deploymentId)", StringComparison.Ordinal) &&
+              !actionsMethod.Contains("cg_other", StringComparison.Ordinal) &&
+              !actionsMethod.Contains("其他功能", StringComparison.Ordinal),
+            "deployed card actions are only Roll back (revision>1) and Retire");
+        string liveRender = ExtractMethodBody(page, "private void RenderV4Live(V4LiveSnapshotView live)");
+        Check(liveRender.Contains("bool actionsPlaced = false;", StringComparison.Ordinal) &&
+              liveRender.Contains("if (!actionsPlaced && deployment != null && deployment.IsActive)", StringComparison.Ordinal) &&
+              liveRender.Contains("actionsPlaced = true;", StringComparison.Ordinal),
+            "multi-group deployments place management actions on the first group card only");
+        Check(page.Contains("private static Button CreateActionButton(string text) => new Button", StringComparison.Ordinal) &&
+              Regex.Matches(page, @"\bnew\s+Button\b").Count == 1 &&
+              !Regex.IsMatch(page, @"\bnew\s+(ToggleButton|SplitButton|ToggleSwitch|Slider|CheckBox|RadioButton|HyperlinkButton)\b"),
+            "page creates action buttons through one helper and no unrelated interactive controls");
+    }
+
     // ------------------------------------------------------------------ live source assertions
     private static void TestLiveSourceContracts()
     {
@@ -1383,10 +1570,11 @@ internal static class Program
         Check(page.Contains("V4LiveViewBuilder.Build(", StringComparison.Ordinal), "page builds safe live view");
         Check(page.Contains("V4LiveViewBuilder.ChooseDisplay(", StringComparison.Ordinal),
             "page uses v4/legacy priority decision");
-        Check(page.Contains("V4ReadOnlyRenderer.BuildProviderHeader(provider)", StringComparison.Ordinal) &&
-              page.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry)", StringComparison.Ordinal) &&
+        Check(page.Contains("DeploymentManagement.FindForProvider(deployments, provider.Id, groupIds)", StringComparison.Ordinal) &&
+              page.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry, actions)", StringComparison.Ordinal) &&
+              page.Contains("V4ReadOnlyRenderer.BuildProviderEmptyCard(provider)", StringComparison.Ordinal) &&
               page.Contains("ControlPreviewBuilder.FromPublished(provider, group)", StringComparison.Ordinal),
-            "page renders live provider headers and preview entries via static renderer");
+            "page renders deployed preview cards and provider-matched management actions via static renderer");
         Check(page.Contains("ControlPreviewBuilder.FromDrafts(result.Drafts)", StringComparison.Ordinal),
             "page maps drafts into the shared preview entry model");
         Check(page.Contains("CancellationTokenSource", StringComparison.Ordinal), "page uses cancellation token");
@@ -1403,11 +1591,12 @@ internal static class Program
             Check(!page.Contains(forbidden, StringComparison.Ordinal), "page has no internal/write token: " + forbidden);
         }
         Check(Regex.Matches(page, @"\bnew\s+Button\b").Count == 1 &&
+              page.Contains("private static Button CreateActionButton(string text) => new Button", StringComparison.Ordinal) &&
               page.Contains("cg_deploy_button", StringComparison.Ordinal) &&
               page.Contains("if (entry.CanApproveAndDeploy)", StringComparison.Ordinal) &&
               !Regex.IsMatch(page,
                   @"\bnew\s+(ToggleButton|SplitButton|ToggleSwitch|Slider|CheckBox|RadioButton|HyperlinkButton)\b"),
-            "page creates only the draft approval button outside the read-only preview surface");
+            "page creates all action buttons through one helper and no unrelated interactive controls");
 
         string builder = ReadSource("src/app-v3/Views/V4LiveViewBuilder.cs");
         foreach (string template in new[]
@@ -1510,7 +1699,7 @@ internal static class Program
         Check(renderer.Contains("string.IsNullOrWhiteSpace(group.Title) ? L(\"cg_unnamed\")", StringComparison.Ordinal),
             "missing group title renders localized unnamed fallback");
         Check(page.Contains("if (provider.Groups.Count == 0)", StringComparison.Ordinal) &&
-              page.Contains("V4ReadOnlyRenderer.BuildProviderEmptyNote()", StringComparison.Ordinal) &&
+              page.Contains("V4ReadOnlyRenderer.BuildProviderEmptyCard(provider)", StringComparison.Ordinal) &&
               renderer.Contains("L(\"cg_group_empty\")", StringComparison.Ordinal),
             "empty provider groups render localized empty fallback, not blank");
         Check(!renderer.Contains("DesiredToggle", StringComparison.Ordinal) &&
@@ -1534,7 +1723,7 @@ internal static class Program
               renderer.Contains("MinWidth = width", StringComparison.Ordinal),
             "grow spacer uses Grid star / min width");
         Check(!renderer.Contains("WrapPanel", StringComparison.Ordinal) &&
-              renderer.Contains("BuildPreviewEntry(ControlPreviewEntry entry)", StringComparison.Ordinal),
+              renderer.Contains("BuildPreviewEntry(ControlPreviewEntry entry, FrameworkElement? actions = null)", StringComparison.Ordinal),
             "entries render in the vertical stack, not a tile WrapPanel");
         Check(renderer.Contains("CardBackgroundFillColorDefaultBrush", StringComparison.Ordinal) &&
               renderer.Contains("TextFillColorSecondaryBrush", StringComparison.Ordinal) &&
@@ -1584,8 +1773,9 @@ internal static class Program
         Check(renderer.Contains("TextTrimming.CharacterEllipsis", StringComparison.Ordinal) &&
               renderer.Contains("block.MaxLines = lines;", StringComparison.Ordinal),
             "bounded multi-line text uses ellipsis when a max line count is supplied");
-        Check(renderer.Contains("NewText(identity, 12, SecondaryBrush(), maxLines: 2)", StringComparison.Ordinal),
-            "metadata identity is bounded to two lines with ellipsis");
+        Check(renderer.Contains("CardTitleFontSize, PrimaryBrush(), wrap: true, maxLines: 2)", StringComparison.Ordinal) &&
+              renderer.Contains("CardIdFontSize, SecondaryBrush(), wrap: false, maxLines: 1)", StringComparison.Ordinal),
+            "group title wraps to two lines and the small ID line is single-line ellipsized");
         Check(renderer.Contains("int lines = props.MaxLines is int max && max > 0 ? Math.Min(max, 3) : 1;", StringComparison.Ordinal) &&
               renderer.Contains("maxWidth: maxWidth, maxLines: lines", StringComparison.Ordinal),
             "v4.text maxLines is forwarded to the bounded text helper");
@@ -1611,9 +1801,9 @@ internal static class Program
         Check(!Regex.IsMatch(xaml, @"\bWidth=""[0-9]"), "page XAML has no fixed numeric widths");
         string page = ReadSource("src/app-v3/Views/SliderAreaPage.xaml.cs");
         Check(page.Contains("SaGroupsPanel", StringComparison.Ordinal) &&
-              page.Contains("V4ReadOnlyRenderer.BuildProviderHeader(provider)", StringComparison.Ordinal) &&
-              page.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry)", StringComparison.Ordinal),
-            "page hosts compact provider headings and preview entries in the stretchable vertical panel");
+              page.Contains("V4ReadOnlyRenderer.BuildProviderEmptyCard(provider)", StringComparison.Ordinal) &&
+              page.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry, actions)", StringComparison.Ordinal),
+            "page hosts labelled preview cards in the stretchable vertical panel");
     }
 
     private static void TestThemeRuntimeRefresh()
@@ -1790,15 +1980,23 @@ internal static class Program
         }
         Check(page.Contains("_v4Hub.FetchSnapshotAsync(ct)", StringComparison.Ordinal) &&
               page.Contains("_hub.FetchAsync(ct)", StringComparison.Ordinal),
-            "page only invokes the two read-only snapshot fetches");
+            "page polls the two read-only snapshot fetches");
         Check(page.Contains("if (gen == _draftsGeneration) _draftsRefreshing = false;", StringComparison.Ordinal),
             "stale draft refresh generation cannot clear a newer page refresh guard");
         var subscriptions = Regex.Matches(page, @"\b(?:Loaded|Unloaded|_timer\.Tick|ActualThemeChanged)\s*\+=");
-        var approvalSubscriptions = Regex.Matches(page,
-            @"\b(?:approveButton\.Click|providerCombo\.SelectionChanged|providerIdBox\.TextChanged|dialog\.PrimaryButtonClick)\s*\+=");
-        Check(subscriptions.Count == 4 && approvalSubscriptions.Count == 4 &&
-              Regex.Matches(page, @"\+=").Count == subscriptions.Count + approvalSubscriptions.Count,
-            "page subscribes only to lifecycle, approval button and approval dialog handlers");
+        var allowedHandlers = Regex.Matches(page,
+            @"\b(?:approveButton\.Click|rollbackButton\.Click|retireButton\.Click|providerCombo\.SelectionChanged|providerIdBox\.TextChanged|dialog\.PrimaryButtonClick|dialog\.Opened|radios\.SelectionChanged)\s*\+=");
+        Check(subscriptions.Count == 4 &&
+              Regex.Matches(page, @"\+=").Count == subscriptions.Count + allowedHandlers.Count,
+            "page subscribes only to lifecycle and known approval/management handlers");
+        foreach (string required in new[]
+                 {
+                     "approveButton.Click +=", "rollbackButton.Click +=", "retireButton.Click +=",
+                     "dialog.PrimaryButtonClick +=", "dialog.Opened +=", "radios.SelectionChanged +=",
+                 })
+        {
+            Check(page.Contains(required, StringComparison.Ordinal), "page wires handler: " + required);
+        }
         Check(!page.Contains("StateRev", StringComparison.Ordinal) &&
               !page.Contains("AckOpId", StringComparison.Ordinal) &&
               !page.Contains(".Seq", StringComparison.Ordinal) &&
@@ -2076,7 +2274,7 @@ internal static class Program
         }
         string draftsRender = ExtractMethodBody(page, "private void RenderDraftsState()");
         Check(draftsRender.Length > 0 &&
-              draftsRender.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry)", StringComparison.Ordinal),
+              draftsRender.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry, actions)", StringComparison.Ordinal),
             "draft section uses the shared template preview renderer");
 
         string renderer = ReadSource("src/app-v3/Views/V4ReadOnlyRenderer.cs");

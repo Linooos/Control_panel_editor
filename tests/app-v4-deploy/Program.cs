@@ -24,6 +24,9 @@ internal static class Program
         await Run("composer.store_flow_and_draft_schema_untouched", TestComposerStoreFlow);
         await Run("composer.rejects_bad_state_validation_provider_order_id", TestComposerRejections);
         await Run("composer.revision_plan_and_overflow", TestRevisionPlan);
+        await Run("composer.merge_target_resolution_rules", TestMergeTargetResolutionRules);
+        await Run("composer.merge_two_drafts_same_provider", TestMergeTwoDraftsSameProvider);
+        await Run("composer.merge_preserves_groups_limits_and_mismatch", TestMergePreservesGroupsLimitsAndMismatch);
         await Run("client.discovery_old_hub_and_loopback_only", TestDiscoveryFailures);
         await Run("client.status_headers_and_no_secrets", TestStatusAndHeaders);
         await Run("client.deploy_put_201_and_200", TestDeploy201And200);
@@ -34,6 +37,9 @@ internal static class Program
         await Run("ui.preview_model_approval_gate", TestPreviewModelApprovalGate);
         await Run("ui.source_approval_button_dialog_and_readonly_preview", TestUiSourceContract);
         await Run("ui.loc_deploy_copy_bilingual_and_about_blank", TestLocAndAbout);
+        await Run("ui.deployment_management_helpers_and_history_bounds", TestDeploymentManagementHelpers);
+        await Run("ui.deployed_management_dialogs_and_actions", TestDeploymentManagementUiContract);
+        await Run("ui.approval_dialog_merges_existing_provider_groups", TestMergeUiDialogContract);
 
         Console.WriteLine($"SUMMARY: {_passed} passed, {_failed} failed, {_passed + _failed} total");
         return _failed == 0 ? 0 : 1;
@@ -357,6 +363,445 @@ internal static class Program
         Check(result.Ok && result.Request!.Revision == 6 && result.Request.BaseRevision == 5,
             "compose uses base+1 revision");
         await Task.CompletedTask;
+    }
+
+    // ------------------------------------------------------------------ multi-group merge composer
+    private static async Task TestMergeTargetResolutionRules()
+    {
+        ControlDraftRecord draft = Fixtures.ReadyInfoRow("power_preview", "Power preview");
+        Check(ApprovedDeploymentComposer.ResolveTarget(null, "fan.provider", null) == null,
+            "null draft has no target");
+        ControlDraftRecord badIdDraft = new()
+        {
+            Envelope = new ControlDraftEnvelope
+            {
+                DraftSchemaVersion = 1, Id = "Bad Id", Title = "Bad", Template = "v4.info_row",
+                Items = draft.Envelope.Items,
+            },
+            Status = ControlDraftStatus.ReadyForReview,
+            Validation = new ControlDraftValidation { Ok = true },
+        };
+        Check(ApprovedDeploymentComposer.ResolveTarget(badIdDraft, "fan.provider", null) == null,
+            "invalid draft id has no target");
+
+        DeploymentTarget? fresh = ApprovedDeploymentComposer.ResolveTarget(draft, "fan.provider", null);
+        Check(fresh != null && !fresh.IsMerge && !fresh.ReplacesGroup && !fresh.ExceedsGroupLimit &&
+              fresh.DeploymentId == "power_preview" && fresh.BaseRevision == 0 && fresh.NextRevision == 1 &&
+              fresh.GroupCount == 1 && fresh.Existing == null,
+            "no active deployment -> new slot base 0 -> 1 with one group");
+        DeploymentTarget? freshEmpty = ApprovedDeploymentComposer.ResolveTarget(
+            draft, "", Array.Empty<HubDeploymentRecord>());
+        Check(freshEmpty != null && !freshEmpty.IsMerge && freshEmpty.DeploymentId == "power_preview",
+            "empty list/manual provider -> new slot");
+
+        ControlGroupV4 info = Fixtures.ValidInfoGroup("info");
+        HubDeploymentRecord fan = Fixtures.RecordFromGroups(
+            "fan-controls", 3, "fan.provider", "Fan Controls", 100, new[] { info });
+        HubDeploymentRecord night = Fixtures.RecordFromGroups(
+            "night-controls", 1, "night.provider", "Night", 50, new[] { Fixtures.ValidInfoGroup("night") });
+        HubDeploymentRecord retired = Fixtures.RecordFromGroups(
+            "power_preview", 9, "fan.provider", "Old", 100, new[] { Fixtures.ValidInfoGroup("old") }, "retired");
+
+        // Rule b: selected provider already bound -> merge into that active deployment.
+        DeploymentTarget? merge = ApprovedDeploymentComposer.ResolveTarget(
+            draft, "fan.provider", new[] { retired, night, fan });
+        Check(merge != null && merge.IsMerge && !merge.ReplacesGroup && merge.GroupCount == 2 &&
+              merge.DeploymentId == "fan-controls" && merge.BaseRevision == 3 && merge.NextRevision == 4 &&
+              ReferenceEquals(merge.Existing, fan),
+            "selected provider bound to active -> merge target with base current and +1 group");
+        DeploymentTarget? otherProvider = ApprovedDeploymentComposer.ResolveTarget(
+            draft, "night.provider", new[] { fan, night });
+        Check(otherProvider != null && otherProvider.IsMerge && otherProvider.DeploymentId == "night-controls" &&
+              otherProvider.BaseRevision == 1 && otherProvider.GroupCount == 2,
+            "another selected provider resolves to its own bound deployment");
+        DeploymentTarget? unbound = ApprovedDeploymentComposer.ResolveTarget(
+            draft, "manual.provider", new[] { fan, night });
+        Check(unbound != null && !unbound.IsMerge && unbound.DeploymentId == "power_preview" &&
+              unbound.BaseRevision == 0 && unbound.NextRevision == 1,
+            "unbound/unregistered provider -> new slot (valid provider id checked by composer)");
+
+        // Rule a: same deploymentId wins over provider binding.
+        ControlDraftRecord sameSlotDraft = Fixtures.ReadyInfoRow("fan-controls", "Fan same slot");
+        DeploymentTarget? sameSlot = ApprovedDeploymentComposer.ResolveTarget(
+            sameSlotDraft, "night.provider", new[] { fan, night });
+        Check(sameSlot != null && sameSlot.IsMerge && sameSlot.DeploymentId == "fan-controls" &&
+              sameSlot.BaseRevision == 3 && sameSlot.NextRevision == 4 && !sameSlot.ReplacesGroup &&
+              sameSlot.GroupCount == 2 && ReferenceEquals(sameSlot.Existing, fan),
+            "same slot wins over provider binding and appends when group id absent");
+        ControlDraftRecord replaceDraft = Fixtures.ReadyInfoRow("info", "Info replaced");
+        DeploymentTarget? replace = ApprovedDeploymentComposer.ResolveTarget(
+            replaceDraft, "fan.provider", new[] { fan });
+        Check(replace != null && replace.IsMerge && replace.ReplacesGroup && replace.GroupCount == 1 &&
+              replace.DeploymentId == "fan-controls" && replace.BaseRevision == 3 && replace.NextRevision == 4,
+            "same group id replaces in place without increasing group count");
+        DeploymentTarget? replaceBound = ApprovedDeploymentComposer.ResolveTarget(
+            replaceDraft, "fan.provider", new[] { fan });
+        Check(replaceBound != null && replaceBound.ReplacesGroup && replaceBound.GroupCount == 1,
+            "provider merge with existing group id replaces instead of duplicating");
+
+        // Duplicate active provider records: first active in list order is deterministic.
+        HubDeploymentRecord fanDup = Fixtures.RecordFromGroups(
+            "fan-second", 2, "fan.provider", "Fan dup", 100, new[] { Fixtures.ValidInfoGroup("other") });
+        DeploymentTarget? dup = ApprovedDeploymentComposer.ResolveTarget(
+            draft, "fan.provider", new[] { fan, fanDup });
+        Check(dup != null && dup.DeploymentId == "fan-controls" && ReferenceEquals(dup.Existing, fan),
+            "duplicate provider binding resolves first active record deterministically");
+
+        HubDeploymentRecord maxRev = Fixtures.RecordFromGroups(
+            "max-rev", long.MaxValue, "fan.provider", "Fan", 100, new[] { info });
+        Check(ApprovedDeploymentComposer.ResolveTarget(draft, "fan.provider", new[] { maxRev }) == null,
+            "existing revision overflow yields no target");
+        HubDeploymentRecord zeroRev = Fixtures.RecordFromGroups(
+            "zero-rev", 0, "fan.provider", "Fan", 100, new[] { info });
+        Check(ApprovedDeploymentComposer.ResolveTarget(draft, "fan.provider", new[] { zeroRev }) == null,
+            "existing revision below 1 yields no target");
+
+        Check(ReferenceEquals(ApprovedDeploymentComposer.FindActiveForProvider(new[] { retired, night, fan }, "fan.provider"), fan) &&
+              ApprovedDeploymentComposer.FindActiveForProvider(new[] { retired }, "fan.provider") == null &&
+              ApprovedDeploymentComposer.FindActiveForProvider(null, "fan.provider") == null &&
+              ApprovedDeploymentComposer.FindActiveForProvider(new[] { fan }, "") == null,
+            "FindActiveForProvider ignores inactive/null/empty and matches active provider");
+        await Task.CompletedTask;
+    }
+
+    private static async Task TestMergeTwoDraftsSameProvider()
+    {
+        ControlDraftRecord fanDraft = Fixtures.ReadySliderRow("fan_preview", "Fan preview");
+        ControlDraftRecord powerDraft = Fixtures.ReadyActionTile("power_preview", "Power preview");
+        const string providerId = "fan.provider";
+        var active = new List<HubDeploymentRecord>();
+
+        // 1) first draft -> new slot fan_preview rev1 base0
+        DeploymentTarget? t1 = ApprovedDeploymentComposer.ResolveTarget(fanDraft, providerId, active);
+        Check(t1 != null && !t1.IsMerge && !t1.ReplacesGroup && t1.GroupCount == 1 &&
+              t1.DeploymentId == "fan_preview" && t1.BaseRevision == 0 && t1.NextRevision == 1 &&
+              t1.Existing == null,
+            "first draft resolves to new slot fan_preview base 0 -> 1");
+        DeploymentComposeResult r1 = ApprovedDeploymentComposer.Compose(
+            fanDraft, Fixtures.InputForTarget(t1!, providerId));
+        Check(r1.Ok && r1.Request != null, "first draft compose ok: " + r1.Error?.Code);
+        DeploymentPutRequest req1 = r1.Request!;
+        Check(req1.DeploymentId == "fan_preview" && req1.BaseRevision == 0 && req1.Revision == 1 &&
+              req1.Blueprint.Groups.Count == 1 && req1.Blueprint.Groups[0].Id == "fan_preview",
+            "first request is rev1 base0 with one group");
+        HubDeploymentRecord afterFirst = Fixtures.RoundTripRecord(req1);
+        active.Add(afterFirst);
+
+        // 2) second draft selecting the same provider -> merges into first slot
+        DeploymentTarget? t2 = ApprovedDeploymentComposer.ResolveTarget(powerDraft, providerId, active);
+        Check(t2 != null && t2.IsMerge && !t2.ReplacesGroup && t2.GroupCount == 2 &&
+              t2.DeploymentId == "fan_preview" && t2.BaseRevision == 1 && t2.NextRevision == 2 &&
+              ReferenceEquals(t2.Existing, afterFirst),
+            "second draft with same provider targets fan_preview base 1 -> 2 with 2 groups");
+        DeploymentComposeResult r2 = ApprovedDeploymentComposer.Compose(
+            powerDraft, Fixtures.InputForTarget(t2!, providerId));
+        Check(r2.Ok && r2.Request != null,
+            "second draft compose ok: " + r2.Error?.Code + " path=" + r2.Error?.Path);
+        DeploymentPutRequest req2 = r2.Request!;
+        Check(req2.DeploymentId == "fan_preview" && req2.BaseRevision == 1 && req2.Revision == 2,
+            "second request deploymentId=fan_preview base=1 rev=2");
+        Check(req2.Blueprint.Groups.Count == 2 &&
+              req2.Blueprint.Groups[0].Id == "fan_preview" &&
+              req2.Blueprint.Groups[1].Id == "power_preview" &&
+              req2.Blueprint.Groups[0].Title == fanDraft.Envelope.Title &&
+              req2.Blueprint.Groups[1].Title == powerDraft.Envelope.Title,
+            "second request keeps existing order then appends new group");
+        using (JsonDocument j1 = JsonDocument.Parse(DeploymentRequestJson.Serialize(req1)))
+        using (JsonDocument j2 = JsonDocument.Parse(DeploymentRequestJson.Serialize(req2)))
+        {
+            JsonElement g1 = j1.RootElement.GetProperty("blueprint").GetProperty("groups")[0];
+            JsonElement g2 = j2.RootElement.GetProperty("blueprint").GetProperty("groups")[0];
+            Check(JsonNode.DeepEquals(JsonNode.Parse(g1.GetRawText()), JsonNode.Parse(g2.GetRawText())),
+                "existing fan_preview group preserved verbatim in merged request");
+            JsonElement groupsEl = j2.RootElement.GetProperty("blueprint").GetProperty("groups");
+            Check(groupsEl.GetArrayLength() == 2, "json groups length 2");
+            foreach (JsonElement groupEl in groupsEl.EnumerateArray())
+            {
+                ControlGroupV4 validated = ControlV4Validator.ValidateGroup(groupEl);
+                Check(validated != null && validated.Items.Count > 0, "merged groups still pass validator");
+            }
+            Check(groupsEl[0].GetProperty("items")[0].GetProperty("stateRev").GetInt64() == 0 &&
+                  !j2.RootElement.GetRawText().Contains("draftSchemaVersion", StringComparison.Ordinal),
+                "merged request keeps closed group JSON and stateRev 0 for new draft groups");
+        }
+        HubDeploymentRecord afterSecond = Fixtures.RoundTripRecord(req2);
+        active.Clear();
+        active.Add(afterSecond);
+
+        // 3) update fan_preview group again -> replaces at same position, keeps power_preview
+        ControlDraftRecord fanDraft2 = Fixtures.ReadySliderRow("fan_preview", "Fan preview v2");
+        DeploymentTarget? t3 = ApprovedDeploymentComposer.ResolveTarget(fanDraft2, providerId, active);
+        Check(t3 != null && t3.IsMerge && t3.ReplacesGroup && t3.GroupCount == 2 &&
+              t3.DeploymentId == "fan_preview" && t3.BaseRevision == 2 && t3.NextRevision == 3,
+            "updating fan_preview replaces it without increasing count (base 2 -> 3)");
+        DeploymentComposeResult r3 = ApprovedDeploymentComposer.Compose(
+            fanDraft2, Fixtures.InputForTarget(t3!, providerId));
+        Check(r3.Ok && r3.Request != null, "third compose ok: " + r3.Error?.Code);
+        DeploymentPutRequest req3 = r3.Request!;
+        Check(req3.Revision == 3 && req3.BaseRevision == 2 &&
+              req3.Blueprint.Groups.Count == 2 &&
+              req3.Blueprint.Groups[0].Id == "fan_preview" &&
+              req3.Blueprint.Groups[0].Title == "Fan preview v2" &&
+              req3.Blueprint.Groups[1].Id == "power_preview" &&
+              req3.Blueprint.Groups[1].Title == "Power preview",
+            "replacement keeps order and the other group intact");
+        using (JsonDocument j2 = JsonDocument.Parse(DeploymentRequestJson.Serialize(req2)))
+        using (JsonDocument j3 = JsonDocument.Parse(DeploymentRequestJson.Serialize(req3)))
+        {
+            JsonElement oldPower = j2.RootElement.GetProperty("blueprint").GetProperty("groups")[1];
+            JsonElement newPower = j3.RootElement.GetProperty("blueprint").GetProperty("groups")[1];
+            Check(JsonNode.DeepEquals(JsonNode.Parse(oldPower.GetRawText()), JsonNode.Parse(newPower.GetRawText())),
+                "untouched power_preview group is byte-equivalent after replacing fan_preview");
+        }
+        HubDeploymentRecord afterThird = Fixtures.RoundTripRecord(req3);
+        active.Clear();
+        active.Add(afterThird);
+
+        // 4) update power_preview only -> fan_preview v2 preserved
+        ControlDraftRecord powerDraft2 = Fixtures.ReadyActionTile("power_preview", "Power preview v2");
+        DeploymentTarget? t4 = ApprovedDeploymentComposer.ResolveTarget(powerDraft2, providerId, active);
+        Check(t4 != null && t4.IsMerge && t4.ReplacesGroup && t4.GroupCount == 2 &&
+              t4.BaseRevision == 3 && t4.NextRevision == 4,
+            "updating power_preview replaces at base 3 -> 4");
+        DeploymentComposeResult r4 = ApprovedDeploymentComposer.Compose(
+            powerDraft2, Fixtures.InputForTarget(t4!, providerId));
+        Check(r4.Ok && r4.Request != null, "fourth compose ok: " + r4.Error?.Code);
+        DeploymentPutRequest req4 = r4.Request!;
+        Check(req4.DeploymentId == "fan_preview" && req4.Revision == 4 &&
+              req4.Blueprint.Groups.Count == 2 &&
+              req4.Blueprint.Groups[0].Id == "fan_preview" &&
+              req4.Blueprint.Groups[0].Title == "Fan preview v2" &&
+              req4.Blueprint.Groups[1].Id == "power_preview" &&
+              req4.Blueprint.Groups[1].Title == "Power preview v2",
+            "updating the second group replaces only it and keeps the previously updated group");
+        using (JsonDocument j3 = JsonDocument.Parse(DeploymentRequestJson.Serialize(req3)))
+        using (JsonDocument j4 = JsonDocument.Parse(DeploymentRequestJson.Serialize(req4)))
+        {
+            JsonElement oldFan = j3.RootElement.GetProperty("blueprint").GetProperty("groups")[0];
+            JsonElement newFan = j4.RootElement.GetProperty("blueprint").GetProperty("groups")[0];
+            Check(JsonNode.DeepEquals(JsonNode.Parse(oldFan.GetRawText()), JsonNode.Parse(newFan.GetRawText())),
+                "previously replaced fan_preview stays untouched when power_preview is updated");
+        }
+        await Task.CompletedTask;
+    }
+
+    private static async Task TestMergePreservesGroupsLimitsAndMismatch()
+    {
+        // Existing groups loaded from Hub JSON keep static props, stateRev and ackOpId.
+        ControlGroupV4 existingInfo = Fixtures.ValidInfoGroup(
+            "info_existing", "Existing info", stateRev: 2, ackOpId: "op-1");
+        DeploymentPutRequest tileRequest = ApprovedDeploymentComposer.Compose(
+            Fixtures.ReadyActionTile("tile_existing", "Existing tile"), Fixtures.DefaultInput()).Request!;
+        ControlGroupV4 existingTile = tileRequest.Blueprint.Groups[0];
+        HubDeploymentRecord existing = Fixtures.RecordFromHubJson(
+            "fan-controls", 5, "fan.provider", "Fan Controls", 100,
+            new[] { existingInfo, existingTile });
+        Check(existing.Blueprint.Groups.Count == 2 &&
+              existing.Blueprint.Groups[0].Items.All(i => i.StateRev == 2 && i.AckOpId == "op-1") &&
+              existing.Blueprint.Groups[1].Id == "tile_existing",
+            "roundtripped Hub record retains existing stateRev/ackOpId");
+
+        ControlDraftRecord newDraft = Fixtures.ReadyInfoRow("new_group", "New group");
+        DeploymentTarget? target = ApprovedDeploymentComposer.ResolveTarget(
+            newDraft, "fan.provider", new[] { existing });
+        Check(target != null && target.IsMerge && !target.ReplacesGroup && target.GroupCount == 3 &&
+              target.BaseRevision == 5 && target.NextRevision == 6 &&
+              target.DeploymentId == "fan-controls",
+            "merge target sees two existing groups and increments count");
+        DeploymentComposeResult merged = ApprovedDeploymentComposer.Compose(
+            newDraft, Fixtures.InputForTarget(target!));
+        Check(merged.Ok && merged.Request != null, "merge with roundtripped groups composes: " + merged.Error?.Code);
+        DeploymentPutRequest req = merged.Request!;
+        Check(req.DeploymentId == "fan-controls" && req.BaseRevision == 5 && req.Revision == 6 &&
+              req.Blueprint.Groups.Count == 3 &&
+              req.Blueprint.Groups[0].Id == "info_existing" &&
+              req.Blueprint.Groups[1].Id == "tile_existing" &&
+              req.Blueprint.Groups[2].Id == "new_group",
+            "existing order preserved and new group appended at end");
+        using (JsonDocument doc = JsonDocument.Parse(DeploymentRequestJson.Serialize(req)))
+        {
+            JsonElement groupsEl = doc.RootElement.GetProperty("blueprint").GetProperty("groups");
+            JsonNode sent0 = JsonNode.Parse(groupsEl[0].GetRawText())!;
+            JsonNode sent1 = JsonNode.Parse(groupsEl[1].GetRawText())!;
+            JsonNode expected0 = JsonNode.Parse(SerializeSingleGroup(existingInfo))!;
+            JsonNode expected1 = JsonNode.Parse(SerializeSingleGroup(existingTile))!;
+            Check(JsonNode.DeepEquals(sent0, expected0),
+                "existing info group preserved verbatim including stateRev/ackOpId/props");
+            Check(JsonNode.DeepEquals(sent1, expected1),
+                "existing tile group preserved verbatim including static props");
+            Check(groupsEl[0].GetProperty("items")[0].GetProperty("stateRev").GetInt64() == 2 &&
+                  groupsEl[0].GetProperty("items")[0].GetProperty("ackOpId").GetString() == "op-1",
+                "existing item stateRev=2 and ackOpId preserved on the wire");
+            foreach (JsonElement groupEl in groupsEl.EnumerateArray())
+                Check(ControlV4Validator.ValidateGroup(groupEl) != null, "sent group passes v4 validator");
+            JsonElement newItem = groupsEl[2].GetProperty("items")[0];
+            Check(newItem.GetProperty("stateRev").GetInt64() == 0 &&
+                  !newItem.TryGetProperty("ackOpId", out _),
+                "new draft group still uses stateRev 0 and no ackOpId");
+        }
+
+        // 16-group limit: append rejected locally; replace allowed without changing count.
+        var groups16 = new List<ControlGroupV4>();
+        for (int i = 1; i <= 16; i++)
+            groups16.Add(Fixtures.ValidInfoGroup("g" + i.ToString("00", CultureInfo.InvariantCulture),
+                "Group " + i.ToString("00", CultureInfo.InvariantCulture)));
+        HubDeploymentRecord sixteen = Fixtures.RecordFromGroups(
+            "sixteen-slot", 7, "fan.provider", "Fan Controls", 100, groups16);
+        ControlDraftRecord extra = Fixtures.ReadyInfoRow("extra_group", "Extra group");
+        DeploymentTarget? over = ApprovedDeploymentComposer.ResolveTarget(extra, "fan.provider", new[] { sixteen });
+        Check(over != null && over.IsMerge && !over.ReplacesGroup && over.GroupCount == 17 &&
+              over.ExceedsGroupLimit,
+            "appending a 17th group is flagged before compose");
+        DeploymentComposeResult overResult = ApprovedDeploymentComposer.Compose(
+            extra, Fixtures.InputForTarget(over!));
+        Check(!overResult.Ok && overResult.Request == null && overResult.Error?.Code == "too_many_groups",
+            "17th group rejected locally with too_many_groups");
+        ControlDraftRecord replaceDraft = Fixtures.ReadyInfoRow("g05", "Replaced 05");
+        DeploymentTarget? replace = ApprovedDeploymentComposer.ResolveTarget(
+            replaceDraft, "fan.provider", new[] { sixteen });
+        Check(replace != null && replace.IsMerge && replace.ReplacesGroup && replace.GroupCount == 16 &&
+              !replace.ExceedsGroupLimit,
+            "replacing an existing group at 16 keeps count and is allowed");
+        DeploymentComposeResult replaceResult = ApprovedDeploymentComposer.Compose(
+            replaceDraft, Fixtures.InputForTarget(replace!));
+        Check(replaceResult.Ok && replaceResult.Request != null &&
+              replaceResult.Request.Blueprint.Groups.Count == 16 &&
+              replaceResult.Request.Blueprint.Groups[4].Id == "g05" &&
+              replaceResult.Request.Blueprint.Groups[4].Title == "Replaced 05" &&
+              replaceResult.Request.Blueprint.Groups[3].Id == "g04" &&
+              replaceResult.Request.Blueprint.Groups[5].Id == "g06" &&
+              replaceResult.Request.Blueprint.Groups.Select(g => g.Id).Distinct(StringComparer.Ordinal).Count() == 16,
+            "16-group replacement stays unique and ordered");
+
+        HubDeploymentRecord fifteen = Fixtures.RecordFromGroups(
+            "fifteen-slot", 2, "fan.provider", "Fan Controls", 100, groups16.Take(15));
+        DeploymentTarget? toSixteen = ApprovedDeploymentComposer.ResolveTarget(
+            extra, "fan.provider", new[] { fifteen });
+        Check(toSixteen != null && toSixteen.GroupCount == 16 && !toSixteen.ExceedsGroupLimit,
+            "15 existing + 1 new = 16 allowed");
+        DeploymentComposeResult toSixteenResult = ApprovedDeploymentComposer.Compose(
+            extra, Fixtures.InputForTarget(toSixteen!));
+        Check(toSixteenResult.Ok && toSixteenResult.Request != null &&
+              toSixteenResult.Request.Blueprint.Groups.Count == 16,
+            "16th group appends successfully");
+
+        HubDeploymentRecord seventeen = Fixtures.RecordFromGroups(
+            "seventeen-slot", 1, "fan.provider", "Fan Controls", 100,
+            groups16.Append(Fixtures.ValidInfoGroup("g17", "Group 17")));
+        DeploymentTarget? overExistingTarget = ApprovedDeploymentComposer.ResolveTarget(
+            extra, "fan.provider", new[] { seventeen });
+        Check(overExistingTarget != null && overExistingTarget.GroupCount == 18 &&
+              overExistingTarget.ExceedsGroupLimit,
+            "existing oversized deployment flagged");
+        DeploymentComposeResult overExisting = ApprovedDeploymentComposer.Compose(
+            extra, Fixtures.InputForTarget(overExistingTarget!));
+        Check(!overExisting.Ok && overExisting.Error?.Code == "too_many_groups",
+            "existing >16 groups rejected with too_many_groups");
+
+        // Duplicate ids may only occur through replacement; duplicate existing ids are rejected.
+        HubDeploymentRecord dupExisting = Fixtures.RecordFromGroups(
+            "dup-slot", 1, "fan.provider", "Fan Controls", 100,
+            new[] { Fixtures.ValidInfoGroup("dup"), Fixtures.ValidInfoGroup("dup") });
+        DeploymentTarget? dupTarget = ApprovedDeploymentComposer.ResolveTarget(
+            Fixtures.ReadyInfoRow("dup"), "fan.provider", new[] { dupExisting });
+        Check(dupTarget != null && dupTarget.ReplacesGroup && dupTarget.GroupCount == 2,
+            "duplicate target flagged as replacement");
+        DeploymentComposeResult dupResult = ApprovedDeploymentComposer.Compose(
+            Fixtures.ReadyInfoRow("dup"), Fixtures.InputForTarget(dupTarget!));
+        Check(!dupResult.Ok && dupResult.Error?.Code == "duplicate_id",
+            "duplicate existing group ids rejected");
+
+        // Provider/title/order validation and target consistency on merge.
+        DeploymentTarget baseTarget = ApprovedDeploymentComposer.ResolveTarget(
+            newDraft, "fan.provider", new[] { existing })!;
+        DeploymentApprovalInput good = Fixtures.InputForTarget(baseTarget);
+        DeploymentComposeResult Bad(DeploymentApprovalInput inp) =>
+            ApprovedDeploymentComposer.Compose(newDraft, inp);
+        Check(Bad(good with { ProviderId = "" }).Error?.Code == "invalid_provider_id",
+            "empty provider rejected on merge");
+        Check(Bad(good with { ProviderId = "Fan" }).Error?.Code == "invalid_provider_id",
+            "bad provider rejected on merge");
+        Check(Bad(good with { ProviderTitle = "" }).Error?.Code == "invalid_provider_title",
+            "bad title rejected on merge");
+        Check(Bad(good with { ProviderOrder = 1001 }).Error?.Code == "invalid_order",
+            "order > 1000 rejected on merge");
+        Check(Bad(good with { ProviderOrder = -1001 }).Error?.Code == "invalid_order",
+            "order < -1000 rejected on merge");
+        Check(Bad(good with { BaseRevision = 4 }).Error?.Code == "invalid_revision",
+            "base mismatch with existing rejected");
+        Check(Bad(good with { DeploymentId = "other-slot" }).Error?.Code == "invalid_deployment_id",
+            "deploymentId mismatch with existing rejected");
+        DeploymentComposeResult rebind = Bad(good with
+        {
+            ProviderId = "manual.provider",
+            ProviderTitle = "Manual Provider",
+            ProviderOrder = 20,
+        });
+        Check(rebind.Ok && rebind.Request != null &&
+              rebind.Request.Blueprint.Provider.Id == "manual.provider" &&
+              rebind.Request.Blueprint.Provider.Title == "Manual Provider" &&
+              rebind.Request.Blueprint.Provider.Order == 20 &&
+              rebind.Request.Blueprint.Groups.Count == 3,
+            "existing slot may rebind to another valid provider while preserving groups");
+        DeploymentComposeResult freshManual = ApprovedDeploymentComposer.Compose(
+            newDraft, Fixtures.DefaultInput(providerId: "manual.provider", providerTitle: "Manual Provider", providerOrder: 20));
+        Check(freshManual.Ok && freshManual.Request != null &&
+              freshManual.Request.Blueprint.Provider.Id == "manual.provider" &&
+              freshManual.Request.Blueprint.Groups.Count == 1 &&
+              freshManual.Request.Revision == 1,
+            "valid unregistered provider id creates a new slot");
+
+        HubDeploymentRecord retiredExisting = Fixtures.RecordFromGroups(
+            "fan-retired", 2, "fan.provider", "Fan Controls", 100, new[] { existingInfo }, "retired");
+        Check(ApprovedDeploymentComposer.Compose(newDraft, Fixtures.DefaultInput() with
+        {
+            DeploymentId = "fan-retired",
+            BaseRevision = 2,
+            ExistingDeployment = retiredExisting,
+        }).Error?.Code == "deployment_retired", "retired existing target rejected with deployment_retired");
+
+        HubDeploymentRecord zeroExisting = Fixtures.RecordFromGroups(
+            "zero-slot", 0, "fan.provider", "Fan Controls", 100, new[] { existingInfo });
+        Check(ApprovedDeploymentComposer.Compose(newDraft, Fixtures.DefaultInput() with
+        {
+            DeploymentId = "zero-slot",
+            ExistingDeployment = zeroExisting,
+        }).Error?.Code == "invalid_revision", "existing revision 0 rejected with invalid_revision");
+
+        ControlGroupV4 invalidExisting = new()
+        {
+            Id = "broken", Title = "Broken", Template = "v4.info_row",
+            Items = Array.Empty<ControlItemV4>(),
+        };
+        HubDeploymentRecord broken = Fixtures.RecordFromGroups(
+            "broken-slot", 1, "fan.provider", "Fan Controls", 100, new[] { invalidExisting });
+        DeploymentComposeResult brokenResult = ApprovedDeploymentComposer.Compose(newDraft, new DeploymentApprovalInput
+        {
+            DeploymentId = "broken-slot", ProviderId = "fan.provider", ProviderTitle = "Fan Controls",
+            ProviderOrder = 100, BaseRevision = 1, ExistingDeployment = broken,
+            ApprovedAt = new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero),
+        });
+        Check(!brokenResult.Ok && brokenResult.Error?.Code == "validation_failed",
+            "invalid existing group rejected by validator");
+        await Task.CompletedTask;
+    }
+
+    private static string SerializeSingleGroup(ControlGroupV4 group)
+    {
+        var probe = new DeploymentPutRequest
+        {
+            DeploymentId = "probe",
+            Revision = 1,
+            BaseRevision = 0,
+            ApprovedAt = "2026-12-28T12:00:00.000Z",
+            Blueprint = new DeploymentBlueprintPayload
+            {
+                Provider = new DeploymentProviderBinding { Id = "fan.provider", Title = "Fan Controls", Order = 100 },
+                Groups = new[] { group },
+            },
+        };
+        using JsonDocument doc = JsonDocument.Parse(DeploymentRequestJson.Serialize(probe));
+        return doc.RootElement.GetProperty("blueprint").GetProperty("groups")[0].GetRawText();
     }
 
     // ------------------------------------------------------------------ client helpers
@@ -1043,19 +1488,22 @@ internal static class Program
 
         string draftsState = ExtractMethodBody(page, "private void RenderDraftsState()");
         Check(draftsState.Contains("foreach (ControlPreviewEntry entry in _draftEntries)", StringComparison.Ordinal) &&
-              draftsState.Contains("FrameworkElement preview = V4ReadOnlyRenderer.BuildPreviewEntry(entry);", StringComparison.Ordinal) &&
               draftsState.Contains("if (entry.CanApproveAndDeploy)", StringComparison.Ordinal) &&
-              draftsState.Contains("Content = L(\"cg_deploy_button\")", StringComparison.Ordinal) &&
-              draftsState.Contains("approveButton.Click += async (_, _) => await BeginApproveDeployAsync(draftId);", StringComparison.Ordinal),
-            "draft entry renders preview then a conditional approval button");
-        int previewIndex = draftsState.IndexOf("V4ReadOnlyRenderer.BuildPreviewEntry(entry)", StringComparison.Ordinal);
-        int buttonIndex = draftsState.IndexOf("var approveButton = new Button", StringComparison.Ordinal);
-        int addPreviewIndex = draftsState.IndexOf("host.Children.Add(preview)", StringComparison.Ordinal);
-        int addButtonIndex = draftsState.IndexOf("host.Children.Add(approveButton)", StringComparison.Ordinal);
-        Check(previewIndex >= 0 && addPreviewIndex > previewIndex && buttonIndex > addPreviewIndex &&
-              addButtonIndex > buttonIndex,
-            "approval button sits outside the read-only preview surface");
-        Check(Regex.Matches(page, @"\bnew\s+Button\b").Count == 1, "page creates exactly one approval button type");
+              draftsState.Contains("CreateActionButton(L(\"cg_deploy_button\"))", StringComparison.Ordinal) &&
+              draftsState.Contains("approveButton.Click += async (_, _) => await BeginApproveDeployAsync(draftId);", StringComparison.Ordinal) &&
+              draftsState.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry, actions)", StringComparison.Ordinal) &&
+              !draftsState.Contains("host.Children.Add(preview)", StringComparison.Ordinal),
+            "draft entry injects a conditional approval action into the card header");
+        string entryMethod = ExtractMethodBody(renderer, "public static FrameworkElement BuildPreviewEntry(");
+        Check(entryMethod.Contains("BuildCardHeader(entry, actions)", StringComparison.Ordinal) &&
+              entryMethod.IndexOf("BuildCardHeader(entry, actions)", StringComparison.Ordinal) <
+              entryMethod.IndexOf("BuildPreviewSurface(entry)", StringComparison.Ordinal) &&
+              !ExtractMethodBody(renderer, "private static FrameworkElement BuildPreviewSurface(")
+                  .Contains("actions", StringComparison.Ordinal),
+            "approval action sits in the card header, outside the read-only preview surface");
+        Check(Regex.Matches(page, @"\bnew\s+Button\b").Count == 1 &&
+              page.Contains("private static Button CreateActionButton(string text) => new Button", StringComparison.Ordinal),
+            "page creates action buttons only through its single button helper");
         Check(!Regex.IsMatch(page,
                 @"\bnew\s+(ToggleButton|SplitButton|ToggleSwitch|Slider|CheckBox|RadioButton|HyperlinkButton)\b"),
             "page creates no other interactive controls");
@@ -1074,7 +1522,7 @@ internal static class Program
               !renderer.Contains("ContentDialog", StringComparison.Ordinal) &&
               !Regex.IsMatch(renderer, @"\b(Click|Tapped|SelectionChanged|TextChanged|PrimaryButtonClick)\s*\+="),
             "preview renderer has no approval/interactive controls or event handlers");
-        Check(renderer.Contains("BuildPreviewEntry(ControlPreviewEntry entry)", StringComparison.Ordinal) &&
+        Check(renderer.Contains("BuildPreviewEntry(ControlPreviewEntry entry, FrameworkElement? actions = null)", StringComparison.Ordinal) &&
               !renderer.Contains("CanApproveAndDeploy", StringComparison.Ordinal),
             "renderer does not own the approval action");
 
@@ -1087,6 +1535,7 @@ internal static class Program
               page.Contains("cg_deploy_summary_fmt", StringComparison.Ordinal) &&
               page.Contains("cg_deploy_new_revision_fmt", StringComparison.Ordinal) &&
               page.Contains("cg_deploy_update_revision_fmt", StringComparison.Ordinal) &&
+              page.Contains("cg_deploy_replace_revision_fmt", StringComparison.Ordinal) &&
               page.Contains("cg_deploy_unavailable", StringComparison.Ordinal),
             "confirmation dialog structure and copy keys present");
         Check(page.Contains("provider.Registered", StringComparison.Ordinal) &&
@@ -1094,13 +1543,17 @@ internal static class Program
               page.Contains("ApprovedDeploymentComposer.DefaultProviderOrder", StringComparison.Ordinal) &&
               page.Contains("ApprovedDeploymentComposer.DefaultApprovedBy", StringComparison.Ordinal),
             "provider defaults: first registered / manual fallback, title=providerId, order 100");
-        Check(page.Contains("HadExisting", StringComparison.Ordinal) ||
-              page.Contains("hadExisting", StringComparison.Ordinal),
-            "dialog distinguishes new deployment vs active update revision");
+        Check(page.Contains("ApprovedDeploymentComposer.ResolveTarget(", StringComparison.Ordinal) &&
+              page.Contains("DeploymentTarget? target = ApprovedDeploymentComposer.ResolveTarget(", StringComparison.Ordinal) &&
+              page.Contains("ExistingDeployment = target.Existing", StringComparison.Ordinal) &&
+              page.Contains("target.IsMerge", StringComparison.Ordinal) &&
+              page.Contains("target.ReplacesGroup", StringComparison.Ordinal) &&
+              page.Contains("target.GroupCount", StringComparison.Ordinal),
+            "dialog resolves merge target from active deployments and passes it into composer input");
         Check(page.Contains("_deployHub.DeployAsync(composed.Request)", StringComparison.Ordinal) &&
               page.Contains("ApprovedDeploymentComposer.Compose(draftRecord, input)", StringComparison.Ordinal) &&
               page.Contains("HubControlCodes.RevisionConflict", StringComparison.Ordinal) &&
-              page.Contains("RefreshDeploymentForIdAsync(deploymentId)", StringComparison.Ordinal) &&
+              page.Contains("RefreshDeploymentForIdAsync(target.DeploymentId)", StringComparison.Ordinal) &&
               page.Contains("await RefreshAsync(force: true);", StringComparison.Ordinal) &&
               page.Contains("ShowDeployNotice", StringComparison.Ordinal),
             "approval flow composes, deploys, handles CAS conflict, refreshes snapshot and shows notice");
@@ -1108,14 +1561,20 @@ internal static class Program
               page.Contains("_deployHub.GetStatusAsync()", StringComparison.Ordinal) &&
               page.Contains("_deployHub.ListDeploymentsAsync()", StringComparison.Ordinal),
             "status/deployments loaded in background without blocking preview");
-        Check(!page.Contains("RollbackAsync", StringComparison.Ordinal) &&
-              !page.Contains("RetireAsync", StringComparison.Ordinal),
-            "UI exposes no rollback/retire buttons in this round");
+        Check(page.Contains("_deployHub.RetireAsync(current.DeploymentId, current.Revision)", StringComparison.Ordinal) &&
+              page.Contains("_deployHub.RollbackAsync(current.DeploymentId, current.Revision, target)", StringComparison.Ordinal),
+            "management dialogs call RetireAsync/RollbackAsync with current revision and selected target");
+        Check(page.Contains("DeploymentManagement.FindForProvider(deployments, provider.Id, groupIds)", StringComparison.Ordinal) &&
+              page.Contains("DeploymentManagement.CanRollback(deployment)", StringComparison.Ordinal) &&
+              page.Contains("L(\"cg_manage_rollback_button\")", StringComparison.Ordinal) &&
+              page.Contains("L(\"cg_manage_retire_button\")", StringComparison.Ordinal),
+            "deployed cards expose management actions only from a matched active deployment record");
         Check(!page.Contains("RequestReview", StringComparison.Ordinal) &&
               !page.Contains("UpdateDraft", StringComparison.Ordinal) &&
               !page.Contains("ValidateDraft", StringComparison.Ordinal),
             "approval flow never mutates the draft store");
         Check(xaml.Contains("x:Name=\"SaDeployStatusText\"", StringComparison.Ordinal) &&
+              xaml.Contains("x:Name=\"SaDeployedStatusText\"", StringComparison.Ordinal) &&
               Regex.Matches(xaml, "<Button\\b").Count == 2 &&
               Regex.Matches(xaml, "Click=\"").Count == 2,
             "XAML adds only a status TextBlock; only chrome buttons remain in XAML");
@@ -1188,6 +1647,288 @@ internal static class Program
         await Task.CompletedTask;
     }
 
+    private static HubDeploymentRecord DeploymentRecord(
+        string id, long revision, string providerId, string status = "active", params string[] groupIds)
+    {
+        var groups = new List<ControlGroupV4>();
+        foreach (string groupId in groupIds)
+            groups.Add(new ControlGroupV4 { Id = groupId, Title = groupId, Template = "v4.info_row" });
+        return new HubDeploymentRecord
+        {
+            DeploymentId = id,
+            Revision = revision,
+            Status = status,
+            ApprovedAt = "2026-12-28T12:00:00.000Z",
+            Blueprint = new DeploymentBlueprintPayload
+            {
+                Provider = new DeploymentProviderBinding { Id = providerId, Title = providerId, Order = 100 },
+                Groups = groups.AsReadOnly(),
+            },
+        };
+    }
+
+    private static async Task TestDeploymentManagementHelpers()
+    {
+        HubDeploymentRecord alpha1 = DeploymentRecord("alpha-1", 1, "alpha", "active", "fan");
+        HubDeploymentRecord alpha2 = DeploymentRecord("alpha-2", 2, "alpha", "active", "fan");
+        HubDeploymentRecord beta = DeploymentRecord("beta-1", 4, "beta", "active", "night", "tile");
+        HubDeploymentRecord retired = DeploymentRecord("retired-1", 3, "gamma", "retired", "old");
+
+        Check(DeploymentManagement.FindForProvider(null, "alpha") == null, "null list -> no deployment");
+        Check(DeploymentManagement.FindForProvider(Array.Empty<HubDeploymentRecord>(), "alpha") == null,
+            "empty list -> no deployment");
+        Check(DeploymentManagement.FindForProvider(new[] { alpha1 }, "") == null &&
+              DeploymentManagement.FindForProvider(new[] { alpha1 }, null) == null,
+            "empty provider id -> no deployment");
+        Check(DeploymentManagement.FindForProvider(new[] { alpha1 }, "alpha") == alpha1,
+            "single active provider match");
+        Check(DeploymentManagement.FindForProvider(new[] { alpha1 }, "beta") == null,
+            "provider mismatch -> no deployment");
+        Check(DeploymentManagement.FindForProvider(new[] { retired }, "gamma") == null,
+            "retired deployment never matches");
+        Check(DeploymentManagement.FindForProvider(new[] { retired, beta }, "beta") == beta,
+            "inactive records are skipped");
+        Check(DeploymentManagement.FindForProvider(new[] { alpha1 }, "alpha", new[] { "different" }) == alpha1,
+            "single provider match stays authoritative even if snapshot groups are stale");
+        Check(DeploymentManagement.FindForProvider(new[] { alpha1, alpha2 }, "alpha", new[] { "fan" }) == null,
+            "ambiguous duplicate provider matches offer no action");
+        HubDeploymentRecord uniqueA = DeploymentRecord("dup-a", 1, "alpha", "active", "one");
+        HubDeploymentRecord uniqueB = DeploymentRecord("dup-b", 2, "alpha", "active", "two");
+        Check(DeploymentManagement.FindForProvider(new[] { uniqueA, uniqueB }, "alpha", new[] { "two" }) == uniqueB,
+            "duplicate stale records resolve only by unique group-id match");
+        Check(DeploymentManagement.FindForProvider(new[] { uniqueA, uniqueB }, "alpha", new[] { "one", "two" }) == null,
+            "overlapping duplicate records stay ambiguous and safe");
+        Check(DeploymentManagement.FindForProvider(new[] { uniqueA, uniqueB }, "alpha") == null,
+            "duplicate records without group ids stay safe");
+
+        Check(DeploymentManagement.FindActiveById(new[] { retired, beta }, "beta-1") == beta, "find active by id");
+        Check(DeploymentManagement.FindActiveById(new[] { retired }, "retired-1") == null,
+            "find active ignores retired");
+        Check(DeploymentManagement.FindActiveById(new[] { beta }, "missing") == null, "find active missing id");
+
+        Check(!DeploymentManagement.CanRollback(null) && !DeploymentManagement.CanRollback(alpha1) &&
+              !DeploymentManagement.CanRollback(retired) && DeploymentManagement.CanRollback(alpha2) &&
+              DeploymentManagement.CanRollback(beta),
+            "rollback action only for active deployments with revision > 1");
+
+        Check(DeploymentManagement.HistoryCandidateRevisions(1).Count == 0 &&
+              DeploymentManagement.HistoryCandidateRevisions(0).Count == 0 &&
+              DeploymentManagement.HistoryCandidateRevisions(-5).Count == 0,
+            "revision <= 1 has no rollback history");
+        Check(DeploymentManagement.HistoryCandidateRevisions(2).SequenceEqual(new long[] { 1 }),
+            "revision 2 proposes only revision 1");
+        Check(DeploymentManagement.HistoryCandidateRevisions(3).SequenceEqual(new long[] { 2, 1 }),
+            "revision 3 proposes 2 then 1");
+        IReadOnlyList<long> mid = DeploymentManagement.HistoryCandidateRevisions(33);
+        Check(mid.Count == 31 && mid[0] == 32 && mid[^1] == 2,
+            "revision 33 probes 31 bounded candidates newest first");
+        IReadOnlyList<long> high = DeploymentManagement.HistoryCandidateRevisions(100);
+        Check(high.Count == 31 && high[0] == 99 && high[^1] == 69,
+            "high revision probes only the retained 31-window");
+        Check(DeploymentManagement.HistoryCandidateRevisions(long.MaxValue).Count == 31,
+            "overflow-adjacent current revision stays bounded");
+
+        string expected = DateTimeOffset.Parse(
+                "2026-12-28T12:00:00.000Z",
+                CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal)
+            .ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.CurrentCulture);
+        Check(DeploymentManagement.FormatHistoryTime("2026-12-28T12:00:00.000Z") == expected &&
+              expected.Length == 16,
+            "history time is formatted in local short form");
+        Check(DeploymentManagement.FormatHistoryTime(null) == "" &&
+              DeploymentManagement.FormatHistoryTime("") == "" &&
+              DeploymentManagement.FormatHistoryTime("not-a-time") == "",
+            "unparseable history time returns empty without leaking raw text");
+
+        string page = ReadSource("src/app-v3/Views/SliderAreaPage.xaml.cs");
+        Check(!page.Contains("Digest", StringComparison.Ordinal) &&
+              !page.Contains("digest", StringComparison.Ordinal) &&
+              page.Contains("DeploymentManagement.FormatHistoryTime(item.ApprovedAt)", StringComparison.Ordinal) &&
+              page.Contains("item.RollbackOf is long rollbackOf", StringComparison.Ordinal),
+            "history list shows revision/local time/rollback marker only, never digest");
+        await Task.CompletedTask;
+    }
+
+    private static async Task TestDeploymentManagementUiContract()
+    {
+        string page = ReadSource("src/app-v3/Views/SliderAreaPage.xaml.cs");
+        string renderer = ReadSource("src/app-v3/Views/V4ReadOnlyRenderer.cs");
+        string xaml = ReadSource("src/app-v3/Views/SliderAreaPage.xaml");
+
+        string retire = ExtractMethodBody(page, "private async Task ShowRetireDialogAsync(");
+        Check(retire.Length > 0 &&
+              retire.Contains("Title = L(\"cg_manage_retire_title\")", StringComparison.Ordinal) &&
+              retire.Contains("PrimaryButtonText = L(\"cg_manage_retire_confirm\")", StringComparison.Ordinal) &&
+              retire.Contains("CloseButtonText = L(\"cg_deploy_cancel\")", StringComparison.Ordinal) &&
+              retire.Contains("DefaultButton = ContentDialogButton.Close", StringComparison.Ordinal) &&
+              retire.Contains("L(\"cg_manage_retire_summary_fmt\")", StringComparison.Ordinal) &&
+              retire.Contains("L(\"cg_manage_retire_provider_fmt\")", StringComparison.Ordinal) &&
+              retire.Contains("L(\"cg_manage_retire_body\")", StringComparison.Ordinal),
+            "retire confirmation dialog shows group/provider, boundary copy and safe Cancel default");
+        Check(retire.Contains("_deployHub.RetireAsync(current.DeploymentId, current.Revision)", StringComparison.Ordinal) &&
+              retire.Contains("MergeActiveDeployment(_activeDeployments, saved)", StringComparison.Ordinal) &&
+              retire.Contains("L(\"cg_manage_retire_success_fmt\")", StringComparison.Ordinal) &&
+              retire.Contains("await RefreshAfterDeployAsync();", StringComparison.Ordinal) &&
+              retire.Contains("await RefreshDeployContextNowAsync();", StringComparison.Ordinal) &&
+              retire.Contains("await RefreshDraftsAsync(force: false);", StringComparison.Ordinal),
+            "successful retire updates local active list, refreshes snapshot/deployments/drafts and shows a short notice");
+        Check(retire.Contains("args.Cancel = true;", StringComparison.Ordinal) &&
+              retire.Contains("MapManageError(failure.Code)", StringComparison.Ordinal) &&
+              retire.Contains("HubControlCodes.RevisionConflict", StringComparison.Ordinal) &&
+              retire.Contains("RefreshDeploymentForIdAsync(current.DeploymentId)", StringComparison.Ordinal) &&
+              retire.Contains("L(\"cg_manage_err_conflict\")", StringComparison.Ordinal) &&
+              retire.Contains("current = latest;", StringComparison.Ordinal) &&
+              retire.Contains("allowRetry = false;", StringComparison.Ordinal),
+            "failed retire keeps the dialog open, maps errors safely and refreshes on revision conflict");
+
+        string rollback = ExtractMethodBody(page, "private async Task ShowRollbackDialogAsync(");
+        Check(rollback.Length > 0 &&
+              rollback.Contains("Title = L(\"cg_manage_rollback_title\")", StringComparison.Ordinal) &&
+              rollback.Contains("PrimaryButtonText = L(\"cg_manage_rollback_confirm\")", StringComparison.Ordinal) &&
+              rollback.Contains("CloseButtonText = L(\"cg_deploy_cancel\")", StringComparison.Ordinal) &&
+              rollback.Contains("DefaultButton = ContentDialogButton.Close", StringComparison.Ordinal) &&
+              rollback.Contains("IsPrimaryButtonEnabled = false", StringComparison.Ordinal),
+            "rollback dialog defaults to Cancel and starts with confirmation disabled");
+        Check(rollback.Contains("DeploymentManagement.HistoryCandidateRevisions(targetCurrent)", StringComparison.Ordinal) &&
+              rollback.Contains("_deployHub.GetDeploymentAsync(current.DeploymentId, revision)", StringComparison.Ordinal) &&
+              rollback.Contains("\"unknown_revision\"", StringComparison.Ordinal) &&
+              rollback.Contains("new RadioButtons", StringComparison.Ordinal) &&
+              rollback.Contains("radios.SelectionChanged +=", StringComparison.Ordinal) &&
+              rollback.Contains("L(\"cg_manage_rollback_desc_fmt\")", StringComparison.Ordinal) &&
+              rollback.Contains("L(\"cg_manage_rollback_choose\")", StringComparison.Ordinal),
+            "rollback dialog probes bounded retained history, ignores unknown_revision and lists selectable revisions");
+        Check(rollback.Contains("_deployHub.RollbackAsync(current.DeploymentId, current.Revision, target)", StringComparison.Ordinal) &&
+              rollback.Contains("MergeActiveDeployment(_activeDeployments, saved)", StringComparison.Ordinal) &&
+              rollback.Contains("L(\"cg_manage_rollback_success_fmt\")", StringComparison.Ordinal) &&
+              rollback.Contains("await RefreshAfterDeployAsync();", StringComparison.Ordinal) &&
+              rollback.Contains("await RefreshDeployContextNowAsync();", StringComparison.Ordinal),
+            "rollback calls the client with current revision + target, refreshes live/deployments and shows a notice");
+        Check(rollback.Contains("args.Cancel = true;", StringComparison.Ordinal) &&
+              rollback.Contains("HubControlCodes.RevisionConflict", StringComparison.Ordinal) &&
+              rollback.Contains("await LoadHistoryAsync();", StringComparison.Ordinal) &&
+              rollback.Contains("current = latest;", StringComparison.Ordinal) &&
+              rollback.Contains("L(\"cg_manage_err_conflict\")", StringComparison.Ordinal) &&
+              rollback.Contains("L(\"cg_manage_err_revision_missing\")", StringComparison.Ordinal),
+            "rollback conflict/missing-revision failures refresh history and require explicit retry");
+
+        string beginRetire = ExtractMethodBody(page, "private async Task BeginRetireAsync(string deploymentId)");
+        string beginRollback = ExtractMethodBody(page, "private async Task BeginRollbackAsync(string deploymentId)");
+        Check(beginRetire.Contains("DeploymentManagement.FindActiveById(_activeDeployments, deploymentId)", StringComparison.Ordinal) &&
+              beginRetire.Contains("ShowRetireDialogAsync(record)", StringComparison.Ordinal) &&
+              beginRollback.Contains("DeploymentManagement.FindActiveById(_activeDeployments, deploymentId)", StringComparison.Ordinal) &&
+              beginRollback.Contains("DeploymentManagement.CanRollback(record)", StringComparison.Ordinal) &&
+              beginRollback.Contains("ShowRollbackDialogAsync(record)", StringComparison.Ordinal) &&
+              page.Contains("_approvalFlowActive || _manageFlowActive", StringComparison.Ordinal),
+            "management actions start only from a current active record and are mutually exclusive with other dialogs");
+
+        string renderLive = ExtractMethodBody(page, "private void RenderV4Live(V4LiveSnapshotView live)");
+        Check(renderLive.Contains("IReadOnlyList<HubDeploymentRecord> deployments = _deploymentsListOk", StringComparison.Ordinal) &&
+              renderLive.Contains("Array.Empty<HubDeploymentRecord>()", StringComparison.Ordinal) &&
+              page.Contains("_deploymentsListOk = false;", StringComparison.Ordinal) &&
+              page.Contains("RerenderDeployedForDeployments();", StringComparison.Ordinal),
+            "old/unavailable Hub hides management actions while live preview remains visible");
+        Check(!page.Contains("Digest", StringComparison.Ordinal) &&
+              !page.Contains("manageToken", StringComparison.Ordinal) &&
+              !page.Contains("Authorization", StringComparison.Ordinal) &&
+              !page.Contains("hub.json", StringComparison.Ordinal) &&
+              !page.Contains("RemoveDraft", StringComparison.Ordinal) &&
+              !page.Contains("DeleteDraft", StringComparison.Ordinal),
+            "management UI surfaces no digest/token/path and never deletes drafts");
+
+        string mapManage = ExtractMethodBody(page, "private static string MapManageError(");
+        Check(mapManage.Length > 0 &&
+              mapManage.Contains("HubControlCodes.ManageUnavailable", StringComparison.Ordinal) &&
+              mapManage.Contains("HubControlCodes.RevisionConflict", StringComparison.Ordinal) &&
+              mapManage.Contains("HubControlCodes.DeploymentRetired", StringComparison.Ordinal) &&
+              mapManage.Contains("\"unknown_revision\"", StringComparison.Ordinal) &&
+              mapManage.Contains("HubControlCodes.ProviderDeploymentConflict", StringComparison.Ordinal) &&
+              mapManage.Contains("HubControlCodes.Unauthorized", StringComparison.Ordinal) &&
+              mapManage.Contains("L(\"cg_manage_err_unavailable\")", StringComparison.Ordinal) &&
+              mapManage.Contains("L(\"cg_manage_err_generic\")", StringComparison.Ordinal) &&
+              !mapManage.Contains("Path", StringComparison.Ordinal),
+            "management errors map to short user copy without tokens/paths");
+
+        Check(xaml.Contains("SaPreviewSection", StringComparison.Ordinal) &&
+              xaml.IndexOf("SaPreviewSection", StringComparison.Ordinal) <
+              xaml.IndexOf("SaDeployedSection", StringComparison.Ordinal) &&
+              !xaml.Contains("SaDescText", StringComparison.Ordinal) &&
+              !xaml.Contains("SaPreviewNote", StringComparison.Ordinal) &&
+              !xaml.Contains("SaDraftsNote", StringComparison.Ordinal),
+            "page uses two short sections with no long explanatory copy");
+        Check(!renderer.Contains("new Button", StringComparison.Ordinal) &&
+              !renderer.Contains("ContentDialog", StringComparison.Ordinal) &&
+              !renderer.Contains("RetireAsync", StringComparison.Ordinal) &&
+              !renderer.Contains("RollbackAsync", StringComparison.Ordinal) &&
+              renderer.Contains("BuildPreviewEntry(ControlPreviewEntry entry, FrameworkElement? actions = null)", StringComparison.Ordinal),
+            "renderer stays passive and only hosts page-owned action elements in the card header");
+        await Task.CompletedTask;
+    }
+
+    private static async Task TestMergeUiDialogContract()
+    {
+        string page = ReadSource("src/app-v3/Views/SliderAreaPage.xaml.cs");
+        string dialog = ExtractMethodBody(page, "private async Task ShowApproveDialogAsync(");
+        Check(dialog.Length > 0, "approval dialog method found");
+        Check(!dialog.Contains("hadExisting", StringComparison.Ordinal) &&
+              !dialog.Contains("currentBase", StringComparison.Ordinal) &&
+              !dialog.Contains("FormatRevisionLine", StringComparison.Ordinal),
+            "dialog no longer computes revision from draft-id-only state");
+        Check(dialog.Contains("ApprovedDeploymentComposer.ResolveTarget(", StringComparison.Ordinal) &&
+              dialog.Contains("_activeDeployments", StringComparison.Ordinal) &&
+              dialog.Contains("DeploymentManagement.FindActiveById(_activeDeployments, draftItem.Id)", StringComparison.Ordinal) &&
+              dialog.Contains("ApprovedDeploymentComposer.FindActiveForProvider(_activeDeployments, defaultProviderId)", StringComparison.Ordinal) &&
+              dialog.Contains("registered.Count > 0 ? registered[0] : \"\"", StringComparison.Ordinal),
+            "dialog resolves initial target from same-slot/bound active deployment or default registered provider");
+        Check(dialog.Contains("ApprovedDeploymentComposer.FindActiveForProvider(_activeDeployments, providerId)", StringComparison.Ordinal) &&
+              dialog.Contains("lastDefaultTitle", StringComparison.Ordinal) &&
+              dialog.Contains("lastDefaultOrder", StringComparison.Ordinal) &&
+              dialog.Contains("titleWasDefault", StringComparison.Ordinal) &&
+              dialog.Contains("orderWasDefault", StringComparison.Ordinal) &&
+              dialog.Contains("ApplyProviderChange(", StringComparison.Ordinal) &&
+              dialog.Contains("RefreshProviderDefaults(", StringComparison.Ordinal) &&
+              dialog.Contains("RefreshTargetDisplay(", StringComparison.Ordinal) &&
+              dialog.Contains("providerCombo.SelectionChanged +=", StringComparison.Ordinal) &&
+              dialog.Contains("providerIdBox.TextChanged +=", StringComparison.Ordinal),
+            "provider combo/id changes refresh untouched title/order defaults and target hint");
+        Check(dialog.Contains("ExistingDeployment = target.Existing", StringComparison.Ordinal) &&
+              dialog.Contains("DeploymentId = target.DeploymentId", StringComparison.Ordinal) &&
+              dialog.Contains("BaseRevision = target.BaseRevision", StringComparison.Ordinal) &&
+              dialog.Contains("targetText.Text = FormatTargetLine(target, draftTitle);", StringComparison.Ordinal) &&
+              dialog.Contains("string noticeName = target.IsMerge ? saved.DeploymentId : deployedTitle;", StringComparison.Ordinal),
+            "submit uses resolved target fields and new/merge success notice");
+        Check(dialog.Contains("await RefreshDeploymentForIdAsync(target.DeploymentId);", StringComparison.Ordinal) &&
+              dialog.Contains("DeploymentTarget? refreshed = ApprovedDeploymentComposer.ResolveTarget(", StringComparison.Ordinal) &&
+              dialog.Contains("targetText.Text = FormatTargetLine(refreshed, draftTitle);", StringComparison.Ordinal) &&
+              !dialog.Contains("RefreshDeploymentForIdAsync(deploymentId)", StringComparison.Ordinal),
+            "revision_conflict refreshes the resolved target deployment id and updates target display");
+        string formatTarget = ExtractMethodBody(page, "private static string FormatTargetLine(");
+        Check(formatTarget.Contains("cg_deploy_new_revision_fmt", StringComparison.Ordinal) &&
+              formatTarget.Contains("cg_deploy_replace_revision_fmt", StringComparison.Ordinal) &&
+              formatTarget.Contains("cg_deploy_update_revision_fmt", StringComparison.Ordinal) &&
+              formatTarget.Contains("target.DeploymentId, target.NextRevision, target.GroupCount", StringComparison.Ordinal) &&
+              formatTarget.Contains("target.DeploymentId, target.NextRevision, draftTitle", StringComparison.Ordinal),
+            "target hint selects short new/merge/replace localized formats");
+        string fetch = ExtractMethodBody(page, "private async Task<DeployContextFetch> FetchDeployContextForDraftAsync(");
+        Check(fetch.Contains("_activeDeployments = listTask.Result.Value;", StringComparison.Ordinal) &&
+              fetch.Contains("_activeDeployments = MergeActiveDeployment(_activeDeployments, getResult.Value);", StringComparison.Ordinal) &&
+              !fetch.Contains("ActiveDeployment =", StringComparison.Ordinal) &&
+              !fetch.Contains("FailureCode = getResult.Error?.Code", StringComparison.Ordinal),
+            "approval context keeps the full active deployment list and treats unavailable list as no active");
+        string mapDeploy = ExtractMethodBody(page, "private static string MapDeployError(");
+        Check(mapDeploy.Contains("\"too_many_groups\" => L(\"cg_deploy_err_too_many_groups\")", StringComparison.Ordinal),
+            "too_many_groups maps to an explicit short local message");
+        Check(!dialog.Contains("v4.", StringComparison.Ordinal) &&
+              !dialog.Contains("draftSchemaVersion", StringComparison.Ordinal) &&
+              !dialog.Contains("StateRev", StringComparison.Ordinal) &&
+              !dialog.Contains("AckOpId", StringComparison.Ordinal),
+            "dialog shows no template ids or internal deployment metadata");
+        Check(page.Contains("if (entry.CanApproveAndDeploy)", StringComparison.Ordinal) &&
+              page.Contains("draftItem.Status != ControlDraftStatus.ReadyForReview || draftItem.ValidationOk != true", StringComparison.Ordinal),
+            "approval remains limited to ready + validated drafts");
+        await Task.CompletedTask;
+    }
+
     private static async Task TestLocAndAbout()
     {
         Loc.SetLanguage(Loc.ZhCn);
@@ -1218,6 +1959,27 @@ internal static class Program
             "en boundary copy states approval/read-only provider boundary/no execution/App exit keeps running");
         Check(!HasCjkOrFullwidth(enBoundary), "en boundary copy has no CJK/fullwidth punctuation");
 
+        Loc.SetLanguage(Loc.ZhCn);
+        Check(Loc.T("cg_deploy_new_revision_fmt") == "首次部署 · 第 1 版",
+            "zh new deployment hint copy");
+        Check(Loc.T("cg_deploy_update_revision_fmt") == "更新部署 {0} · 第 {1} 版 · 共 {2} 个控件组",
+            "zh merge-update hint copy includes deployment id/revision/group count");
+        Check(Loc.T("cg_deploy_replace_revision_fmt") == "更新部署 {0} · 第 {1} 版 · 替换“{2}”",
+            "zh replacement hint copy includes deployment id/revision/title");
+        Check(Loc.T("cg_deploy_err_too_many_groups") == "最多 16 个控件组，无法再添加新组。",
+            "zh group-limit error copy");
+        Loc.SetLanguage(Loc.EnUs);
+        Check(Loc.T("cg_deploy_new_revision_fmt") == "First deployment · revision 1",
+            "en new deployment hint copy");
+        Check(Loc.T("cg_deploy_update_revision_fmt") == "Update deployment {0} · revision {1} · {2} groups",
+            "en merge-update hint copy includes deployment id/revision/group count");
+        Check(Loc.T("cg_deploy_replace_revision_fmt") == "Update deployment {0} · revision {1} · replace \"{2}\"",
+            "en replacement hint copy includes deployment id/revision/title");
+        Check(Loc.T("cg_deploy_err_too_many_groups") == "At most 16 control groups are allowed; a new group cannot be added.",
+            "en group-limit error copy");
+        Check(!HasCjkOrFullwidth(Loc.T("cg_deploy_err_too_many_groups")),
+            "en group-limit error copy has no CJK/fullwidth punctuation");
+
         string locSource = ReadSource("src/app-v3/Services/Loc.cs");
         int split = locSource.IndexOf("private static string GetEn", StringComparison.Ordinal);
         Check(split > 0, "Loc.cs GetEn split found");
@@ -1239,6 +2001,35 @@ internal static class Program
         }
         foreach (string key in enMap.Keys.Where(k => k.StartsWith("cg_deploy_", StringComparison.Ordinal)))
             Check(zhMap.ContainsKey(key), "zh deploy key present: " + key);
+
+        string[] manageKeys = zhMap.Keys.Where(k => k.StartsWith("cg_manage_", StringComparison.Ordinal))
+            .OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        Check(manageKeys.Length >= 27, "cg_manage_* key family found: " + manageKeys.Length);
+        foreach (string key in manageKeys)
+        {
+            Check(enMap.ContainsKey(key), "en manage key present: " + key);
+            if (!enMap.TryGetValue(key, out string? enValue)) continue;
+            Check(enValue.Length >= 2 && enValue != key && !HasCjkOrFullwidth(enValue),
+                "en manage key clean copy: " + key);
+            Check(zhMap[key].Length >= 1 && zhMap[key] != key, "zh manage key copy: " + key);
+        }
+        foreach (string key in enMap.Keys.Where(k => k.StartsWith("cg_manage_", StringComparison.Ordinal)))
+            Check(zhMap.ContainsKey(key), "zh manage key present: " + key);
+        Check(zhMap["cg_manage_retire_body"].Contains("Control Center", StringComparison.Ordinal) &&
+              zhMap["cg_manage_retire_body"].Contains("不会删除 Provider 本身或草稿", StringComparison.Ordinal) &&
+              enMap["cg_manage_retire_body"].Contains("Control Center", StringComparison.Ordinal) &&
+              enMap["cg_manage_retire_body"].Contains("not deleted", StringComparison.OrdinalIgnoreCase),
+            "retire confirmation copy states removal and preserves Provider/drafts in both languages");
+        Check(zhMap["cg_manage_rollback_desc_fmt"].Contains("将创建第 {0} 版并恢复第 {1} 版布局", StringComparison.Ordinal) &&
+              enMap["cg_manage_rollback_desc_fmt"].Contains("create revision {0}", StringComparison.Ordinal) &&
+              enMap["cg_manage_rollback_desc_fmt"].Contains("restore the layout", StringComparison.Ordinal),
+            "rollback confirmation copy states new revision and restored layout in both languages");
+        Check(zhMap["cg_section_preview"] == "预览" && zhMap["cg_section_deployed"] == "已部署" &&
+              enMap["cg_section_preview"] == "Preview" && enMap["cg_section_deployed"] == "Deployed",
+            "two section titles are short Preview/Deployed in both languages");
+        Check(zhMap["cg_entry_id_fmt"] == "ID {0}" && enMap["cg_entry_id_fmt"] == "ID {0}" &&
+              !zhMap.ContainsKey("cg_entry_identity_fmt") && !enMap.ContainsKey("cg_entry_identity_fmt"),
+            "entry ID uses the short ID-only format");
 
         string page = ReadSource("src/app-v3/Views/SliderAreaPage.xaml.cs");
         var pageKeys = new SortedSet<string>(StringComparer.Ordinal);

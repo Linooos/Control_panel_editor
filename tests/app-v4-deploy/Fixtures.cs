@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using WinControlBar.App.Drafting;
 using WinControlBar.App.Services;
@@ -288,4 +289,125 @@ internal static class Fixtures
         BaseRevision = baseRevision,
         ApprovedAt = new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero),
     };
+
+    public static DeploymentApprovalInput InputForTarget(
+        DeploymentTarget target,
+        string providerId = "fan.provider",
+        string providerTitle = "Fan Controls",
+        int providerOrder = 100) => new()
+    {
+        DeploymentId = target.DeploymentId,
+        ProviderId = providerId,
+        ProviderTitle = providerTitle,
+        ProviderOrder = providerOrder,
+        BaseRevision = target.BaseRevision,
+        ExistingDeployment = target.Existing,
+        ApprovedAt = new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero),
+    };
+
+    public static ControlGroupV4 ValidInfoGroup(
+        string id, string? title = null, long stateRev = 0, string? ackOpId = null)
+    {
+        JsonObject group = InfoRowGroupJson();
+        group["id"] = id;
+        group["title"] = title ?? id;
+        foreach (JsonNode? node in (JsonArray)group["items"]!)
+        {
+            if (node is not JsonObject item) continue;
+            item["stateRev"] = stateRev;
+            if (ackOpId != null) item["ackOpId"] = ackOpId;
+        }
+        return ControlV4Validator.ValidateGroup(group.ToJsonString());
+    }
+
+    public static HubDeploymentRecord RecordFromGroups(
+        string deploymentId,
+        long revision,
+        string providerId,
+        string providerTitle,
+        int order,
+        IEnumerable<ControlGroupV4> groups,
+        string status = "active")
+    {
+        return new HubDeploymentRecord
+        {
+            DeploymentId = deploymentId,
+            Revision = revision,
+            Status = status,
+            ApprovedAt = "2026-12-28T12:00:00.000Z",
+            ApprovedBy = "local-operator",
+            Digest = new string('e', 64),
+            ActivatedAt = 1766966400.125,
+            Blueprint = new DeploymentBlueprintPayload
+            {
+                Provider = new DeploymentProviderBinding
+                {
+                    Id = providerId,
+                    Title = providerTitle,
+                    Order = order,
+                },
+                Groups = groups.ToList().AsReadOnly(),
+            },
+        };
+    }
+
+    /// <summary>
+    /// Serializes a record-shaped JSON document (with the given blueprint
+    /// groups) and parses it through the production Hub deployment parser so
+    /// tests exercise the same ControlGroupV4 shape the App receives.
+    /// </summary>
+    public static HubDeploymentRecord RecordFromHubJson(
+        string deploymentId,
+        long revision,
+        string providerId,
+        string providerTitle,
+        int order,
+        IReadOnlyList<ControlGroupV4> groups,
+        string status = "active")
+    {
+        var request = new DeploymentPutRequest
+        {
+            DeploymentId = deploymentId,
+            Revision = revision,
+            BaseRevision = revision - 1,
+            ApprovedAt = "2026-12-28T12:00:00.000Z",
+            ApprovedBy = "local-operator",
+            Blueprint = new DeploymentBlueprintPayload
+            {
+                Provider = new DeploymentProviderBinding
+                {
+                    Id = providerId,
+                    Title = providerTitle,
+                    Order = order,
+                },
+                Groups = groups,
+            },
+        };
+        using JsonDocument reqDoc = JsonDocument.Parse(DeploymentRequestJson.Serialize(request));
+        var record = new JsonObject
+        {
+            ["deploymentId"] = deploymentId,
+            ["revision"] = revision,
+            ["status"] = status,
+            ["approvedAt"] = "2026-12-28T12:00:00Z",
+            ["approvedBy"] = "local-operator",
+            ["digest"] = new string('e', 64),
+            ["activatedAt"] = 1766966400.125,
+            ["blueprint"] = JsonNode.Parse(reqDoc.RootElement.GetProperty("blueprint").GetRawText())!,
+        };
+        var root = new JsonObject { ["deployments"] = new JsonArray(record) };
+        using JsonDocument doc = JsonDocument.Parse(root.ToJsonString());
+        IReadOnlyList<HubDeploymentRecord> list = HubControlJson.ParseDeploymentList(doc.RootElement);
+        return list[0];
+    }
+
+    public static HubDeploymentRecord RoundTripRecord(DeploymentPutRequest request, string status = "active") =>
+        RecordFromHubJson(
+            request.DeploymentId,
+            request.Revision,
+            request.Blueprint.Provider.Id,
+            request.Blueprint.Provider.Title,
+            request.Blueprint.Provider.Order,
+            request.Blueprint.Groups,
+            status);
 }

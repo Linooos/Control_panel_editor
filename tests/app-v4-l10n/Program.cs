@@ -438,27 +438,35 @@ string[] DefaultIds = { "screenshot", "lock", "screenoff", "taskmgr" };
         "p4 en: confirm/cancel button copy");
     Check(Loc.T("mcp_draft_err").StartsWith("Could not change draft authoring permission", StringComparison.Ordinal),
         "p4 en: draft failure keeps read-only message");
-    Check(Loc.T("cg_drafts_title") == "Review drafts (preview only)", "p4 en: draft section title");
-    Check(Loc.T("cg_drafts_loading") == "Loading review drafts…", "p4 en: draft loading copy");
-    Check(Loc.T("cg_drafts_empty") == "No review drafts yet", "p4 en: draft empty copy");
-    Check(Loc.T("cg_drafts_error") == "Review drafts are unavailable right now. Try again later.", "p4 en: draft error copy");
-    Check(Loc.T("cg_draft_validation_failed") == "Failed" && Loc.T("cg_draft_status_unknown") == "Unknown state",
-        "p4 en: draft validation/status fallback copy");
-    Check(Loc.T("cg_preview_note") == "Preview only: the controls above are a read-only simulation of their Control Center appearance and never change or drive your devices.",
-        "edge en: preview-only copy");
-    Check(Loc.T("cg_drafts_note") == "Review drafts use the same read-only Control Center template preview as published controls; drafts are never installed or run.",
-        "edge en: draft preview-only copy");
-    Check(Loc.T("cg_desc") == "Published controls and review drafts are shown as read-only previews in their Control Center appearance; nothing here drives your devices.",
-        "preview en: controls page description");
+    Check(Loc.T("cg_section_preview") == "Preview" && Loc.T("cg_section_deployed") == "Deployed",
+        "p4 en: two short section titles");
+    Check(Loc.T("cg_drafts_loading") == "Loading preview…", "p4 en: draft loading copy");
+    Check(Loc.T("cg_drafts_empty") == "No drafts yet", "p4 en: draft empty copy");
+    Check(Loc.T("cg_drafts_error") == "Drafts are unavailable right now. Try again later.", "p4 en: draft error copy");
+    Check(Loc.T("cg_entry_id_fmt") == "ID {0}" && Loc.T("cg_provider_line_fmt") == "{0} · {1}",
+        "p4 en: short ID and provider line formats");
+    Check(Loc.T("cg_draft_status_draft") == "Draft" && Loc.T("cg_draft_status_ready") == "Ready for review" &&
+          Loc.T("cg_draft_status_unknown") == "Unknown state",
+        "p4 en: draft status badge copy");
     Check(Loc.T("cg_tpl_slider_row") == "Slider row" && Loc.T("cg_tpl_slider_with_state") == "Slider with state" &&
           Loc.T("cg_tpl_action_tile") == "Action tile" && Loc.T("cg_tpl_split_tile") == "Split tile" &&
           Loc.T("cg_tpl_info_row") == "Info row" && Loc.T("cg_tpl_unknown") == "Unknown template",
-        "preview en: localized template type names");
-    Check(Loc.T("cg_entry_identity_fmt") == "Component ID: {0} · Name: {1}" &&
-          Loc.T("cg_unknown_id") == "Unknown ID" &&
+        "preview en: localized template type names retained internally");
+    Check(Loc.T("cg_unknown_id") == "Unknown ID" &&
           Loc.T("cg_preview_unsupported") == "Preview unavailable" &&
           Loc.T("cg_preview_no_controls") == "No controls available",
         "preview en: metadata labels and fail-closed copy");
+    Check(Loc.T("cg_deploy_summary_fmt") == "Draft: {0} ({1})" &&
+          Loc.T("cg_deploy_success_fmt") == "Deployed: {0} · revision {1}",
+        "en: deploy summary and success notice omit template detail");
+    Check(Loc.T("cg_manage_rollback_button") == "Roll back…" && Loc.T("cg_manage_retire_button") == "Retire…" &&
+          Loc.T("cg_manage_retire_title") == "Retire deployment" &&
+          Loc.T("cg_manage_retire_confirm") == "Retire" &&
+          Loc.T("cg_manage_retire_body").Contains("Control Center", StringComparison.Ordinal) &&
+          Loc.T("cg_manage_retire_body").Contains("not deleted", StringComparison.OrdinalIgnoreCase) &&
+          Loc.T("cg_manage_rollback_desc_fmt").Contains("create revision {0}", StringComparison.Ordinal) &&
+          Loc.T("cg_manage_rollback_desc_fmt").Contains("restore the layout", StringComparison.Ordinal),
+        "en: deployment management copy");
     Check(Loc.T("cg_loading_title") == "Loading controls…" && Loc.T("cg_loading_detail") == "Connecting to the local control service.",
         "edge en: loading copy");
     Check(Loc.T("cg_error_title") == "Controls are unavailable" &&
@@ -466,29 +474,31 @@ string[] DefaultIds = { "screenshot", "lock", "screenoff", "taskmgr" };
         "edge en: error copy");
     Check(Loc.T("cg_empty_title") == "No controls yet" && Loc.T("cg_empty_detail") == "Connect an Agent to view controls here.",
         "edge en: empty copy");
-    Check(Loc.T("cg_draft_no_visible_items") == "Nothing to preview.", "edge en: empty draft preview copy");
     Loc.SetLanguage(Loc.ZhCn);
     Check(Loc.T("mcp_access_readonly") == "当前权限：只读（Read only）", "p4 zh: readonly access copy unchanged");
     Check(Loc.T("mcp_draft_confirm_title") == "允许 Agent 写入待审草稿？", "p4 zh: draft confirm title unchanged");
-    Check(Loc.T("cg_drafts_error") == "暂时无法读取待审草稿，请稍后重试。", "p4 zh: draft error copy unchanged");
-    Check(Loc.T("cg_preview_note").Contains("仅预览", StringComparison.Ordinal), "edge zh: preview-only copy");
-    Check(Loc.T("cg_preview_note").Contains("Control Center", StringComparison.Ordinal) &&
-          Loc.T("cg_preview_note").Contains("不会更改或驱动你的设备", StringComparison.Ordinal),
-        "preview zh: preview note states Control Center appearance and no device drive");
-    Check(Loc.T("cg_desc") == "已发布控件与待审草稿均以 Control Center 外观只读预览，不驱动设备。",
-        "preview zh: controls page description");
-    Check(Loc.T("cg_drafts_note") == "待审草稿按与已发布控件相同的 Control Center 模板外观只读预览；草稿不会安装或运行。",
-        "preview zh: shared draft preview copy");
+    Check(Loc.T("cg_drafts_error") == "暂时无法读取草稿，请稍后重试。", "p4 zh: draft error copy");
+    Check(Loc.T("cg_section_preview") == "预览" && Loc.T("cg_section_deployed") == "已部署",
+        "p4 zh: two short section titles");
+    Check(Loc.T("cg_drafts_loading") == "正在加载预览…" && Loc.T("cg_drafts_empty") == "暂无草稿",
+        "p4 zh: short draft state copy");
+    Check(Loc.T("cg_entry_id_fmt") == "ID {0}" && Loc.T("cg_provider_line_fmt") == "{0} · {1}",
+        "p4 zh: short ID and provider line formats");
     Check(Loc.T("cg_tpl_slider_row") == "滑条行" && Loc.T("cg_tpl_slider_with_state") == "滑条与状态" &&
           Loc.T("cg_tpl_action_tile") == "操作磁贴" && Loc.T("cg_tpl_split_tile") == "分裂磁贴" &&
           Loc.T("cg_tpl_info_row") == "信息行" && Loc.T("cg_tpl_unknown") == "未知模板",
-        "preview zh: localized template type names");
-    Check(Loc.T("cg_entry_identity_fmt") == "组件 ID：{0} · 名称：{1}" &&
-          Loc.T("cg_unknown_id") == "未知 ID" &&
+        "preview zh: localized template type names retained internally");
+    Check(Loc.T("cg_unknown_id") == "未知 ID" &&
           Loc.T("cg_preview_unsupported") == "不支持预览" &&
           Loc.T("cg_preview_no_controls") == "无可用控件",
         "preview zh: metadata labels and fail-closed copy");
-    Check(Loc.T("cg_drafts_title") == "待审草稿（仅预览）", "edge zh: draft preview-only title");
+    Check(Loc.T("cg_deploy_summary_fmt") == "草稿：{0}（{1}）" &&
+          Loc.T("cg_deploy_success_fmt") == "已部署：{0} · 第 {1} 版",
+        "zh: deploy summary and success notice omit template detail");
+    Check(Loc.T("cg_manage_retire_body").Contains("Control Center", StringComparison.Ordinal) &&
+          Loc.T("cg_manage_retire_body").Contains("不会删除 Provider 本身或草稿", StringComparison.Ordinal) &&
+          Loc.T("cg_manage_rollback_desc_fmt").Contains("将创建第 {0} 版并恢复第 {1} 版布局", StringComparison.Ordinal),
+        "zh: deployment management copy");
     Check(Loc.T("cg_loading_title") == "正在加载控件…" && Loc.T("cg_empty_title") == "还没有控件" &&
           Loc.T("cg_error_title") == "暂时无法加载控件", "edge zh: loading/empty/error copy");
 }

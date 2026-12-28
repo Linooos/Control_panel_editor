@@ -120,131 +120,147 @@ internal static class V4ReadOnlyRenderer
     }
 
     // ------------------------------------------------------------------
-    // Published provider heading (compact, not a card around all groups)
+    // Unified entry card: outer labelled card + group-name header + surface
     // ------------------------------------------------------------------
 
-    public static FrameworkElement BuildProviderHeader(V4LiveProviderView provider)
+    private const double CardCornerRadius = 10;
+    private const double CardPadding = 16;
+    private const double CardSpacing = 12;
+    private const double CardTitleFontSize = 16;
+    private const double CardIdFontSize = 11.5;
+
+    /// <summary>
+    /// One group entry = an outer rounded card (independent labelled frame per
+    /// control group), a group-name-first header with a small ID line and an
+    /// optional action host (built by the page), then the read-only Control
+    /// Center preview surface as a second layer. The action host is the only
+    /// place a caller may inject interactive controls; the card shell itself
+    /// creates none.
+    /// </summary>
+    public static FrameworkElement BuildPreviewEntry(ControlPreviewEntry entry, FrameworkElement? actions = null)
     {
+        Border card = NewCard();
+        // Root must stay hit-testable when an action host is present; every
+        // non-action leaf below is created static.
+        var root = new StackPanel { Spacing = CardSpacing, HorizontalAlignment = HorizontalAlignment.Stretch };
+        root.Children.Add(BuildCardHeader(entry, actions));
+        root.Children.Add(BuildPreviewSurface(entry));
+        card.Child = root;
+        string status = entry.Source == ControlPreviewSource.ReviewDraft
+            ? " " + DraftStatusText(entry.DraftStatus)
+            : " " + (entry.ProviderOnline ? L("cg_online") : L("cg_offline"));
+        AutomationProperties.SetName(card, DisplayTitle(entry) + status);
+        return card;
+    }
+
+    /// <summary>Outer card for a live provider that currently has zero groups.</summary>
+    public static FrameworkElement BuildProviderEmptyCard(V4LiveProviderView provider)
+    {
+        Border card = NewCard();
+        var root = NewStack();
+        root.Spacing = 8;
+        root.HorizontalAlignment = HorizontalAlignment.Stretch;
+        string status = provider.Online ? L("cg_online") : L("cg_offline");
         string title = string.IsNullOrWhiteSpace(provider.Title) ? L("cg_unnamed") : provider.Title;
-        string statusText = provider.Online ? L("cg_online") : L("cg_offline");
-        var grid = NewGrid();
-        grid.ColumnSpacing = 10;
-        grid.HorizontalAlignment = HorizontalAlignment.Stretch;
+        root.Children.Add(BuildProviderLine(provider.Title, provider.Online));
+        TextBlock titleBlock = NewText(title, CardTitleFontSize, PrimaryBrush(), maxLines: 2);
+        ApplyStrong(titleBlock);
+        root.Children.Add(titleBlock);
+        TextBlock empty = NewText(L("cg_group_empty"), 12, SecondaryBrush());
+        empty.Opacity = 0.8;
+        root.Children.Add(empty);
+        card.Child = root;
+        AutomationProperties.SetName(card, title + " " + status);
+        return card;
+    }
+
+    private static Border NewCard()
+    {
+        var card = new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(CardCornerRadius),
+            Padding = new Thickness(CardPadding),
+        };
+        SetBackground(card, ThemeBrush("CardBackgroundFillColorDefaultBrush") ?? ThemeBrush("LayerFillColorDefaultBrush"));
+        SetBorderBrush(card, ThemeBrush("CardStrokeColorDefaultBrush") ?? ThemeBrush("ControlStrokeColorDefaultBrush"));
+        return card;
+    }
+
+    private static string DisplayTitle(ControlPreviewEntry entry) => entry.Title.Length > 0
+        ? entry.Title
+        : entry.Source == ControlPreviewSource.ReviewDraft ? L("cg_draft_untitled") : L("cg_unnamed");
+
+    private static FrameworkElement BuildCardHeader(ControlPreviewEntry entry, FrameworkElement? actions)
+    {
+        // Outer header grid is intentionally not static so the page-owned
+        // action host stays clickable; all displays inside it are static.
+        var grid = new Grid { ColumnSpacing = 12, HorizontalAlignment = HorizontalAlignment.Stretch };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        TextBlock titleBlock = NewText(title, 15, PrimaryBrush(), maxLines: 1);
-        ApplyStrong(titleBlock);
-        grid.Children.Add(titleBlock);
+        var info = NewStack();
+        info.Spacing = 3;
+        info.HorizontalAlignment = HorizontalAlignment.Stretch;
+        info.VerticalAlignment = VerticalAlignment.Center;
+        if (entry.Source == ControlPreviewSource.Published)
+            info.Children.Add(BuildProviderLine(entry.ProviderTitle, entry.ProviderOnline));
 
-        var statusRow = NewStack(Orientation.Horizontal);
-        statusRow.Spacing = 5;
-        statusRow.VerticalAlignment = VerticalAlignment.Center;
-        Brush? statusBrush = provider.Online
-            ? ThemeBrush("SystemFillColorSuccessBrush")
-            : SecondaryBrush();
-        string statusGlyph = provider.Online ? "\uE73E" : "\uE711";
-        statusRow.Children.Add(NewIcon(statusGlyph, 12, statusBrush));
-        statusRow.Children.Add(NewText(statusText, 12, SecondaryBrush(), wrap: false));
-        Grid.SetColumn(statusRow, 1);
-        grid.Children.Add(statusRow);
+        var titleRow = NewGrid();
+        titleRow.ColumnSpacing = 8;
+        titleRow.HorizontalAlignment = HorizontalAlignment.Stretch;
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        TextBlock title = NewText(DisplayTitle(entry), CardTitleFontSize, PrimaryBrush(), wrap: true, maxLines: 2);
+        ApplyStrong(title);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        titleRow.Children.Add(title);
+        if (entry.Source == ControlPreviewSource.ReviewDraft)
+        {
+            Border badge = BuildDraftBadge(DraftStatusText(entry.DraftStatus),
+                entry.DraftStatus == ControlDraftStatus.ReadyForReview);
+            badge.VerticalAlignment = VerticalAlignment.Center;
+            badge.HorizontalAlignment = HorizontalAlignment.Left;
+            Grid.SetColumn(badge, 1);
+            titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            titleRow.Children.Add(badge);
+        }
+        info.Children.Add(titleRow);
 
-        AutomationProperties.SetName(grid, title + " " + statusText);
+        string displayId = entry.GroupId.Length > 0 ? entry.GroupId : L("cg_unknown_id");
+        TextBlock idBlock = NewText(
+            string.Format(CultureInfo.CurrentCulture, L("cg_entry_id_fmt"), displayId),
+            CardIdFontSize, SecondaryBrush(), wrap: false, maxLines: 1);
+        info.Children.Add(idBlock);
+
+        grid.Children.Add(info);
+        if (actions != null)
+        {
+            actions.VerticalAlignment = VerticalAlignment.Center;
+            actions.HorizontalAlignment = HorizontalAlignment.Right;
+            Grid.SetColumn(actions, 1);
+            grid.Children.Add(actions);
+        }
         return grid;
     }
 
-    public static FrameworkElement BuildProviderEmptyNote()
+    private static FrameworkElement BuildProviderLine(string? providerTitle, bool online)
     {
-        TextBlock empty = NewText(L("cg_group_empty"), 12, SecondaryBrush());
-        empty.Opacity = 0.8;
-        return empty;
-    }
-
-    // ------------------------------------------------------------------
-    // Unified entry: metadata head + horizontal template surface
-    // ------------------------------------------------------------------
-
-    public static FrameworkElement BuildPreviewEntry(ControlPreviewEntry entry)
-    {
-        var root = NewStack();
-        root.Spacing = 6;
-        root.HorizontalAlignment = HorizontalAlignment.Stretch;
-        root.Children.Add(BuildMetadataHead(entry));
-        root.Children.Add(BuildPreviewSurface(entry));
-        return root;
-    }
-
-    private static FrameworkElement BuildMetadataHead(ControlPreviewEntry entry)
-    {
-        var head = NewStack();
-        head.Spacing = 2;
-        head.HorizontalAlignment = HorizontalAlignment.Stretch;
-
-        string templateName = L(ControlPreviewTemplates.LocalizationKey(entry.TemplateKind));
-        string templateId = entry.TemplateKind == ControlPreviewTemplateKind.Unsupported
-            ? ""
-            : ControlPreviewTemplates.TemplateId(entry.TemplateKind);
-        string statusText = DraftStatusText(entry.DraftStatus);
-        string displayId = entry.GroupId.Length > 0 ? entry.GroupId : L("cg_unknown_id");
-        string displayTitle = entry.Title.Length > 0
-            ? entry.Title
-            : entry.Source == ControlPreviewSource.ReviewDraft ? L("cg_draft_untitled") : L("cg_unnamed");
-        string identity = string.Format(CultureInfo.CurrentCulture, L("cg_entry_identity_fmt"), displayId, displayTitle);
-
-        var row1 = NewGrid();
-        row1.ColumnSpacing = 8;
-        row1.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row1.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        if (entry.Source == ControlPreviewSource.ReviewDraft)
-            row1.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        TextBlock templateNameBlock = NewText(templateName, 13, PrimaryBrush(), maxLines: 1);
-        ApplyStrong(templateNameBlock);
-        row1.Children.Add(templateNameBlock);
-        if (templateId.Length > 0)
-        {
-            TextBlock templateIdBlock = NewText(templateId, 11, SecondaryBrush(), maxLines: 1);
-            templateIdBlock.Margin = new Thickness(6, 0, 0, 0);
-            templateIdBlock.VerticalAlignment = VerticalAlignment.Bottom;
-            Grid.SetColumn(templateIdBlock, 1);
-            row1.Children.Add(templateIdBlock);
-        }
-        if (entry.Source == ControlPreviewSource.ReviewDraft)
-        {
-            Border badge = BuildDraftBadge(statusText, entry.DraftStatus == ControlDraftStatus.ReadyForReview);
-            badge.HorizontalAlignment = HorizontalAlignment.Right;
-            badge.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(badge, 2);
-            row1.Children.Add(badge);
-        }
-        head.Children.Add(row1);
-
-        var row2 = NewGrid();
-        row2.ColumnSpacing = 8;
-        row2.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        if (entry.Source == ControlPreviewSource.ReviewDraft)
-            row2.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        TextBlock identityBlock = NewText(identity, 12, SecondaryBrush(), maxLines: 2);
-        identityBlock.VerticalAlignment = VerticalAlignment.Top;
-        row2.Children.Add(identityBlock);
-        if (entry.Source == ControlPreviewSource.ReviewDraft)
-        {
-            string validation = entry.DraftValidationOk == null
-                ? L("cg_draft_validation_none")
-                : entry.DraftValidationOk.Value ? L("cg_draft_validation_ok") : L("cg_draft_validation_failed");
-            TextBlock validationBlock = NewText(
-                string.Format(CultureInfo.CurrentCulture, L("cg_draft_validation_fmt"), validation),
-                11, SecondaryBrush(), wrap: false);
-            validationBlock.VerticalAlignment = VerticalAlignment.Top;
-            validationBlock.TextAlignment = TextAlignment.Right;
-            Grid.SetColumn(validationBlock, 1);
-            row2.Children.Add(validationBlock);
-        }
-        head.Children.Add(row2);
-
-        AutomationProperties.SetName(head, templateName + " " + identity + (entry.Source == ControlPreviewSource.ReviewDraft ? " " + statusText : ""));
-        return head;
+        var grid = NewGrid();
+        grid.ColumnSpacing = 5;
+        grid.HorizontalAlignment = HorizontalAlignment.Stretch;
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Brush? dotBrush = online ? ThemeBrush("SystemFillColorSuccessBrush") : SecondaryBrush();
+        grid.Children.Add(NewIcon(online ? "\uE73E" : "\uE711", 10, dotBrush));
+        string title = string.IsNullOrWhiteSpace(providerTitle) ? L("cg_unnamed") : providerTitle!;
+        string status = online ? L("cg_online") : L("cg_offline");
+        TextBlock text = NewText(
+            string.Format(CultureInfo.CurrentCulture, L("cg_provider_line_fmt"), title, status),
+            CardIdFontSize, SecondaryBrush(), wrap: false, maxLines: 1);
+        Grid.SetColumn(text, 1);
+        grid.Children.Add(text);
+        return grid;
     }
 
     private static string DraftStatusText(string status) => status switch

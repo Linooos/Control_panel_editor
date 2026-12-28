@@ -1,0 +1,21 @@
+﻿===== tests\app-v4-client\AppV4ClientTests.csproj =====
+PASS ok.snapshot_items_pending_truncated
+PASS ok.catalog
+PASS discovery.missing
+PASS discovery.invalid_json
+PASS discovery.fields_size_and_tolerance
+PASS http.401_unauthorized
+PASS http.503_unavailable_500_and_connect_refused
+PASS http.timeout_and_cancel
+PASS http.redirect_not_followed
+PASS http.oversize_snapshot_and_catalog
+PASS http.exact_limits_accepted
+PASS schema.snapshot_top_level_closed_set
+PASS schema.snapshot_provider_closed_set
+PASS schema.snapshot_group_item_props_closed_set
+PASS schema.catalog_incompatible
+PASS pending.validation
+PASS pending.cannot_bypass_props_validation
+PASS security.tokens_not_logged_or_exposed
+SUMMARY: 18 passed, 0 failed, 18 total
+----- exit code: 0

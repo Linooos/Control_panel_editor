@@ -45,6 +45,10 @@ public sealed partial class SliderAreaPage : Page
     private bool _deployContextRefreshing;
     private int _deployContextGeneration;
     private bool _approvalFlowActive;
+    private bool _deploymentsListOk;
+    private string _deploymentsSignature = "";
+    private DateTimeOffset _nextDeployPoll = DateTimeOffset.MinValue;
+    private bool _manageFlowActive;
 
     public SliderAreaPage()
     {
@@ -85,7 +89,10 @@ public sealed partial class SliderAreaPage : Page
         _draftItemsById.Clear();
         _deployContextGeneration++; _deployContextRefreshing = false;
         _deployStatus = null; _activeDeployments = Array.Empty<HubDeploymentRecord>();
+        _deploymentsListOk = false; _deploymentsSignature = ""; _nextDeployPoll = DateTimeOffset.MinValue;
+        _manageFlowActive = false; _approvalFlowActive = false;
         SaDeployStatusText.Text = ""; SaDeployStatusText.Visibility = Visibility.Collapsed;
+        SaDeployedStatusText.Text = ""; SaDeployedStatusText.Visibility = Visibility.Collapsed;
         ApplyLanguage();
         ShowLoading();
         _timer.Start();
@@ -103,6 +110,7 @@ public sealed partial class SliderAreaPage : Page
         _renderedTheme = null;
         _loaded = false; _generation++; _refreshing = false; _draftsGeneration++; _timer.Stop();
         _deployContextGeneration++; _deployContextRefreshing = false;
+        _deploymentsListOk = false;
         CancellationTokenSource? cts = _pollCts;
         _pollCts = null;
         if (cts != null)
@@ -117,6 +125,8 @@ public sealed partial class SliderAreaPage : Page
         if (!_loaded || _refreshing || DateTimeOffset.UtcNow < _nextPoll) return;
         await RefreshAsync();
         if (_loaded) await RefreshDraftsAsync(force: false);
+        if (_loaded && DateTimeOffset.UtcNow >= _nextDeployPoll)
+            _ = RefreshDeployContextAsync();
     }
     private void OnActualThemeChanged(FrameworkElement sender, object args)
     {
@@ -164,14 +174,38 @@ public sealed partial class SliderAreaPage : Page
     private void ApplyLanguage()
     {
         SaTitleText.Text = L("cg_title");
-        SaDescText.Text = L("cg_desc");
+        SaPreviewSectionTitle.Text = L("cg_section_preview");
+        SaDeployedSectionTitle.Text = L("cg_section_deployed");
         SaRetryButton.Content = L("cg_retry");
         SaTruncatedText.Text = L("cg_truncated");
-        SaPreviewNote.Text = L("cg_preview_note");
-        SaDraftsTitle.Text = L("cg_drafts_title");
-        SaDraftsNote.Text = L("cg_drafts_note");
         SaDraftsRefreshButton.Content = L("cg_drafts_refresh");
         RenderCurrentState();
+    }
+    private void SetPreviewCount(int? count)
+    {
+        if (count is int n)
+        {
+            SaPreviewCountText.Text = n.ToString(CultureInfo.InvariantCulture);
+            SaPreviewCountText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            SaPreviewCountText.Text = "";
+            SaPreviewCountText.Visibility = Visibility.Collapsed;
+        }
+    }
+    private void SetDeployedCount(int? count)
+    {
+        if (count is int n)
+        {
+            SaDeployedCountText.Text = n.ToString(CultureInfo.InvariantCulture);
+            SaDeployedCountText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            SaDeployedCountText.Text = "";
+            SaDeployedCountText.Visibility = Visibility.Collapsed;
+        }
     }
     private void ShowLoading()
     {
@@ -181,7 +215,7 @@ public sealed partial class SliderAreaPage : Page
         SaStateTitle.Text = L("cg_loading_title"); SaStateDetail.Text = L("cg_loading_detail");
         SaRetryButton.Visibility = Visibility.Collapsed;
         SaTruncatedText.Visibility = Visibility.Collapsed;
-        SaPreviewNote.Visibility = Visibility.Collapsed;
+        SetDeployedCount(null);
     }
     private void ShowError()
     {
@@ -190,7 +224,8 @@ public sealed partial class SliderAreaPage : Page
         SaStateCard.Visibility = Visibility.Visible; SaGroupsPanel.Visibility = Visibility.Collapsed;
         SaStateTitle.Text = L("cg_error_title"); SaStateDetail.Text = L("cg_error_detail");
         SaRetryButton.Visibility = Visibility.Visible;
-        SaTruncatedText.Visibility = Visibility.Collapsed; SaPreviewNote.Visibility = Visibility.Collapsed;
+        SaTruncatedText.Visibility = Visibility.Collapsed;
+        SetDeployedCount(null);
         _lastSignature = ""; _lastV4Signature = "";
     }
     private void ShowEmpty()
@@ -199,7 +234,8 @@ public sealed partial class SliderAreaPage : Page
         SaStateCard.Visibility = Visibility.Visible; SaGroupsPanel.Visibility = Visibility.Collapsed;
         SaStateTitle.Text = L("cg_empty_title"); SaStateDetail.Text = L("cg_empty_detail");
         SaRetryButton.Visibility = Visibility.Collapsed;
-        SaTruncatedText.Visibility = Visibility.Collapsed; SaPreviewNote.Visibility = Visibility.Collapsed;
+        SaTruncatedText.Visibility = Visibility.Collapsed;
+        SetDeployedCount(null);
     }
 
     private async Task RefreshAsync(bool force = false)
@@ -341,29 +377,68 @@ public sealed partial class SliderAreaPage : Page
         _hasError = false;
         SaStateCard.Visibility = Visibility.Collapsed;
         SaGroupsPanel.Visibility = Visibility.Visible;
-        SaPreviewNote.Visibility = Visibility.Visible;
         SaTruncatedText.Visibility = live.Truncated ? Visibility.Visible : Visibility.Collapsed;
+        IReadOnlyList<HubDeploymentRecord> deployments = _deploymentsListOk
+            ? _activeDeployments
+            : Array.Empty<HubDeploymentRecord>();
+        int groupCount = 0;
         foreach (V4LiveProviderView provider in live.Providers)
         {
-            // Compact provider line plus one flat preview entry per group; no
-            // large card wraps a whole provider.
-            var section = new StackPanel { Spacing = 10, HorizontalAlignment = HorizontalAlignment.Stretch };
-            section.Children.Add(V4ReadOnlyRenderer.BuildProviderHeader(provider));
             if (provider.Groups.Count == 0)
             {
-                section.Children.Add(V4ReadOnlyRenderer.BuildProviderEmptyNote());
+                SaGroupsPanel.Children.Add(V4ReadOnlyRenderer.BuildProviderEmptyCard(provider));
+                continue;
             }
-            else
+            var groupIds = new List<string>(provider.Groups.Count);
+            foreach (V4LiveGroupView group in provider.Groups) groupIds.Add(group.Id);
+            HubDeploymentRecord? deployment = DeploymentManagement.FindForProvider(deployments, provider.Id, groupIds);
+            bool actionsPlaced = false;
+            foreach (V4LiveGroupView group in provider.Groups)
             {
-                foreach (V4LiveGroupView group in provider.Groups)
+                ControlPreviewEntry entry = ControlPreviewBuilder.FromPublished(provider, group);
+                FrameworkElement? actions = null;
+                if (!actionsPlaced && deployment != null && deployment.IsActive)
                 {
-                    ControlPreviewEntry entry = ControlPreviewBuilder.FromPublished(provider, group);
-                    section.Children.Add(V4ReadOnlyRenderer.BuildPreviewEntry(entry));
+                    actions = BuildDeploymentActions(deployment);
+                    actionsPlaced = true;
                 }
+                SaGroupsPanel.Children.Add(V4ReadOnlyRenderer.BuildPreviewEntry(entry, actions));
+                groupCount++;
             }
-            SaGroupsPanel.Children.Add(section);
         }
+        SetDeployedCount(groupCount);
     }
+
+    private FrameworkElement BuildDeploymentActions(HubDeploymentRecord deployment)
+    {
+        var panel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right,
+        };
+        string deploymentId = deployment.DeploymentId;
+        if (DeploymentManagement.CanRollback(deployment))
+        {
+            Button rollbackButton = CreateActionButton(L("cg_manage_rollback_button"));
+            rollbackButton.Click += async (_, _) => await BeginRollbackAsync(deploymentId);
+            panel.Children.Add(rollbackButton);
+        }
+        Button retireButton = CreateActionButton(L("cg_manage_retire_button"));
+        retireButton.Click += async (_, _) => await BeginRetireAsync(deploymentId);
+        panel.Children.Add(retireButton);
+        return panel;
+    }
+
+    private static Button CreateActionButton(string text) => new Button
+    {
+        Content = text,
+        FontSize = 12,
+        Padding = new Thickness(10, 4, 10, 4),
+        MinWidth = 0,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
 
     private static string Signature(V2AppSnapshotView s)
     {
@@ -397,7 +472,6 @@ public sealed partial class SliderAreaPage : Page
             return;
         }
         SaStateCard.Visibility = Visibility.Collapsed; SaGroupsPanel.Visibility = Visibility.Visible;
-        SaPreviewNote.Visibility = Visibility.Visible;
         SaTruncatedText.Visibility = snap.Truncated ? Visibility.Visible : Visibility.Collapsed;
         var byProvider = new Dictionary<string, (string Title, bool Online, List<V2RowView> Rows, List<V2TileView> Tiles)>(StringComparer.Ordinal);
         foreach (var p in snap.Providers) byProvider[p.Provider] = (p.Title, p.Online, new(), new());
@@ -411,8 +485,13 @@ public sealed partial class SliderAreaPage : Page
             if (!byProvider.ContainsKey(t.Provider)) byProvider[t.Provider] = (t.Title, t.Online, new(), new());
             var g = byProvider[t.Provider]; g.Tiles.Add(t); byProvider[t.Provider] = g;
         }
+        int cardCount = 0;
         foreach (var g in byProvider.Values.OrderBy(x => string.IsNullOrWhiteSpace(x.Title) ? L("cg_unnamed") : x.Title, StringComparer.CurrentCultureIgnoreCase))
+        {
             SaGroupsPanel.Children.Add(BuildGroupCard(g.Title, g.Online, g.Rows, g.Tiles));
+            cardCount++;
+        }
+        SetDeployedCount(cardCount);
     }
 
     private Border BuildGroupCard(string title, bool online, List<V2RowView> rows, List<V2TileView> tiles)
@@ -564,43 +643,37 @@ public sealed partial class SliderAreaPage : Page
             case ControlDraftLoadState.Loading:
                 SaDraftsStateText.Text = L("cg_drafts_loading");
                 SaDraftsStateText.Visibility = Visibility.Visible;
+                SetPreviewCount(null);
                 break;
             case ControlDraftLoadState.Empty:
                 SaDraftsStateText.Text = L("cg_drafts_empty");
                 SaDraftsStateText.Visibility = Visibility.Visible;
+                SetPreviewCount(null);
                 break;
             case ControlDraftLoadState.Error:
                 SaDraftsStateText.Text = L("cg_drafts_error");
                 SaDraftsStateText.Visibility = Visibility.Visible;
+                SetPreviewCount(null);
                 break;
             default:
                 SaDraftsStateText.Text = "";
                 SaDraftsStateText.Visibility = Visibility.Collapsed;
+                SetPreviewCount(_draftEntries.Count);
                 break;
         }
         SaDraftsPanel.Children.Clear();
         if (_draftState != ControlDraftLoadState.Loaded) return;
         foreach (ControlPreviewEntry entry in _draftEntries)
         {
-            FrameworkElement preview = V4ReadOnlyRenderer.BuildPreviewEntry(entry);
+            FrameworkElement? actions = null;
             if (entry.CanApproveAndDeploy)
             {
-                var host = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Stretch };
-                host.Children.Add(preview);
                 string draftId = entry.GroupId;
-                var approveButton = new Button
-                {
-                    Content = L("cg_deploy_button"),
-                    HorizontalAlignment = HorizontalAlignment.Left,
-                };
+                Button approveButton = CreateActionButton(L("cg_deploy_button"));
                 approveButton.Click += async (_, _) => await BeginApproveDeployAsync(draftId);
-                host.Children.Add(approveButton);
-                SaDraftsPanel.Children.Add(host);
+                actions = approveButton;
             }
-            else
-            {
-                SaDraftsPanel.Children.Add(preview);
-            }
+            SaDraftsPanel.Children.Add(V4ReadOnlyRenderer.BuildPreviewEntry(entry, actions));
         }
     }
 
@@ -609,7 +682,6 @@ public sealed partial class SliderAreaPage : Page
     private sealed class DeployContextFetch
     {
         public HubStatusView? Status { get; init; }
-        public HubDeploymentRecord? ActiveDeployment { get; init; }
         public string? FailureCode { get; init; }
     }
 
@@ -617,6 +689,7 @@ public sealed partial class SliderAreaPage : Page
     {
         if (!_loaded || _deployContextRefreshing) return;
         _deployContextRefreshing = true;
+        _nextDeployPoll = DateTimeOffset.UtcNow.AddSeconds(2);
         int gen = _deployContextGeneration;
         try
         {
@@ -626,16 +699,75 @@ public sealed partial class SliderAreaPage : Page
             if (!_loaded || gen != _deployContextGeneration) return;
             if (statusTask.IsCompletedSuccessfully && statusTask.Result.Ok && statusTask.Result.Value != null)
                 _deployStatus = statusTask.Result.Value;
-            if (listTask.IsCompletedSuccessfully && listTask.Result.Ok && listTask.Result.Value != null)
-                _activeDeployments = listTask.Result.Value;
+            bool listOk = listTask.IsCompletedSuccessfully && listTask.Result.Ok && listTask.Result.Value != null;
+            bool changed = false;
+            if (listOk)
+            {
+                IReadOnlyList<HubDeploymentRecord> list = listTask.Result.Value!;
+                string signature = DeploymentsSignature(list);
+                if (!_deploymentsListOk || !string.Equals(signature, _deploymentsSignature, StringComparison.Ordinal))
+                    changed = true;
+                _deploymentsListOk = true;
+                _deploymentsSignature = signature;
+                _activeDeployments = list;
+            }
+            else if (_deploymentsListOk)
+            {
+                // Old Hub, stopped Hub or unverifiable management surface:
+                // keep the live preview but stop offering management actions.
+                _deploymentsListOk = false;
+                changed = true;
+            }
+            if (changed) RerenderDeployedForDeployments();
         }
         catch
         {
+            if (_loaded && gen == _deployContextGeneration && _deploymentsListOk)
+            {
+                _deploymentsListOk = false;
+                RerenderDeployedForDeployments();
+            }
         }
         finally
         {
             if (gen == _deployContextGeneration) _deployContextRefreshing = false;
         }
+    }
+
+    private static string DeploymentsSignature(IReadOnlyList<HubDeploymentRecord> records)
+    {
+        var builder = new StringBuilder(128);
+        foreach (HubDeploymentRecord record in records)
+        {
+            if (record == null) continue;
+            builder.Append(record.DeploymentId).Append('|')
+                .Append(record.Revision.ToString(CultureInfo.InvariantCulture)).Append('|')
+                .Append(record.IsActive ? 'a' : 'r').Append('|')
+                .Append(record.Blueprint.Provider.Id).Append('|');
+            foreach (var group in record.Blueprint.Groups)
+                builder.Append(group.Id).Append(',');
+            builder.Append(';');
+        }
+        return builder.ToString();
+    }
+
+    private void RerenderDeployedForDeployments()
+    {
+        if (!_loaded) return;
+        if (_lastV4Live == null && _lastSnapshot == null) return;
+        V4ControlGroupDisplay mode = CurrentDisplayMode();
+        if (mode != V4ControlGroupDisplay.Live && mode != V4ControlGroupDisplay.Legacy) return;
+        RenderMode(mode, CurrentDisplaySignature(mode));
+    }
+
+    private async Task RefreshDeployContextNowAsync()
+    {
+        // Invalidate any in-flight poll so a pre-action list result can never
+        // overwrite the newer post-action state.
+        _deployContextGeneration++;
+        _deployContextRefreshing = false;
+        _nextDeployPoll = DateTimeOffset.MinValue;
+        await RefreshDeployContextAsync();
     }
 
     private async Task<DeployContextFetch> FetchDeployContextForDraftAsync(string draftId)
@@ -656,36 +788,29 @@ public sealed partial class SliderAreaPage : Page
         }
         _deployStatus = status;
 
-        HubDeploymentRecord? existing = null;
         if (listTask.IsCompletedSuccessfully && listTask.Result.Ok && listTask.Result.Value != null)
         {
             _activeDeployments = listTask.Result.Value;
-            existing = FindActiveDeployment(_activeDeployments, draftId);
         }
         else if (ApprovedDeploymentComposer.IsValidDeploymentId(draftId))
         {
+            // Active list unavailable: fall back to the draft's own slot. A
+            // retired slot is reported; any other outcome is treated as "no
+            // active deployment known" so approval can still start a slot.
             HubControlResult<HubDeploymentRecord> getResult = await _deployHub.GetDeploymentAsync(draftId);
             if (getResult.Ok && getResult.Value != null)
             {
                 if (!getResult.Value.IsActive)
                     return new DeployContextFetch { Status = status, FailureCode = HubControlCodes.DeploymentRetired };
-                existing = getResult.Value;
-            }
-            else if (!string.Equals(getResult.Error?.Code, "unknown_deployment", StringComparison.Ordinal))
-            {
-                return new DeployContextFetch
-                {
-                    Status = status,
-                    FailureCode = getResult.Error?.Code ?? HubControlCodes.RequestFailed,
-                };
+                _activeDeployments = MergeActiveDeployment(_activeDeployments, getResult.Value);
             }
         }
-        return new DeployContextFetch { Status = status, ActiveDeployment = existing };
+        return new DeployContextFetch { Status = status };
     }
 
     private async Task BeginApproveDeployAsync(string draftId)
     {
-        if (!_loaded || _approvalFlowActive) return;
+        if (!_loaded || _approvalFlowActive || _manageFlowActive) return;
         if (!_draftItemsById.TryGetValue(draftId, out ControlDraftPreviewItem? draftItem)) return;
         if (draftItem.Status != ControlDraftStatus.ReadyForReview || draftItem.ValidationOk != true) return;
         if (XamlRoot == null) return;
@@ -701,7 +826,7 @@ public sealed partial class SliderAreaPage : Page
                     : MapDeployError(context.FailureCode));
                 return;
             }
-            await ShowApproveDialogAsync(draftItem, context.Status, context.ActiveDeployment);
+            await ShowApproveDialogAsync(draftItem, context.Status);
         }
         catch
         {
@@ -715,55 +840,59 @@ public sealed partial class SliderAreaPage : Page
 
     private async Task ShowApproveDialogAsync(
         ControlDraftPreviewItem draftItem,
-        HubStatusView status,
-        HubDeploymentRecord? existing)
+        HubStatusView status)
     {
         ControlDraftRecord draftRecord = ToDraftRecord(draftItem);
-        string deploymentId = draftItem.Id;
-        bool hadExisting = existing != null && existing.IsActive;
-        long currentBase = hadExisting ? existing!.Revision : 0;
+        string draftTitle = string.IsNullOrWhiteSpace(draftItem.Title) ? L("cg_draft_untitled") : draftItem.Title;
 
         var registered = new List<string>();
         foreach (HubProviderStatusView provider in status.Providers)
         {
             if (provider.Registered) registered.Add(provider.Id);
         }
+        string defaultProviderId = registered.Count > 0 ? registered[0] : "";
+        HubDeploymentRecord? sameSlot = DeploymentManagement.FindActiveById(_activeDeployments, draftItem.Id);
+        HubDeploymentRecord? boundDefault = sameSlot == null
+            ? ApprovedDeploymentComposer.FindActiveForProvider(_activeDeployments, defaultProviderId)
+            : null;
         string initialProviderId;
         string initialTitle;
         int initialOrder;
-        if (hadExisting)
+        if (sameSlot != null)
         {
-            initialProviderId = existing!.Blueprint.Provider.Id;
-            initialTitle = existing.Blueprint.Provider.Title;
-            initialOrder = existing.Blueprint.Provider.Order;
+            initialProviderId = sameSlot.Blueprint.Provider.Id;
+            initialTitle = sameSlot.Blueprint.Provider.Title;
+            initialOrder = sameSlot.Blueprint.Provider.Order;
+        }
+        else if (boundDefault != null)
+        {
+            initialProviderId = defaultProviderId;
+            initialTitle = boundDefault.Blueprint.Provider.Title;
+            initialOrder = boundDefault.Blueprint.Provider.Order;
         }
         else
         {
-            initialProviderId = registered.Count > 0 ? registered[0] : "";
+            initialProviderId = defaultProviderId;
             initialTitle = initialProviderId;
             initialOrder = ApprovedDeploymentComposer.DefaultProviderOrder;
         }
 
-        string draftTitle = string.IsNullOrWhiteSpace(draftItem.Title) ? L("cg_draft_untitled") : draftItem.Title;
-        ControlPreviewTemplateKind kind = ControlPreviewTemplates.Classify(draftItem.Template);
-        string templateLabel = L(ControlPreviewTemplates.LocalizationKey(kind));
-        if (kind != ControlPreviewTemplateKind.Unsupported && draftItem.Template.Length > 0)
-            templateLabel = templateLabel + " (" + draftItem.Template + ")";
-
         var content = new StackPanel { Spacing = 8 };
         content.Children.Add(new TextBlock
         {
-            Text = string.Format(CultureInfo.CurrentCulture, L("cg_deploy_summary_fmt"), draftTitle, draftItem.Id, templateLabel),
+            Text = string.Format(CultureInfo.CurrentCulture, L("cg_deploy_summary_fmt"), draftTitle, draftItem.Id),
             FontSize = 13,
             TextWrapping = TextWrapping.Wrap,
         });
-        var revisionText = new TextBlock
+        var targetText = new TextBlock
         {
-            Text = FormatRevisionLine(currentBase, hadExisting),
+            Text = FormatTargetLine(
+                ApprovedDeploymentComposer.ResolveTarget(draftRecord, initialProviderId, _activeDeployments),
+                draftTitle),
             FontSize = 13,
             TextWrapping = TextWrapping.Wrap,
         };
-        content.Children.Add(revisionText);
+        content.Children.Add(targetText);
         content.Children.Add(new TextBlock
         {
             Text = L("cg_deploy_boundary"),
@@ -821,28 +950,60 @@ public sealed partial class SliderAreaPage : Page
         content.Children.Add(errorText);
 
         string lastDefaultTitle = initialTitle;
+        string lastDefaultOrder = initialOrder.ToString(CultureInfo.InvariantCulture);
+        bool syncingProviderFields = false;
+
+        void RefreshProviderDefaults(string providerId)
+        {
+            HubDeploymentRecord? bound = ApprovedDeploymentComposer.FindActiveForProvider(_activeDeployments, providerId);
+            string defaultTitle = bound != null ? bound.Blueprint.Provider.Title : providerId;
+            int defaultOrder = bound != null
+                ? bound.Blueprint.Provider.Order
+                : ApprovedDeploymentComposer.DefaultProviderOrder;
+            string defaultOrderText = defaultOrder.ToString(CultureInfo.InvariantCulture);
+
+            bool titleWasDefault = string.IsNullOrWhiteSpace(titleBox.Text) ||
+                string.Equals(titleBox.Text, lastDefaultTitle, StringComparison.Ordinal);
+            if (titleWasDefault && !string.Equals(titleBox.Text, defaultTitle, StringComparison.Ordinal))
+                titleBox.Text = defaultTitle;
+            lastDefaultTitle = defaultTitle;
+
+            bool orderWasDefault = string.IsNullOrWhiteSpace(orderBox.Text) ||
+                string.Equals(orderBox.Text.Trim(), lastDefaultOrder, StringComparison.Ordinal);
+            if (orderWasDefault) orderBox.Text = defaultOrderText;
+            lastDefaultOrder = defaultOrderText;
+        }
+
+        void RefreshTargetDisplay()
+        {
+            targetText.Text = FormatTargetLine(
+                ApprovedDeploymentComposer.ResolveTarget(draftRecord, providerIdBox.Text.Trim(), _activeDeployments),
+                draftTitle);
+        }
+
+        void ApplyProviderChange(string providerId)
+        {
+            RefreshProviderDefaults(providerId);
+            RefreshTargetDisplay();
+        }
+
         if (providerCombo != null)
         {
             providerCombo.SelectionChanged += (_, _) =>
             {
                 if (providerCombo.SelectedItem is string chosen && chosen.Length > 0)
                 {
-                    bool titleWasDefault = string.IsNullOrWhiteSpace(titleBox.Text) ||
-                        string.Equals(titleBox.Text, lastDefaultTitle, StringComparison.Ordinal);
-                    providerIdBox.Text = chosen;
-                    if (titleWasDefault) titleBox.Text = chosen;
-                    lastDefaultTitle = chosen;
+                    syncingProviderFields = true;
+                    try { providerIdBox.Text = chosen; }
+                    finally { syncingProviderFields = false; }
+                    ApplyProviderChange(chosen);
                 }
             };
         }
         providerIdBox.TextChanged += (_, _) =>
         {
-            if (string.IsNullOrWhiteSpace(titleBox.Text) ||
-                string.Equals(titleBox.Text, lastDefaultTitle, StringComparison.Ordinal))
-            {
-                titleBox.Text = providerIdBox.Text;
-                lastDefaultTitle = providerIdBox.Text;
-            }
+            if (syncingProviderFields) return;
+            ApplyProviderChange(providerIdBox.Text.Trim());
         };
 
         var dialog = new ContentDialog
@@ -882,13 +1043,25 @@ public sealed partial class SliderAreaPage : Page
                     errorText.Visibility = Visibility.Visible;
                     return;
                 }
+                string providerId = providerIdBox.Text.Trim();
+                DeploymentTarget? target = ApprovedDeploymentComposer.ResolveTarget(
+                    draftRecord, providerId, _activeDeployments);
+                if (target == null)
+                {
+                    args.Cancel = true;
+                    errorText.Text = L("cg_deploy_invalid_input");
+                    errorText.Visibility = Visibility.Visible;
+                    return;
+                }
+                targetText.Text = FormatTargetLine(target, draftTitle);
                 var input = new DeploymentApprovalInput
                 {
-                    DeploymentId = deploymentId,
-                    ProviderId = providerIdBox.Text.Trim(),
+                    DeploymentId = target.DeploymentId,
+                    ProviderId = providerId,
                     ProviderTitle = titleBox.Text.Trim(),
                     ProviderOrder = order,
-                    BaseRevision = currentBase,
+                    BaseRevision = target.BaseRevision,
+                    ExistingDeployment = target.Existing,
                     ApprovedAt = DateTimeOffset.UtcNow,
                     ApprovedBy = ApprovedDeploymentComposer.DefaultApprovedBy,
                 };
@@ -907,9 +1080,13 @@ public sealed partial class SliderAreaPage : Page
                     _activeDeployments = MergeActiveDeployment(_activeDeployments, saved);
                     if (_loaded)
                     {
+                        string deployedTitle = saved.DeploymentId;
+                        if (saved.Blueprint.Groups.Count > 0 && !string.IsNullOrWhiteSpace(saved.Blueprint.Groups[0].Title))
+                            deployedTitle = saved.Blueprint.Groups[0].Title;
+                        string noticeName = target.IsMerge ? saved.DeploymentId : deployedTitle;
                         ShowDeployNotice(string.Format(CultureInfo.CurrentCulture,
-                            L("cg_deploy_success_fmt"), saved.DeploymentId, saved.Revision));
-                        _ = RefreshDeployContextAsync();
+                            L("cg_deploy_success_fmt"), noticeName, saved.Revision));
+                        _ = RefreshDeployContextNowAsync();
                         await RefreshAfterDeployAsync();
                     }
                     return;
@@ -920,13 +1097,11 @@ public sealed partial class SliderAreaPage : Page
                     HubControlError.Create(HubControlCodes.RequestFailed);
                 if (string.Equals(failure.Code, HubControlCodes.RevisionConflict, StringComparison.Ordinal))
                 {
-                    HubDeploymentRecord? latest = await RefreshDeploymentForIdAsync(deploymentId);
-                    if (latest != null && latest.IsActive)
-                    {
-                        currentBase = latest.Revision;
-                        hadExisting = true;
-                        revisionText.Text = FormatRevisionLine(currentBase, hadExisting);
-                    }
+                    await RefreshDeploymentForIdAsync(target.DeploymentId);
+                    if (!_loaded) return;
+                    DeploymentTarget? refreshed = ApprovedDeploymentComposer.ResolveTarget(
+                        draftRecord, providerIdBox.Text.Trim(), _activeDeployments);
+                    targetText.Text = FormatTargetLine(refreshed, draftTitle);
                     errorText.Text = L("cg_deploy_err_conflict");
                     _ = RefreshDeployContextAsync();
                 }
@@ -959,11 +1134,17 @@ public sealed partial class SliderAreaPage : Page
         TextWrapping = TextWrapping.Wrap,
     };
 
-    private static string FormatRevisionLine(long baseRevision, bool hasExisting)
+    private static string FormatTargetLine(DeploymentTarget? target, string draftTitle)
     {
-        if (!hasExisting) return L("cg_deploy_new_revision_fmt");
-        long next = baseRevision >= long.MaxValue ? long.MaxValue : baseRevision + 1;
-        return string.Format(CultureInfo.CurrentCulture, L("cg_deploy_update_revision_fmt"), next, baseRevision);
+        if (target == null) return L("cg_deploy_invalid_input");
+        if (!target.IsMerge) return L("cg_deploy_new_revision_fmt");
+        if (target.ReplacesGroup)
+        {
+            return string.Format(CultureInfo.CurrentCulture, L("cg_deploy_replace_revision_fmt"),
+                target.DeploymentId, target.NextRevision, draftTitle);
+        }
+        return string.Format(CultureInfo.CurrentCulture, L("cg_deploy_update_revision_fmt"),
+            target.DeploymentId, target.NextRevision, target.GroupCount);
     }
 
     private async Task RefreshAfterDeployAsync()
@@ -988,13 +1169,17 @@ public sealed partial class SliderAreaPage : Page
         Task<HubControlResult<HubDeploymentRecord>> getTask = _deployHub.GetDeploymentAsync(deploymentId);
         try { await Task.WhenAll(listTask, getTask); } catch { }
         if (listTask.IsCompletedSuccessfully && listTask.Result.Ok && listTask.Result.Value != null)
+        {
             _activeDeployments = listTask.Result.Value;
+            _deploymentsListOk = true;
+        }
         HubDeploymentRecord? found = null;
         if (getTask.IsCompletedSuccessfully && getTask.Result.Ok && getTask.Result.Value != null)
         {
             found = getTask.Result.Value;
             _activeDeployments = MergeActiveDeployment(_activeDeployments, found);
         }
+        _deploymentsSignature = DeploymentsSignature(_activeDeployments);
         return found ?? FindActiveDeployment(_activeDeployments, deploymentId);
     }
 
@@ -1045,6 +1230,473 @@ public sealed partial class SliderAreaPage : Page
         UpdatedAt = DateTimeOffset.UtcNow,
     };
 
+    // ---------- Deployed controls management (retire / rollback) ----------
+
+    private async Task BeginRetireAsync(string deploymentId)
+    {
+        if (!_loaded || _approvalFlowActive || _manageFlowActive) return;
+        if (XamlRoot == null) return;
+        HubDeploymentRecord? record = DeploymentManagement.FindActiveById(_activeDeployments, deploymentId);
+        if (record == null)
+        {
+            ShowDeployedNotice(L("cg_manage_err_retired"));
+            _ = RefreshDeployContextAsync();
+            return;
+        }
+        _manageFlowActive = true;
+        try
+        {
+            await ShowRetireDialogAsync(record);
+        }
+        catch
+        {
+            if (_loaded) ShowDeployedNotice(L("cg_manage_err_generic"));
+        }
+        finally
+        {
+            _manageFlowActive = false;
+        }
+    }
+
+    private async Task ShowRetireDialogAsync(HubDeploymentRecord initial)
+    {
+        HubDeploymentRecord current = initial;
+        string groupTitle = initial.Blueprint.Groups.Count > 0 && !string.IsNullOrWhiteSpace(initial.Blueprint.Groups[0].Title)
+            ? initial.Blueprint.Groups[0].Title
+            : initial.DeploymentId;
+        string providerTitle = string.IsNullOrWhiteSpace(initial.Blueprint.Provider.Title)
+            ? L("cg_unnamed")
+            : initial.Blueprint.Provider.Title;
+        string providerId = initial.Blueprint.Provider.Id;
+
+        var content = new StackPanel { Spacing = 8 };
+        var summaryText = new TextBlock
+        {
+            Text = string.Format(CultureInfo.CurrentCulture, L("cg_manage_retire_summary_fmt"), groupTitle, initial.DeploymentId),
+            FontSize = 13,
+            TextWrapping = TextWrapping.Wrap,
+        };
+        content.Children.Add(summaryText);
+        content.Children.Add(new TextBlock
+        {
+            Text = string.Format(CultureInfo.CurrentCulture, L("cg_manage_retire_provider_fmt"), providerTitle, providerId),
+            FontSize = 13,
+            TextWrapping = TextWrapping.Wrap,
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = L("cg_manage_retire_body"),
+            FontSize = 12,
+            TextWrapping = TextWrapping.Wrap,
+        });
+        var errorText = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        content.Children.Add(errorText);
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = L("cg_manage_retire_title"),
+            PrimaryButtonText = L("cg_manage_retire_confirm"),
+            CloseButtonText = L("cg_deploy_cancel"),
+            DefaultButton = ContentDialogButton.Close,
+            Content = new ScrollViewer
+            {
+                Content = content,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            },
+        };
+        bool submitting = false;
+        bool allowRetry = true;
+        dialog.PrimaryButtonClick += async (sender, args) =>
+        {
+            if (submitting || !allowRetry)
+            {
+                args.Cancel = true;
+                return;
+            }
+            submitting = true;
+            ContentDialogButtonClickDeferral deferral = args.GetDeferral();
+            dialog.IsPrimaryButtonEnabled = false;
+            try
+            {
+                errorText.Text = "";
+                errorText.Visibility = Visibility.Collapsed;
+                HubControlResult<HubDeploymentRecord> result =
+                    await _deployHub.RetireAsync(current.DeploymentId, current.Revision);
+                if (!_loaded)
+                {
+                    args.Cancel = true;
+                    return;
+                }
+                if (result.Ok && result.Value != null)
+                {
+                    HubDeploymentRecord saved = result.Value;
+                    _activeDeployments = MergeActiveDeployment(_activeDeployments, saved);
+                    _deploymentsSignature = DeploymentsSignature(_activeDeployments);
+                    ShowDeployedNotice(string.Format(CultureInfo.CurrentCulture,
+                        L("cg_manage_retire_success_fmt"), groupTitle));
+                    _nextDeployPoll = DateTimeOffset.MinValue;
+                    await RefreshAfterDeployAsync();
+                    await RefreshDeployContextNowAsync();
+                    await RefreshDraftsAsync(force: false);
+                    return;
+                }
+                args.Cancel = true;
+                HubControlError failure = result.Error ?? HubControlError.Create(HubControlCodes.RequestFailed);
+                if (string.Equals(failure.Code, HubControlCodes.RevisionConflict, StringComparison.Ordinal))
+                {
+                    HubDeploymentRecord? latest = await RefreshDeploymentForIdAsync(current.DeploymentId);
+                    if (!_loaded)
+                    {
+                        return;
+                    }
+                    if (latest != null && latest.IsActive)
+                    {
+                        current = latest;
+                        errorText.Text = L("cg_manage_err_conflict");
+                    }
+                    else
+                    {
+                        allowRetry = false;
+                        errorText.Text = L("cg_manage_err_retired");
+                    }
+                    RerenderDeployedForDeployments();
+                    _nextDeployPoll = DateTimeOffset.MinValue;
+                }
+                else
+                {
+                    errorText.Text = MapManageError(failure.Code);
+                    if (string.Equals(failure.Code, HubControlCodes.DeploymentRetired, StringComparison.Ordinal))
+                    {
+                        allowRetry = false;
+                        _ = RefreshDeployContextAsync();
+                    }
+                }
+                errorText.Visibility = Visibility.Visible;
+            }
+            catch
+            {
+                args.Cancel = true;
+                errorText.Text = L("cg_manage_err_generic");
+                errorText.Visibility = Visibility.Visible;
+            }
+            finally
+            {
+                dialog.IsPrimaryButtonEnabled = allowRetry;
+                deferral.Complete();
+                submitting = false;
+            }
+        };
+        await dialog.ShowAsync();
+    }
+
+    private async Task BeginRollbackAsync(string deploymentId)
+    {
+        if (!_loaded || _approvalFlowActive || _manageFlowActive) return;
+        if (XamlRoot == null) return;
+        HubDeploymentRecord? record = DeploymentManagement.FindActiveById(_activeDeployments, deploymentId);
+        if (record == null)
+        {
+            ShowDeployedNotice(L("cg_manage_err_retired"));
+            _ = RefreshDeployContextAsync();
+            return;
+        }
+        if (!DeploymentManagement.CanRollback(record)) return;
+        _manageFlowActive = true;
+        try
+        {
+            await ShowRollbackDialogAsync(record);
+        }
+        catch
+        {
+            if (_loaded) ShowDeployedNotice(L("cg_manage_err_generic"));
+        }
+        finally
+        {
+            _manageFlowActive = false;
+        }
+    }
+
+    private static long NextRevision(long revision) =>
+        revision >= long.MaxValue ? long.MaxValue : revision + 1;
+
+    private static string FormatHistoryItem(HubDeploymentRecord item)
+    {
+        string time = DeploymentManagement.FormatHistoryTime(item.ApprovedAt);
+        if (time.Length == 0) time = L("cg_manage_history_unknown_time");
+        string text = string.Format(CultureInfo.CurrentCulture, L("cg_manage_history_item_fmt"), item.Revision, time);
+        if (item.RollbackOf is long rollbackOf)
+        {
+            text = text + " · " + string.Format(CultureInfo.CurrentCulture,
+                L("cg_manage_history_rollback_of_fmt"), rollbackOf);
+        }
+        return text;
+    }
+
+    private async Task ShowRollbackDialogAsync(HubDeploymentRecord initial)
+    {
+        HubDeploymentRecord current = initial;
+        IReadOnlyList<HubDeploymentRecord> history = Array.Empty<HubDeploymentRecord>();
+        long? selectedTarget = null;
+        RadioButtons? choices = null;
+        bool submitting = false;
+        bool allowRetry = true;
+
+        var content = new StackPanel { Spacing = 8 };
+        var summaryText = new TextBlock
+        {
+            Text = L("cg_manage_rollback_choose"),
+            FontSize = 13,
+            TextWrapping = TextWrapping.Wrap,
+        };
+        content.Children.Add(summaryText);
+        var statusText = new TextBlock
+        {
+            Text = L("cg_manage_history_loading"),
+            FontSize = 12,
+            TextWrapping = TextWrapping.Wrap,
+        };
+        content.Children.Add(statusText);
+        var historyHost = new StackPanel { Spacing = 4 };
+        content.Children.Add(historyHost);
+        var errorText = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        content.Children.Add(errorText);
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = L("cg_manage_rollback_title"),
+            PrimaryButtonText = L("cg_manage_rollback_confirm"),
+            CloseButtonText = L("cg_deploy_cancel"),
+            DefaultButton = ContentDialogButton.Close,
+            IsPrimaryButtonEnabled = false,
+            Content = new ScrollViewer
+            {
+                Content = content,
+                MaxHeight = 360,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            },
+        };
+
+        async Task LoadHistoryAsync()
+        {
+            long targetCurrent = current.Revision;
+            history = Array.Empty<HubDeploymentRecord>();
+            selectedTarget = null;
+            choices = null;
+            historyHost.Children.Clear();
+            summaryText.Text = L("cg_manage_rollback_choose");
+            dialog.IsPrimaryButtonEnabled = false;
+            statusText.Text = L("cg_manage_history_loading");
+            statusText.Visibility = Visibility.Visible;
+
+            IReadOnlyList<long> candidates = DeploymentManagement.HistoryCandidateRevisions(targetCurrent);
+            if (candidates.Count == 0)
+            {
+                statusText.Text = L("cg_manage_history_empty");
+                statusText.Visibility = Visibility.Visible;
+                return;
+            }
+            var loaded = new List<HubDeploymentRecord>();
+            bool failed = false;
+            try
+            {
+                foreach (long revision in candidates)
+                {
+                    if (!_loaded) return;
+                    HubControlResult<HubDeploymentRecord> result =
+                        await _deployHub.GetDeploymentAsync(current.DeploymentId, revision);
+                    if (!_loaded) return;
+                    if (result.Ok && result.Value != null)
+                    {
+                        loaded.Add(result.Value);
+                        continue;
+                    }
+                    string code = result.Error?.Code ?? HubControlCodes.RequestFailed;
+                    if (string.Equals(code, "unknown_revision", StringComparison.Ordinal)) break;
+                    if (string.Equals(code, "unknown_deployment", StringComparison.Ordinal))
+                    {
+                        loaded.Clear();
+                        failed = true;
+                        break;
+                    }
+                    failed = true;
+                    break;
+                }
+            }
+            catch
+            {
+                loaded.Clear();
+                failed = true;
+            }
+            if (!_loaded || current.Revision != targetCurrent) return;
+            history = loaded.AsReadOnly();
+            if (failed && history.Count == 0)
+            {
+                statusText.Text = L("cg_manage_history_error");
+                statusText.Visibility = Visibility.Visible;
+                return;
+            }
+            if (history.Count == 0)
+            {
+                statusText.Text = L("cg_manage_history_empty");
+                statusText.Visibility = Visibility.Visible;
+                return;
+            }
+            statusText.Visibility = Visibility.Collapsed;
+            var radios = new RadioButtons { MaxColumns = 1, SelectedIndex = -1 };
+            foreach (HubDeploymentRecord item in history) radios.Items.Add(FormatHistoryItem(item));
+            radios.SelectionChanged += (_, _) =>
+            {
+                int index = radios.SelectedIndex;
+                if (index >= 0 && index < history.Count)
+                {
+                    selectedTarget = history[index].Revision;
+                    summaryText.Text = string.Format(CultureInfo.CurrentCulture,
+                        L("cg_manage_rollback_desc_fmt"), NextRevision(current.Revision), selectedTarget.Value);
+                    errorText.Visibility = Visibility.Collapsed;
+                    if (!submitting) dialog.IsPrimaryButtonEnabled = allowRetry;
+                }
+                else
+                {
+                    selectedTarget = null;
+                    summaryText.Text = L("cg_manage_rollback_choose");
+                    if (!submitting) dialog.IsPrimaryButtonEnabled = false;
+                }
+            };
+            choices = radios;
+            historyHost.Children.Add(radios);
+        }
+
+        dialog.PrimaryButtonClick += async (sender, args) =>
+        {
+            if (submitting || !allowRetry || selectedTarget is not long target ||
+                target < 1 || target == current.Revision)
+            {
+                args.Cancel = true;
+                return;
+            }
+            submitting = true;
+            ContentDialogButtonClickDeferral deferral = args.GetDeferral();
+            dialog.IsPrimaryButtonEnabled = false;
+            try
+            {
+                errorText.Text = "";
+                errorText.Visibility = Visibility.Collapsed;
+                HubControlResult<HubDeploymentRecord> result =
+                    await _deployHub.RollbackAsync(current.DeploymentId, current.Revision, target);
+                if (!_loaded)
+                {
+                    args.Cancel = true;
+                    return;
+                }
+                if (result.Ok && result.Value != null)
+                {
+                    HubDeploymentRecord saved = result.Value;
+                    _activeDeployments = MergeActiveDeployment(_activeDeployments, saved);
+                    _deploymentsSignature = DeploymentsSignature(_activeDeployments);
+                    string restoredTitle = saved.DeploymentId;
+                    if (saved.Blueprint.Groups.Count > 0 && !string.IsNullOrWhiteSpace(saved.Blueprint.Groups[0].Title))
+                        restoredTitle = saved.Blueprint.Groups[0].Title;
+                    ShowDeployedNotice(string.Format(CultureInfo.CurrentCulture,
+                        L("cg_manage_rollback_success_fmt"), restoredTitle, saved.Revision));
+                    _nextDeployPoll = DateTimeOffset.MinValue;
+                    await RefreshAfterDeployAsync();
+                    await RefreshDeployContextNowAsync();
+                    return;
+                }
+                args.Cancel = true;
+                HubControlError failure = result.Error ?? HubControlError.Create(HubControlCodes.RequestFailed);
+                if (string.Equals(failure.Code, HubControlCodes.RevisionConflict, StringComparison.Ordinal))
+                {
+                    HubDeploymentRecord? latest = await RefreshDeploymentForIdAsync(current.DeploymentId);
+                    if (!_loaded)
+                    {
+                        return;
+                    }
+                    if (latest != null && latest.IsActive)
+                    {
+                        current = latest;
+                        errorText.Text = L("cg_manage_err_conflict");
+                        errorText.Visibility = Visibility.Visible;
+                        await LoadHistoryAsync();
+                        if (!submitting) dialog.IsPrimaryButtonEnabled = selectedTarget is long;
+                    }
+                    else
+                    {
+                        allowRetry = false;
+                        errorText.Text = L("cg_manage_err_retired");
+                        errorText.Visibility = Visibility.Visible;
+                    }
+                    RerenderDeployedForDeployments();
+                    _nextDeployPoll = DateTimeOffset.MinValue;
+                }
+                else if (string.Equals(failure.Code, "unknown_revision", StringComparison.Ordinal))
+                {
+                    errorText.Text = L("cg_manage_err_revision_missing");
+                    errorText.Visibility = Visibility.Visible;
+                    await LoadHistoryAsync();
+                    if (!submitting) dialog.IsPrimaryButtonEnabled = selectedTarget is long;
+                }
+                else
+                {
+                    errorText.Text = MapManageError(failure.Code);
+                    errorText.Visibility = Visibility.Visible;
+                    if (string.Equals(failure.Code, HubControlCodes.DeploymentRetired, StringComparison.Ordinal))
+                    {
+                        allowRetry = false;
+                        dialog.IsPrimaryButtonEnabled = false;
+                        _ = RefreshDeployContextAsync();
+                    }
+                }
+            }
+            catch
+            {
+                args.Cancel = true;
+                errorText.Text = L("cg_manage_err_generic");
+                errorText.Visibility = Visibility.Visible;
+            }
+            finally
+            {
+                if (_loaded)
+                    dialog.IsPrimaryButtonEnabled = allowRetry && selectedTarget is long &&
+                        choices != null && choices.SelectedIndex >= 0;
+                deferral.Complete();
+                submitting = false;
+            }
+        };
+        dialog.Opened += async (_, _) => await LoadHistoryAsync();
+        await dialog.ShowAsync();
+    }
+
+    private void ShowDeployedNotice(string text)
+    {
+        SaDeployedStatusText.Text = text;
+        SaDeployedStatusText.Visibility = Visibility.Visible;
+    }
+
+    private static string MapManageError(string? code) => code switch
+    {
+        HubControlCodes.NoDiscovery or HubControlCodes.InvalidDiscovery or
+            HubControlCodes.ManageUnavailable or HubControlCodes.ConnectFailed or
+            HubControlCodes.Timeout or HubControlCodes.Disposed or HubControlCodes.Canceled or
+            HubControlCodes.InvalidResponse or HubControlCodes.RequestFailed or
+            HubControlCodes.UnexpectedStatus => L("cg_manage_err_unavailable"),
+        HubControlCodes.RevisionConflict => L("cg_manage_err_conflict"),
+        HubControlCodes.DeploymentRetired or "unknown_deployment" => L("cg_manage_err_retired"),
+        "unknown_revision" => L("cg_manage_err_revision_missing"),
+        HubControlCodes.ProviderDeploymentConflict => L("cg_manage_err_provider_conflict"),
+        HubControlCodes.Unauthorized or HubControlCodes.TokenRoleForbidden or "forbidden" =>
+            L("cg_manage_err_unauthorized"),
+        "invalid_provider_id" or "invalid_provider_title" or "invalid_order" or "invalid_approved_by" or
+            "invalid_deployment_id" or "invalid_revision" or "invalid_request" or "invalid_draft" or
+            "draft_not_ready" or "draft_not_validated" or "draft_validation_failed" =>
+            L("cg_manage_err_validation"),
+        _ => L("cg_manage_err_generic"),
+    };
+
     private void ShowDeployNotice(string text)
     {
         SaDeployStatusText.Text = text;
@@ -1069,12 +1721,13 @@ public sealed partial class SliderAreaPage : Page
             "invalid_approved_by" or "invalid_deployment_id" or "invalid_revision" or
             "invalid_request" =>
             L("cg_deploy_invalid_input"),
+        "too_many_groups" => L("cg_deploy_err_too_many_groups"),
         "invalid_draft" or "draft_not_ready" or "draft_not_validated" or
             "draft_validation_failed" or "validation_failed" =>
             L("cg_deploy_err_draft"),
         "deployment_id_mismatch" or "unknown_field" or "missing_field" or "invalid_type" or
             "invalid_id" or "invalid_timestamp" or "invalid_text" or "text_too_long" or
-            "invalid_number" or "too_many_groups" or "duplicate_id" or "unknown_template" or
+            "invalid_number" or "duplicate_id" or "unknown_template" or
             "unknown_primitive" or "provider_limit" or "deployment_limit" or
             "payload_too_large" or "frame_too_large" or "invalid_json" or "duplicate_key" or
             "non_finite_number" or "too_deep" or "invalid_version" or "invalid_enum" or

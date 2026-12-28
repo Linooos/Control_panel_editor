@@ -12,6 +12,7 @@
     <Compile Include="Program.cs" />
     <Compile Include="..\..\src\app-v3\Validation\ControlV4Validator.cs" Link="Validation\ControlV4Validator.cs" />
     <Compile Include="..\..\src\app-v3\Services\V4HubClient.cs" Link="Services\V4HubClient.cs" />
+    <Compile Include="..\..\src\app-v3\Services\HubControlClient.cs" Link="Services\HubControlClient.cs" />
     <Compile Include="..\..\src\app-v3\Services\Loc.cs" Link="Services\Loc.cs" />
     <Compile Include="..\..\src\app-v3\Drafting\ControlGroupDraftStore.cs" Link="Drafting\ControlGroupDraftStore.cs" />
     <Compile Include="..\..\src\app-v3\Views\V4LiveViewBuilder.cs" Link="Views\V4LiveViewBuilder.cs" />

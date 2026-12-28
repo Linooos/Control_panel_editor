@@ -1,0 +1,533 @@
+﻿--- guest exit=0 dur=686ms timedout=False truncated=False ---
+=== time 2026-12-29T01:55:47.4577849+08:00
+=== processes ===
+
+Name                  ProcessId ParentProcessId SessionId CreationDate        CommandLine                                                        
+----                  --------- --------------- --------- ------------        -----------                                                        
+explorer.exe               3176            1824         1 2026/12/28 17:56:15 C:\WINDOWS\Explorer.EXE                                            
+python.exe                 3892            3244         1 2026/12/29 0:31:49  "C:\WCB\python\python.exe" C:\WCB\e2e_provider.py                  
+WinControlBar.exe          2464            3244         1 2026/12/29 0:54:07  "C:\Program Files\WinControlBar\WinControlBar.exe"                 
+WinControlBar.Hub.exe      6808            2464         1 2026/12/29 0:54:51  "C:\Program Files\WinControlBar\WinControlBar.Hub.exe" --background
+ShellHost.exe              1740            3608         1 2026/12/29 1:20:14  "C:\Windows\System32\ShellHost.exe"                                
+
+
+
+=== HKCU Run ===
+WinControlBar.Hub = ["C:\Program Files\WinControlBar\WinControlBar.Hub.exe" --background]
+=== StartupApproved Run ===
+=== startup folders ===
+[C:\Users\pc\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup]
+  desktop.ini 174
+[C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Startup]
+  desktop.ini 174
+=== scheduled tasks (wcb/wincontrol) ===
+=== state dir ===
+
+Name                       Length LastWriteTime      
+----                       ------ -------------      
+bridge.json                   314 2026/12/29 0:54:51 
+bridge.json.before-native     314 2026/12/28 20:45:04
+deployments.json              955 2026/12/29 0:33:21 
+hub.json                      631 2026/12/29 0:54:51 
+hub.json.before-native        483 2026/12/28 20:45:04
+hub.lock                        5 2026/12/29 0:54:51 
+hub.log                    380687 2026/12/29 1:55:47 
+hub.log.1                 1048589 2026/12/29 1:46:45 
+
+
+
+--- hub.json keys ---
+api=2
+proto=2
+hubInstanceId=a291beda9a77efdbbc9ea148cabd2c69
+url=http://127.0.0.1:52153
+port=52153
+token=<redacted len=64>
+readToken=<redacted len=64>
+manageToken=<redacted len=64>
+pid=6808
+startedAt=1798476891.783
+leaseTtlSec=6
+schemaVersion=2
+catalogVersion=2026.12.26.2
+catalogHash=<redacted len=64>
+catalogAvailable=True
+runtime=wincontrolbar-hub-native
+runtimeVersion=0.1.0-foundation
+--- bridge.json keys ---
+proto=2
+api=2
+hubInstanceId=a291beda9a77efdbbc9ea148cabd2c69
+host=127.0.0.1
+port=52154
+bridgeToken=<redacted len=64>
+schemaVersion=2
+catalogVersion=2026.12.26.2
+catalogHash=<redacted len=64>
+=== deployments.json (sanitized) ===
+len=955
+{"storeVersion":1,"slots":[{"deploymentId":"power_preview","status":"active","currentRevision":1,"revisions":[{"revision":1,"approvedAt":"2026-12-28T16:33:21.880Z","approvedBy":"local-operator","digest":"<hex64>","activatedAt":1798475601.9068627,"blueprint":{"provider":{"id":"s1s2.demo","title":"Native Power Demo","order":100},"groups":[{"id":"power_preview","title":"Power preview","template":"v4.slider_with_state","items":[{"id":"lead","slot":"lead","kind":"v4.icon","stateRev":0,"props":{"glyph":"\uE945","size":"medium","tone":"accent"}},{"id":"level","slot":"main","kind":"v4.slider","stateRev":0,"props":{"enabled":true,"automationName":"Level preview","min":0,"max":10,"step":1,"value":7,"showValue":true}},{"id":"power","slot":"state","kind":"v4.state_button","stateRev":0,"props":{"enabled":true,"busy":false,"variant":"accent","glyph":"\uE7E8","label":"Power","checked":true}}]}]}}]}]}
+=== app config ===
+{
+  "enabled": true,
+  "language": "zh-CN",
+  "hidePager": false,
+  "maxVisibleRows": 5,
+  "brightnessMode": "off",
+  "tileOrder": [
+    "Microsoft.QuickAction.Accessibility",
+    "Microsoft.QuickAction.EnergySaverAcOnly",
+    "Microsoft.QuickAction.BlueLightReduction",
+    "Microsoft.QuickAction.ProjectL2",
+    "custom:lock",
+    "Microsoft.QuickAction.NearShare",
+    "custom:screenshot"
+  ],
+  "minimizeToTray": false,
+  "showTrayIcon": false,
+  "hubAutoStart": true,
+  "rememberScrollPosition": false,
+  "v2ProviderRowsEnabled": true,
+  "v2ProviderTilesEnabled": true,
+  "hiddenTileIds": [
+    "Microsoft.QuickAction.AirplaneMode",
+    "Microsoft.QuickAction.MobileHotspot",
+    "Microsoft.QuickAction.LiveCaptions"
+  ],
+  "customActions": [
+    {
+      "id": "lock",
+      "title": "锁屏",
+      "defaultTitleKey": "lock",
+      "glyph": "\uE72E",
+      "iconDarkPath": "",
+      "iconLightPath": "",
+      "actionType": "builtin",
+      "target": "lock",
+      "placement": "tile",
+      "closeBeforeExecute": false,
+      "runAsAdmin": false,
+      "enabled": true
+    },
+    {
+      "id": "screenshot",
+      "title": "截屏",
+      "defaultTitleKey": "screenshot",
+      "glyph": "\uE722",
+      "iconDarkPath": "",
+      "iconLightPath": "",
+      "actionType": "builtin",
+      "target": "screenshot",
+      "placement": "tile",
+      "closeBeforeExecute": true,
+      "runAsAdmin": false,
+      "enabled": true
+    },
+    {
+      "id": "screenoff",
+      "title": "熄屏",
+      "defaultTitleKey": "screenoff",
+      "glyph": "\uE7F4",
+      "iconDarkPath": "",
+      "iconLightPath": "",
+      "actionType": "builtin",
+      "target": "screenoff",
+      "placement": "tile",
+      "closeBeforeExecute": true,
+      "runAsAdmin": false,
+      "enabled": false
+    },
+    {
+      "id": "taskmgr",
+      "title": "任务管理器",
+      "defaultTitleKey": "taskmgr",
+      "glyph": "\uE9D9",
+      "iconDarkPath": "",
+      "iconLightPath": "",
+      "actionType": "builtin",
+      "target": "taskmgr",
+      "placement": "footer",
+      "closeBeforeExecute": false,
+      "runAsAdmin": false,
+      "enabled": true
+    }
+  ]
+}
+=== hook.log tail ===
+len=36522 mtime=2026-12-29T01:20:14.3945712+08:00
+[00:55:48.476] v4_event_queued type=toggle provider=s1s2.demo group=power_preview item=power opId=o18fcx17f678c:7
+[00:55:48.476] v4_pending_begin item=power_preview.power type=toggle opId=o18fcx17f678c:7
+[00:55:48.786] v4_snapshot_seq seq=15 groups=1 items=3 pending=0 truncated=0
+[00:55:48.838] v4_pending_end item=power_preview.power
+[00:55:49.468] v4_event_queued type=toggle provider=s1s2.demo group=power_preview item=power opId=o18fcx17f678c:8
+[00:55:49.468] v4_pending_begin item=power_preview.power type=toggle opId=o18fcx17f678c:8
+[00:55:49.525] v4_snapshot_seq seq=16 groups=1 items=3 pending=1 truncated=0
+[00:55:50.261] v4_snapshot_seq seq=17 groups=1 items=3 pending=0 truncated=0
+[00:55:50.276] v4_pending_end item=power_preview.power
+[00:57:58.922] v4_event_queued type=commit provider=s1s2.demo group=power_preview item=level opId=o18fcx17f678c:9
+[00:57:58.922] v4_pending_begin item=power_preview.level type=commit opId=o18fcx17f678c:9
+[00:57:59.250] v4_snapshot_seq seq=18 groups=1 items=3 pending=1 truncated=0
+[00:57:59.628] v4_snapshot_seq seq=19 groups=1 items=3 pending=0 truncated=0
+[00:57:59.706] v4_pending_end item=power_preview.level
+[01:20:14.385] WinControlBar.Hook v2 (renderer-v2/proto2) attached! PID=1740 epoch=1
+[01:20:14.385] v2_catalog_loaded schemaVersion=2 catalogVersion=2026.12.26.2 catalogHash=42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0 file=C:\Program Files\WinControlBar\renderer\catalog.json
+[01:20:14.385] v2 Hook catalog gate=ok catalogVersion=2026.12.26.2 catalogHash=42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0
+[01:20:14.385] AdviseVisualTreeChange OK
+[01:20:14.385] Subclassed ControlCenterWindow (rcMonitor mode, topInset=0, y=0->0)
+[01:20:14.385] v2_bridge_starting proto=2 schemaVersion=2 catalogVersion=2026.12.26.2 catalogHash=42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0 bridgeConfig=C:\Users\pc\AppData\Local\WinControlBarDeck\v2\bridge.json epoch=1
+[01:20:14.385] v2_bridge_started
+[01:20:14.385] v4_poller_started bridgeConfig=C:\Users\pc\AppData\Local\WinControlBarDeck\v2\bridge.json
+[01:20:14.385] v4_renderer_started
+[01:20:14.390] v2_bridge_authenticated
+[01:20:14.394] v4_poll_connected seq=19 providers=1 groups=1 items=3 pending=0 linkGen=1 truncated=0
+=== hub.log tail (filtered) ===
+len=380687 mtime=2026-12-29T01:55:47.7706997+08:00
+{"ts":"2026-12-28T17:55:44.706Z","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":377.2}
+{"ts":"2026-12-28T17:55:45.083Z","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":376.4}
+{"ts":"2026-12-28T17:55:45.177Z","event":"http","method":"GET","path":"/v4/providers/s1s2.demo/events","status":200,"ms":29.7}
+{"ts":"2026-12-28T17:55:45.335Z","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":1005.3}
+{"ts":"2026-12-28T17:55:45.335Z","event":"http","method":"GET","path":"/v2/app/snapshot","status":200,"ms":1005.3}
+{"ts":"2026-12-28T17:55:45.475Z","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":392.2}
+{"ts":"2026-12-28T17:55:45.804Z","event":"http","method":"GET","path":"/v4/providers/s1s2.demo/events","status":200,"ms":15.6}
+{"ts":"2026-12-28T17:55:45.850Z","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":374.9}
+{"ts":"2026-12-28T17:55:46.228Z","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":377.8}
+{"ts":"2026-12-28T17:55:46.338Z","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":1003.6}
+{"ts":"2026-12-28T17:55:46.339Z","event":"http","method":"GET","path":"/v2/app/snapshot","status":200,"ms":1003.6}
+{"ts":"2026-12-28T17:55:46.433Z","event":"http","method":"GET","path":"/v4/providers/s1s2.demo/events","status":200,"ms":15}
+{"ts":"2026-12-28T17:55:46.606Z","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":377.7}
+{"ts":"2026-12-28T17:55:47.001Z","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":394.5}
+{"ts":"2026-12-28T17:55:47.064Z","event":"http","method":"GET","path":"/v4/providers/s1s2.demo/events","status":200,"ms":15.4}
+{"ts":"2026-12-28T17:55:47.349Z","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":1010.4}
+{"ts":"2026-12-28T17:55:47.349Z","event":"http","method":"GET","path":"/v2/app/snapshot","status":200,"ms":1010.4}
+{"ts":"2026-12-28T17:55:47.379Z","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":378.5}
+{"ts":"2026-12-28T17:55:47.693Z","event":"http","method":"GET","path":"/v4/providers/s1s2.demo/events","status":200,"ms":15.6}
+{"ts":"2026-12-28T17:55:47.771Z","event":"http","method":"GET","path":"/v4/snapshot","status":200,"ms":391.4}
+=== WCB dir ===
+
+Name                                   Length  
+----                                   ------  
+app                                            
+hubstate                                       
+hubstate-ab                                    
+hubstate-mismatch                              
+logs                                           
+native-stage                                   
+oldapp                                         
+outbox                                         
+p1fix                                          
+p4-live-backup                                 
+p4-live-stage                                  
+p4_out                                         
+p4_state                                       
+python                                         
+v4hubstate                                     
+vmtooldist                                     
+wcb                                            
+WinControlBar.appv3-no-mcp                     
+WinControlBar.before-appv3                     
+WinControlBar.before-matrix                    
+WinControlBar.before-native                    
+WinControlBar.before-theme-app                 
+WinControlBar.incomplete-framework-dep         
+app-matrix.zip                         67453028
+app-native.zip                         67724668
+app-theme-app.zip                      67414251
+app-v3-controls-ui.zip                 73083079
+app-v3-deploy.zip                      34437977
+app-v3-mcp-ui.zip                      73006179
+app-v3-selfcontained.zip               72966117
+app-v4-deploy.zip                      73063811
+build_bridge.cmd                       377     
+build_bridge.log                       632     
+build_core.cmd                         519     
+build_core.log                         1831    
+build_hook_s1probe.log                 631     
+build_hook_s1probe2.log                631     
+build_hook_s1v1.log                    631     
+build_hook_s2.log                      631     
+build_hook_s2b.log                     631     
+build_hook_s2c.log                     631     
+build_hook_s3.log                      631     
+build_hook_v2.log                      631     
+build_layout.cmd                       309     
+build_layout.log                       91      
+build_s1s2.cmd                         787     
+build_snapshot.cmd                     317     
+build_snapshot.log                     100     
+catalog.ab.json                        1169    
+catalog.valid.bak                      966     
+check_app_launch.ps1                   853     
+check_port.log                         17      
+check_port.ps1                         134     
+click.log                              0       
+click16.log                            0       
+click2.log                             0       
+click3.log                             0       
+click4.log                             0       
+clickcopy.log                          0       
+clickcopy2.log                         0       
+clickmcp.log                           0       
+clickmcp_off.log                       0       
+clickmcp_on.log                        0       
+clickr145.log                          0       
+clickr198.log                          0       
+config.app.before-native.json          2201    
+copynew.log                            18      
+copy_probe.log                         75      
+copy_probe2.log                        75      
+copy_s1v1.log                          75      
+copy_s3.log                            75      
+copy_s3.ps1                            246     
+corrupt.log                            20      
+corrupt2.log                           20      
+current.png                            221277  
+deploy_about.ps1                       2616    
+deploy_about2.ps1                      2470    
+deploy_new.log                         727     
+deploy_s1s2.ps1                        2440    
+deploy_v4.log                          297     
+deploy_v4b.log                         297     
+deploy_v4c.log                         297     
+diag.ps1                               960     
+dump_errors.ps1                        465     
+e2e_provider.py                        8203    
+events.jsonl                           726     
+guest-app.zip                          179514  
+guest_drag.ps1                         763     
+guest_hashes.ps1                       481     
+guest_shot.ps1                         566     
+hide1.log                              0       
+hide2.log                              0       
+hide3.log                              0       
+install_vmtools.cmd                    538     
+key10.log                              0       
+key16.log                              0       
+key2.log                               0       
+key3.log                               0       
+key4.log                               0       
+key5.log                               0       
+key6.log                               0       
+key7.log                               0       
+key8.log                               0       
+key9.log                               0       
+key_p1.log                             0       
+key_p1_final.log                       0       
+key_p1_final2.log                      0       
+key_probe.log                          0       
+key_probe2.log                         0       
+key_probe3.log                         0       
+key_s1v1.log                           0       
+killall.cmd                            198     
+mcp_probe.log                          347     
+mcp_probe2.log                         294     
+mcp_probe3.log                         0       
+mcp_probe_out.json                     488     
+native_probe.flag.off                  3       
+old-prov.err                           69      
+old-prov.out                           0       
+p1click.log                            0       
+p1click2.log                           0       
+p1click3.log                           0       
+p1click4.log                           0       
+p1click5.log                           0       
+p1click6.log                           0       
+p1copy.log                             0       
+p1wheel.log                            0       
+p4-live-app.zip                        67421002
+p4_mcp_probe.ps1                       16507   
+p4_uia.ps1                             2268    
+p4_uia_after-restart.txt               3996    
+p4_uia_after-restart2.txt              3996    
+p4_uia_ctl-after-click.txt             4168    
+p4_uia_ctl-after-click2.txt            3830    
+p4_uia_ctl-after-draft-off.txt         3815    
+p4_uia_ctl-after-restart.txt           3815    
+p4_uia_ctl-after-restart2.txt          3815    
+p4_uia_ctl-before-click.txt            3830    
+p4_uia_ctl-drafts-after-refresh.txt    3815    
+p4_uia_ctl-drafts-mid.txt              4168    
+p4_uia_ctl-drafts-top.txt              3815    
+p4_uia_ctl-drafts-top2.txt             3815    
+p4_uia_ctl-empty.txt                   2234    
+p4_uia_ctl-empty2.txt                  2234    
+p4_uia_draft-cancelled.txt             3985    
+p4_uia_draft-cancelled2.txt            3656    
+p4_uia_draft-dialog.txt                4802    
+p4_uia_en-actions.txt                  4409    
+p4_uia_en-actions2.txt                 4409    
+p4_uia_en-diag-off.txt                 4976    
+p4_uia_en-diag-off2.txt                4977    
+p4_uia_en-diag-on-again.txt            4646    
+p4_uia_en-diag-on2.txt                 4976    
+p4_uia_en-diag-open.txt                4976    
+p4_uia_en-diag-open2.txt               4646    
+p4_uia_en-overview.txt                 3993    
+p4_uia_en-overview2.txt                3993    
+p4_uia_en-settings-before-expand.txt   3885    
+p4_uia_en-settings-scrolled.txt        4230    
+p4_uia_en-settings-scrolled2.txt       3901    
+p4_uia_en-settings-top.txt             5023    
+p4_uia_en-settings-top2.txt            4693    
+p4_uia_en-settings.txt                 3885    
+p4_uia_en-settings2.txt                3885    
+p4_uia_en-tiles.txt                    3921    
+p4_uia_en-tiles2.txt                   3921    
+p4_uia_final-after-cc.txt              3996    
+p4_uia_final-overview.txt              3996    
+p4_uia_final-overview2.txt             3996    
+p4_uia_final-overview3.txt             3996    
+p4_uia_final-overview4.txt             3996    
+p4_uia_lang-open.txt                   7447    
+p4_uia_lang-open2.txt                  6797    
+p4_uia_lang-open3.txt                  8991    
+p4_uia_mcp-after-draft-off.txt         3551    
+p4_uia_mcp-after-draft-off2.txt        3551    
+p4_uia_mcp-after-restart-off.txt       2991    
+p4_uia_mcp-after-restart-off2.txt      2991    
+p4_uia_mcp-after-restart-readonly.txt  3551    
+p4_uia_mcp-after-restart-readonly2.txt 3551    
+p4_uia_mcp-after-restart3.txt          3656    
+p4_uia_mcp-before-draft-off.txt        3683    
+p4_uia_mcp-before-stop.txt             3551    
+p4_uia_mcp-draft-off3.txt              3656    
+p4_uia_mcp-draft-on.txt                3788    
+p4_uia_mcp-draft-on2.txt               4429    
+p4_uia_mcp-draft-on3.txt               3683    
+p4_uia_mcp-draft-on4.txt               3683    
+p4_uia_mcp-draft-on5.txt               3788    
+p4_uia_mcp-final-off-check.txt         2991    
+p4_uia_mcp-final-off.txt               2991    
+p4_uia_mcp-final-on.txt                3551    
+p4_uia_mcp-off.txt                     2991    
+p4_uia_mcp-off2.txt                    2991    
+p4_uia_mcp-on-readonly.txt             3551    
+p4_uia_mcp-on-readonly2.txt            3551    
+p4_uia_mcp-readonly-before-draft.txt   3656    
+p4_uia_mcp-stopped.txt                 2991    
+p4_uia_test.txt                        3996    
+p4_uia_zh-actions-restored.txt         4428    
+p4_uia_zh-actions-restored2.txt        4428    
+p4_uia_zh-actions.txt                  4428    
+p4_uia_zh-actions2.txt                 4428    
+p4_uia_zh-diag-open.txt                4999    
+p4_uia_zh-diag-open2.txt               4669    
+p4_uia_zh-overview.txt                 3996    
+p4_uia_zh-settings-restored.txt        4715    
+p4_uia_zh-settings-restored2.txt       4715    
+p4_uia_zh-settings-scrolled.txt        4269    
+p4_uia_zh-settings.txt                 3924    
+p4_uia_zh-settings2.txt                3924    
+pf1.log                                0       
+pf2.log                                0       
+pf3.log                                0       
+port_after_hide.log                    17      
+port_before_hide.log                   16      
+ps_out.txt                             0       
+python-embed.zip                       12499601
+r19_c1.log                             0       
+r19_click_mcp.log                      0       
+r19_click_tmp.log                      0       
+r19_draft.log                          373     
+r19_draft.ps1                          3004    
+r19_draft_out.json                     115     
+r19_list.log                           0       
+r19_list.ps1                           1271    
+rebuild_s1s2.cmd                       350     
+renderer-v2.zip                        151839  
+restore.log                            15      
+run16.log                              648     
+run_legacy_matrix.cmd                  209     
+run_p1.log                             647     
+run_p1_final.log                       648     
+run_p1_final2.log                      648     
+run_s1v1.log                           648     
+run_trace.cmd                          231     
+s16_deploy.ps1                         716     
+s17_deploy.ps1                         711     
+s1probe_run.log                        648     
+s1probe_run2.log                       648     
+s1probe_run3.log                       647     
+s2b_corrupt.ps1                        237     
+s2b_restore.ps1                        165     
+s2b_run.log                            3145    
+s2b_stop.ps1                           259     
+s2c_run.log                            3113    
+s2_key.log                             0       
+s2_key.ps1                             434     
+s2_run.log                             727     
+s2_run.ps1                             1900    
+s2_run2.log                            4579    
+s2_run3.log                            4587    
+s2_run3.ps1                            1958    
+s2_run4.log                            4579    
+s2_run5.log                            3145    
+s3_cat.log                             74      
+s3_cat.ps1                             305     
+s3_click.ps1                           485     
+s3_deploy.log                          178     
+s3_deploy.ps1                          624     
+s3_deploy2.log                         178     
+s3_deploy2.ps1                         673     
+s3_run.log                             574     
+s3_run.ps1                             1633    
+s3_run2.log                            535     
+s3_run3.log                            535     
+s3_run4.log                            648     
+s3_run5.log                            648     
+s3_run6.log                            648     
+s3_wheel.ps1                           398     
+s4_deploy.log                          297     
+s4_deploy.ps1                          709     
+s4_mcp_probe.ps1                       1990    
+s4_mcp_probe2.ps1                      1993    
+s4_run.log                             648     
+shot_out.txt                           13      
+start_backend.ps1                      1398    
+stop.log                               6       
+stop_probe.log                         6       
+stop_probe2.log                        6       
+stop_s1v1.log                          6       
+stop_s3.log                            6       
+stress.ps1                             584     
+test_oldapp.ps1                        894     
+test_s1s2.cmd                          3224    
+ui_deploy.log                          297     
+ui_deploy16.log                        297     
+upload_s1s2.zip                        146000  
+v3_layout_test.cmd                     381     
+v3_layout_test.log                     91      
+v3_layout_test2.cmd                    442     
+v4_focus.ps1                           951     
+v4_p1_probe.log                        0       
+v4_p1_probe.ps1                        2296    
+v4_p1_probe_out.json                   559     
+v4_uia_agent.txt                       6700    
+v4_uia_dump.ps1                        2904    
+v4_uia_en-controls-data-afterclick.txt 5998    
+v4_uia_en-controls-data.txt            5998    
+v4_uia_en-mcp-on.txt                   6766    
+v4_uia_en-overview.txt                 9577    
+v4_uia_en-settings.txt                 12028   
+v4_uia_p1fix.txt                       10229   
+v4_uia_p1fix_640_paneopen.txt          10024   
+v4_uia_p1fix_640_settings.txt          7113    
+v4_uia_p1fix_en_actions.txt            11189   
+v4_uia_p1fix_en_mcp.txt                5868    
+v4_uia_p1fix_en_overview.txt           9646    
+v4_uia_p1fix_en_settings.txt           8927    
+v4_uia_p1fix_en_tiles.txt              9667    
+vmtools-package.zip                    35123330
+vsdev.log                              247     
+vs_BuildTools.exe                      4472384 
+wake.log                               0       
+wcb-src.zip                            172293  
+wheel.log                              0       
+WinControlBar-Setup.exe                48177460
+WinControlBar.Hook.official.bak        408064  
+WinControlBar.Hook.pre-p3v4.dll        828416  
+WinControlBar.Hook.pre-s1s2.dll        1237504 
+WinControlBar.Hook.v2.dll              796672  
+
+
+
+
