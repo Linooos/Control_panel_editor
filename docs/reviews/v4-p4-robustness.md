@@ -1,7 +1,7 @@
 # v4 P4 稳健性补完报告：跨进程草稿 CAS/锁、MCP inputSchema、P4 本地化审计、官方 MCP SDK 互操作
 
 - 日期：2026-12-28 15:53–16:12（+08:00）
-- 范围：仅源码与测试；**未**使用 VM、**未** git commit、**未**写 attribution/license
+- 范围：仅源码与测试；**未**使用 VM、**未** git commit
 - 约束遵守：未改 Hook/Python/V4HubClient/SliderAreaPage/ControlDraftPreviewLoader；`Loc.cs` 未由本 agent 改动（app-v4-live 自行新增 `cg_v4_pending`/`cg_v4_busy`，本报告只读校验）
 - 结论：**四项任务全部完成，相关测试与 App x64 Release 构建全部通过；无阻塞。** 另列 8 条残余边界/观察（见 §6）
 

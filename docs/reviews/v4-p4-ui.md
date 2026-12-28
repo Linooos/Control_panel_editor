@@ -1,7 +1,7 @@
 # v4 P4 UI：MCP 待审草稿权限开关 + 控件组页待审草稿只读预览
 
 日期：2026-12-27（宿主本地时间，+08:00）
-范围：`src/app-v3/Views/McpPage.xaml(.cs)`、`src/app-v3/Views/SliderAreaPage.xaml(.cs)`、`src/app-v3/Views/ControlDraftPreviewLoader.cs`（新增只读加载 helper）、`src/app-v3/Services/Loc.cs`、本文件、`artifacts/*v4-p4-ui*.log`。未改 `McpRuntimeService` / `Mcp/*` / `Drafting/ControlGroupDraftStore.cs` / `Validation`；未 git commit；未写 attribution/license。
+范围：`src/app-v3/Views/McpPage.xaml(.cs)`、`src/app-v3/Views/SliderAreaPage.xaml(.cs)`、`src/app-v3/Views/ControlDraftPreviewLoader.cs`（新增只读加载 helper）、`src/app-v3/Services/Loc.cs`、本文件、`artifacts/*v4-p4-ui*.log`。未改 `McpRuntimeService` / `Mcp/*` / `Drafting/ControlGroupDraftStore.cs` / `Validation`；未 git commit。
 
 ## 1. 实现摘要
 

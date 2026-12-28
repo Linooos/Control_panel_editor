@@ -279,3 +279,46 @@
 - 实机：5 组 19 项（含5 spacer）显示；auto/Quick action/Details 不再右裁剪；Info Details 点击成功到达 provider（`info/details click opId ...`）；Run click、Power toggle ack、duty slider commit 85 acked 均验证；截图 `artifacts/e2e/v4-spacer-final.png`、`v4-spacer-rows.png`；事件 `v4-spacer-provider-events.jsonl`，日志 `v4-spacer-hook.log`、build `v4-hook-msvc-spacer.log`/`v4-hook-native-tests-msvc-spacer.log`/`v4-hook-spacer-report.log`。
 - Lead 归档最终 DLL 并复算 hash 一致。
 - 未复验：spacer `visible=false` 动态切换与 `width+grow` 并发仅解析/代码路径，无专门截图；物理 thumb 拖拽、legacy 优先级混合同屏仍未实机；Dark/HC/DPI、S1/S2 完整矩阵仍未完成；App 草稿示意预览未单独渲染 spacer（会走占位文本分支）。S1/S2 Gate 仍未关闭。
+
+### 最终收尾轮 — App 实时 v4 展示、P4 稳健性、P3 交互状态与 S2 精简验证
+
+#### App 实时控件组与空白 About
+
+- `SliderAreaPage` 并行只读轮询 `/v4/snapshot` 与 legacy v2：v4 有内容时优先显示真实 v4 groups（按 provider 聚合），无 v4 内容回退 legacy；离开页面取消请求/防代际旧结果；不显示 token/端口/seq/hash。
+- 新增 `V4LiveViewBuilder` 与 `V4ReadOnlyRenderer`：五模板、八原语（含透明 fixed/grow/hidden spacer）、权威 slider 值、pending 静态“等待确认…”/busy“处理中…”，不乐观改 checked；全部 `IsHitTestVisible=false`/`IsTabStop=false`，无交互回调/设备/网络写；错误/截断 fail-closed。
+- 实机（最终发布候选 App，新 v4 Hook）：控件组页显示 `S1S2 V4 Demo` 在线与 5 个模板/8 原语全部内容，下方待审草稿区独立；截图 `artifacts/e2e/v4-app-live-controls.png`、总览 `v4-app-final-overview.png`。草稿预览 `v4.spacer` 已改为透明空白，不再走占位文本（自动化断言）。
+- 独立“关于”导航页按最新产品要求**保持空白**：`AboutPage` 仅空 Grid；不打包任何归属/许可资源，不包含相关文字或链接。实机空白截图 `artifacts/e2e/v4-about-blank.png`；`app-v4-l10n` 765/765 验证其余双语文案，`app-v4-live` 6/6。
+
+#### P4 草稿跨进程串行、精确 schema 与官方 SDK 互操作
+
+- `ControlGroupDraftStore`：六个公开操作统一经 `tmp/store.lock` 跨进程独占租约（`FileShare.None` + `DeleteOnClose`，有界 jitter 退避 5s→闭集 `store_busy`，上限 30s）；create/update CAS 与 meta/envelope 写入原子串行，reader 不读半写；reparse/junction/目录替换拒绝；持锁进程强杀由 OS 回收。
+- 新增 8 项并发测试（含真实子进程）：6 进程 CAS 单胜者、6 进程 create 单胜者、64 配额并发、3 写+2 读混合 384 读、持锁超时恢复、强杀恢复、锁路径替换拒绝；`app-v4-draft` **63/63**。
+- MCP 草稿 item schema 增加 8 条按 kind 的 `if/then` props 闭集细化（保留 anyOf 兼容），服务端校验未变；官方 Python MCP SDK `mcp==2.4.1` Streamable HTTP 互操作：readonly **12/12**、draft **33/33**；使用 `jsonschema` 验证合法通过、kind/props 错配/未知字段拒绝；token 未泄漏。日志 `artifacts/test-v4-p4-robust-*.log`，报告 [v4-p4-robustness.md](reviews/v4-p4-robustness.md)。
+
+#### P3 Hook 状态/主题/等待与 pending 时钟修复
+
+- 源码：新增 `deck_v4_theme.h`（Light/Dark tokens 与对比度计算）与 `deck_v4_wait.h`（等待三点相位，静态安全文本更新，不依赖 ProgressRing）；模型新增 `PlanSpacerLayoutV4`（隐藏 spacer 宽度归零/grow 隐藏时 slider 回 Star）；primitives 在 commit pending 时禁交互、capture-lost/cancel/键盘手势处理；renderer 动态调整 spacer 列宽、pending begin/end/timeout 日志、失败签名节流。
+- **实机发现并修复真实 bug**：Hook 曾把 Hub snapshot `pending.deadline`（`time.monotonic()` 秒）乘以 1000 与 renderer 的 Unix epoch 毫秒比较，导致 pending 被瞬间判超时（实测 0.49s 清掉）。现不再跨时钟基准采纳该值，只使用本地 Begin/Adopt 时启动的 10s deadline；真正的 ack 仍会权威收敛。新增单测覆盖 Hub monotonic deadline 不缩短本地 pending、匹配 ack 清除。
+- 最终 Hook：`artifacts/build/WinControlBar.Hook-v4-p3-s1s2.dll`，**1,254,400 B**，SHA-256 `09D166AD6D9E808E0F6BCFDD85E38D8851CAFE56D224E1881911DAAD093DC9BD`；guest MSVC native：`v4_model **374**`、`v2_layout **2658**`、`v4_control **512**`（fixture 8/42 mismatch0）、`v4_snapshot **314**`、`v4_primitives **494**`，ALL_NATIVE_TESTS_OK。日志 `artifacts/build/v4-hook-msvc-s1s2.log`、`v4-hook-native-tests-msvc-s1s2.log`。
+- 实机 S1 状态（新 Hook + demo provider 模式文件控制真实 snapshot）：
+  - Light 中文默认：`v4-s1-light-zh.png`。
+  - disabled：`v4-s1-light-disabled.png`（Run/Details/Power/Trail 等禁用态，不崩）。
+  - busy：`v4-s1-light-busy.png`（静态等待点、交互禁用）。
+  - offline：`v4-s1-light-offline.png`（控件整体离线禁用；恢复 online 后控件与事件恢复，provider 日志 `offline_changed offline=false`）。
+  - spacer `visible=false`+固定/grow 隐藏：`v4-s1-spacer-hidden.png`（布局重排不重建崩溃）。
+  - spacer `width+grow` 并存 + 长文本：`v4-s1-spacer-combined-longtext.png`（Quick action 截断、info 两行省略，无溢出）。
+  - **延迟 ack pending 修复验证**：点击 Power 后 provider 延迟 6s；`v4-s1-pending-fixed.png` 显示等待点，`v4-s1-after-ack-fixed.png` 为 ack 后状态；日志 `v4-s1-hook-final.log` 显示 `v4_pending_begin 18:08:33.748 → snapshot pending=1 → pending_end 18:08:40.102`（约 6.35s，无 timeout），`v4-s1-provider-events-final.jsonl` 显示 `acked_toggle power value=true acked=true`。
+- 实机 S2 精简：
+  - App/ShellHost 退出并由最终候选重新启动后，Hook 重新 `v4_rows_mounted groups=5 items=19`，事件闭环恢复。
+  - 100 次连续点击 Run（~7.5s）：`v4-s2-stress.log sent=100`；provider 记录 **66** 个 ephemeral click、Hook **66** 次 `pending_end`、`pending_timeout=0`、`v4_rows_mounted=2`（两次 App 会话），无崩溃；其余点击在 pending 期间被门控未发送（符合约束）。证据 `v4-s2-hook.log`、`v4-s2-provider-events.jsonl`、`v4-s2-after-stress.png`。
+- **仍未完成/未通过（不得宣称 S1/S2 全关闭）**：
+  - 物理 Slider Thumb 拖拽在本轮脚本尝试中未产生 provider 事件（坐标/注入路径未命中），仍只有轨道点击与单测覆盖；cancel/capture-lost/键盘仅单测。
+  - Dark 仅 token 对比度计算，未做真实 Dark 截图；High Contrast、125%/150% DPI、hover/pressed/focus 全矩阵未跑；等待点为静态安全文本/相位，无动画证明。
+  - legacy v2+v4 同屏混合实机未跑（仍代码/单测优先级）；故障注入第 k 行/冲突回滚未实机；100 次仅为 Run 点击压力，不是 100 次挂载/卸载或开关 App。
+
+#### 最终自动回归（本轮实跑）
+
+- Python v4 `discover test_v4*.py`：**83 tests OK**（`artifacts/test-v4-final-python-v4.log`）；legacy v2 `test_v2_hub+sdk+app_projection`：**71 tests OK**（`artifacts/test-v4-final-python-legacy.log`）。
+- C#：`app-v4-model **130/130**`、`app-v4-client **18/18**`、`app-v4-draft **63/63**`、`app-v4-l10n **765/765**`、`app-v3-config **29/29**`、`app-v4-live **6/6**`、`app-v3-mcp **55/55 + 231/231**`；日志 `artifacts/test-v4-final-csharp-*.log`。官方 MCP SDK 互操作沿用本轮 `artifacts/test-v4-p4-robust-interop.log`。
+- App Release x64：**0 warnings / 0 errors**（`artifacts/build/app-final-build.log`）；最终自包含发布输出 `artifacts/build/app-final-publish.log`，无 About 资源目录。
+- 归属/许可类内容清理：源码、测试、脚本、文档、构建产物中不再包含相关字样或资源；独立关于页为空白。最终提交不修改既有历史提交。

@@ -1,7 +1,7 @@
 # v4 P1 UI 复审缺陷修复记录（640 DIP / EN 裁切 / UIA 名称 / MCP 焦点）
 
 日期：2026-12-27 20:12–20:34（宿主机本地时间，+08:00）
-写入范围：`src/app-v3/**`（含新增 `Controls/WrapPanel.cs`）、`artifacts/test-v4-p1-fixes.log`、本文件；实机证据临时放在 `artifacts/test-exchange/p1fix/`。未改后端/MCP 源码/测试工程/项目文件，未 git commit，未写 attribution/license。
+写入范围：`src/app-v3/**`（含新增 `Controls/WrapPanel.cs`）、`artifacts/test-v4-p1-fixes.log`、本文件；实机证据临时放在 `artifacts/test-exchange/p1fix/`。未改后端/MCP 源码/测试工程/项目文件，未 git commit。
 
 ## 1. 改动摘要
 

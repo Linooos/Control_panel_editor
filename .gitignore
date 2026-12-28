@@ -20,6 +20,11 @@ dist/**/*.pdb
 dist/**/*.lib
 dist/**/*.exp
 dist/**/*.obj
+
+# v4 release package staging (built by scripts/build-release.ps1; never commit the full package)
+dist/wincontrolbar-v4/
+dist/release-*/
+artifacts/publish-v4*/
 src/**/*.dll
 src/**/*.exe
 src/**/*.pdb
@@ -47,5 +52,7 @@ tests/app-v4-client/bin/
 tests/app-v4-client/obj/
 tests/app-v4-l10n/bin/
 tests/app-v4-l10n/obj/
+tests/app-v4-live/bin/
+tests/app-v4-live/obj/
 tests/app-v4-draft/bin/
 tests/app-v4-draft/obj/

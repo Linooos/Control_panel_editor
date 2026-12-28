@@ -2,7 +2,7 @@
 
 日期：2026-12-28（+08:00）
 
-范围：`src/app-v3/Views/SliderAreaPage.xaml.cs`、新增 `src/app-v3/Views/V4LiveViewBuilder.cs` / `V4ReadOnlyRenderer.cs`、`src/app-v3/Views/ControlDraftPreviewLoader.cs`、`src/app-v3/Services/Loc.cs`（仅新增 `cg_v4_pending`、`cg_v4_busy` 两条双语键）、新增 `tests/app-v4-live/**`、本文件、`artifacts/build/app-v4-live*.log`。未改 `V4HubClient.cs`（现有只读 GET 客户端已满足要求）、`McpPage`、`Mcp/*`、`McpRuntimeService`、`Drafting/ControlGroupDraftStore.cs` 或 Hook/Python；未运行 VM、未 git commit、未写 attribution/license。
+范围：`src/app-v3/Views/SliderAreaPage.xaml.cs`、新增 `src/app-v3/Views/V4LiveViewBuilder.cs` / `V4ReadOnlyRenderer.cs`、`src/app-v3/Views/ControlDraftPreviewLoader.cs`、`src/app-v3/Services/Loc.cs`（仅新增 `cg_v4_pending`、`cg_v4_busy` 两条双语键）、新增 `tests/app-v4-live/**`、本文件、`artifacts/build/app-v4-live*.log`。未改 `V4HubClient.cs`（现有只读 GET 客户端已满足要求）、`McpPage`、`Mcp/*`、`McpRuntimeService`、`Drafting/ControlGroupDraftStore.cs` 或 Hook/Python；未运行 VM、未 git commit。
 
 ## 1. 实现摘要
 
