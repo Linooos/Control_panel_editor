@@ -1,0 +1,14 @@
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\app-v4-live\bin\Release\net10.0-windows\AppV4LiveTests.exe
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\app-v4-live\bin\Release\net10.0-windows\AppV4LiveTests.deps.json
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\app-v4-live\bin\Release\net10.0-windows\AppV4LiveTests.runtimeconfig.json
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\app-v4-live\bin\Release\net10.0-windows\AppV4LiveTests.dll
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\app-v4-live\bin\Release\net10.0-windows\AppV4LiveTests.pdb
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\app-v4-live\obj\Release\net10.0-windows\AppV4LiveTests.GeneratedMSBuildEditorConfig.editorconfig
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\app-v4-live\obj\Release\net10.0-windows\AppV4LiveTests.AssemblyInfoInputs.cache
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\app-v4-live\obj\Release\net10.0-windows\AppV4LiveTests.AssemblyInfo.cs
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\app-v4-live\obj\Release\net10.0-windows\AppV4LiveTests.csproj.CoreCompileInputs.cache
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\app-v4-live\obj\Release\net10.0-windows\AppV4LiveTests.dll
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\app-v4-live\obj\Release\net10.0-windows\refint\AppV4LiveTests.dll
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\app-v4-live\obj\Release\net10.0-windows\AppV4LiveTests.pdb
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\app-v4-live\obj\Release\net10.0-windows\AppV4LiveTests.genruntimeconfig.cache
+D:\WindowsFiles\Users\Stainless_Kettle\Documents\GitHub\Control_panel_editor\tests\app-v4-live\obj\Release\net10.0-windows\ref\AppV4LiveTests.dll

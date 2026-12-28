@@ -17,12 +17,18 @@ namespace WinControlBar.App.Views;
 public sealed partial class SliderAreaPage : Page
 {
     private readonly V2HubClient _hub = new();
+    private readonly V4HubClient _v4Hub = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _loaded, _refreshing;
     private int _generation, _failCount;
     private DateTimeOffset _nextPoll = DateTimeOffset.MinValue;
     private string _lastSignature = "";
     private V2AppSnapshotView? _lastSnapshot;
+    private CancellationTokenSource? _pollCts;
+    private string _lastV4Signature = "";
+    private V4LiveSnapshotView? _lastV4Live;
+    private V4ControlGroupDisplay? _renderedMode;
+    private string _renderedSignature = "";
     private bool _hasError;
     private bool _draftsRefreshing;
     private int _draftsGeneration;
@@ -52,7 +58,13 @@ public sealed partial class SliderAreaPage : Page
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        _loaded = true; _generation++; _failCount = 0; _nextPoll = DateTimeOffset.MinValue; _lastSignature = "";
+        _loaded = true; _generation++; _refreshing = false; _failCount = 0; _nextPoll = DateTimeOffset.MinValue;
+        _lastSignature = ""; _lastSnapshot = null;
+        _lastV4Signature = ""; _lastV4Live = null;
+        _hasError = false; _renderedMode = null; _renderedSignature = "";
+        _pollCts?.Cancel();
+        _pollCts?.Dispose();
+        _pollCts = new CancellationTokenSource();
         _draftsGeneration++; _draftsRefreshing = false; _draftSignature = null;
         _draftState = ControlDraftLoadState.Loading; _draftItems = Array.Empty<ControlDraftPreviewItem>();
         ApplyLanguage();
@@ -63,7 +75,14 @@ public sealed partial class SliderAreaPage : Page
     }
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        _loaded = false; _generation++; _draftsGeneration++; _timer.Stop();
+        _loaded = false; _generation++; _refreshing = false; _draftsGeneration++; _timer.Stop();
+        CancellationTokenSource? cts = _pollCts;
+        _pollCts = null;
+        if (cts != null)
+        {
+            try { cts.Cancel(); } catch { }
+            cts.Dispose();
+        }
     }
     private async void OnTick(object? sender, object e)
     {
@@ -73,9 +92,13 @@ public sealed partial class SliderAreaPage : Page
     }
     private async void Retry_Click(object sender, RoutedEventArgs e)
     {
+        if (!_loaded) return;
         _failCount = 0; _nextPoll = DateTimeOffset.MinValue;
+        _lastSignature = ""; _lastSnapshot = null;
+        _lastV4Signature = ""; _lastV4Live = null;
+        _hasError = false; _renderedMode = null; _renderedSignature = "";
         ShowLoading();
-        await RefreshAsync();
+        await RefreshAsync(force: true);
         await RefreshDraftsAsync(force: true);
     }
     private async void DraftsRefresh_Click(object sender, RoutedEventArgs e)
@@ -92,14 +115,15 @@ public sealed partial class SliderAreaPage : Page
         SaDraftsTitle.Text = L("cg_drafts_title");
         SaDraftsNote.Text = L("cg_drafts_note");
         SaDraftsRefreshButton.Content = L("cg_drafts_refresh");
-        if (!_loaded && !_hasError) ShowLoading();
+        if (_lastV4Live != null || _lastSnapshot != null) RenderCurrent();
         else if (_hasError) ShowError();
-        else if (_lastSnapshot != null) RenderSnapshot(_lastSnapshot);
+        else ShowLoading();
         RenderDraftsState();
     }
     private void ShowLoading()
     {
         _hasError = false;
+        _renderedMode = null; _renderedSignature = "";
         SaStateCard.Visibility = Visibility.Visible; SaGroupsPanel.Visibility = Visibility.Collapsed;
         SaStateTitle.Text = L("cg_loading_title"); SaStateDetail.Text = L("cg_loading_detail");
         SaRetryButton.Visibility = Visibility.Collapsed;
@@ -109,11 +133,12 @@ public sealed partial class SliderAreaPage : Page
     private void ShowError()
     {
         _hasError = true;
+        _renderedMode = V4ControlGroupDisplay.Error; _renderedSignature = "";
         SaStateCard.Visibility = Visibility.Visible; SaGroupsPanel.Visibility = Visibility.Collapsed;
         SaStateTitle.Text = L("cg_error_title"); SaStateDetail.Text = L("cg_error_detail");
         SaRetryButton.Visibility = Visibility.Visible;
         SaTruncatedText.Visibility = Visibility.Collapsed; SaPreviewNote.Visibility = Visibility.Collapsed;
-        _lastSignature = "";
+        _lastSignature = ""; _lastV4Signature = "";
     }
     private void ShowEmpty()
     {
@@ -124,31 +149,148 @@ public sealed partial class SliderAreaPage : Page
         SaTruncatedText.Visibility = Visibility.Collapsed; SaPreviewNote.Visibility = Visibility.Collapsed;
     }
 
-    private async Task RefreshAsync()
+    private async Task RefreshAsync(bool force = false)
     {
-        if (_refreshing) return;
+        if (!_loaded || _refreshing) return;
+        if (!force && DateTimeOffset.UtcNow < _nextPoll) return;
         _refreshing = true;
         int gen = _generation;
+        CancellationToken ct = _pollCts?.Token ?? CancellationToken.None;
         try
         {
-            var res = await _hub.FetchAsync();
+            Task<V4HubPollResult> v4Task = _v4Hub.FetchSnapshotAsync(ct);
+            Task<V2HubPollResult> v2Task = _hub.FetchAsync(ct);
+            try { await Task.WhenAll(v4Task, v2Task); }
+            catch (OperationCanceledException) { }
             if (!_loaded || gen != _generation) return;
-            if (res.IsOk && res.Snapshot != null)
+
+            V4HubPollResult v4 = v4Task.IsCompletedSuccessfully
+                ? v4Task.Result
+                : new V4HubPollResult(V4HubViewState.Unavailable, null, "unexpected");
+            V2HubPollResult v2 = v2Task.IsCompletedSuccessfully
+                ? v2Task.Result
+                : new V2HubPollResult(V2HubViewState.Unavailable, null, "unexpected");
+            bool v4Ok = v4.IsOk && v4.Snapshot != null;
+            bool v2Ok = v2.IsOk && v2.Snapshot != null;
+
+            if (v4Ok)
             {
-                _hasError = false; _failCount = 0; _nextPoll = DateTimeOffset.UtcNow.AddSeconds(2);
-                string sig = Signature(res.Snapshot);
-                if (sig != _lastSignature) { _lastSignature = sig; _lastSnapshot = res.Snapshot; RenderSnapshot(res.Snapshot); }
-                else if (_lastSnapshot != null) SaTruncatedText.Visibility = _lastSnapshot.Truncated ? Visibility.Visible : Visibility.Collapsed;
+                V4LiveSnapshotView live = V4LiveViewBuilder.Build(v4.Snapshot);
+                string sig = V4LiveViewBuilder.ComputeSignature(live);
+                if (!string.Equals(sig, _lastV4Signature, StringComparison.Ordinal))
+                {
+                    _lastV4Signature = sig;
+                    _lastV4Live = live;
+                }
             }
-            else
+            if (v2Ok)
+            {
+                string sig = Signature(v2.Snapshot!);
+                if (!string.Equals(sig, _lastSignature, StringComparison.Ordinal))
+                {
+                    _lastSignature = sig;
+                    _lastSnapshot = v2.Snapshot;
+                }
+            }
+
+            if (!v4Ok && !v2Ok)
             {
                 _failCount++;
                 int delay = _failCount == 1 ? 2 : _failCount == 2 ? 5 : 15;
                 _nextPoll = DateTimeOffset.UtcNow.AddSeconds(delay);
-                if (_lastSnapshot == null) { _lastSnapshot = null; ShowError(); }
+                RenderIfChanged();
+                return;
+            }
+
+            _failCount = 0;
+            _nextPoll = DateTimeOffset.UtcNow.AddSeconds(1);
+            RenderIfChanged();
+        }
+        catch
+        {
+            if (_loaded && gen == _generation)
+            {
+                _failCount++;
+                int delay = _failCount == 1 ? 2 : _failCount == 2 ? 5 : 15;
+                _nextPoll = DateTimeOffset.UtcNow.AddSeconds(delay);
+                RenderIfChanged();
             }
         }
-        finally { _refreshing = false; }
+        finally
+        {
+            if (gen == _generation) _refreshing = false;
+        }
+    }
+
+    private static bool HasLegacyContent(V2AppSnapshotView snap) =>
+        snap.Providers.Count > 0 || snap.Rows.Count > 0 || snap.Tiles.Count > 0;
+
+    private V4ControlGroupDisplay CurrentDisplayMode()
+    {
+        bool liveContent = _lastV4Live is { HasContent: true };
+        bool legacyContent = _lastSnapshot != null && HasLegacyContent(_lastSnapshot);
+        return V4LiveViewBuilder.ChooseDisplay(
+            liveContent, _lastV4Live != null, legacyContent, _lastSnapshot != null);
+    }
+
+    private string CurrentDisplaySignature(V4ControlGroupDisplay mode) => mode switch
+    {
+        V4ControlGroupDisplay.Live => "v4|" + _lastV4Signature,
+        V4ControlGroupDisplay.Legacy => "v2|" + _lastSignature,
+        V4ControlGroupDisplay.Empty => "empty",
+        _ => "error"
+    };
+
+    private void RenderIfChanged()
+    {
+        V4ControlGroupDisplay mode = CurrentDisplayMode();
+        string sig = CurrentDisplaySignature(mode);
+        if (_renderedMode == mode && string.Equals(_renderedSignature, sig, StringComparison.Ordinal)) return;
+        RenderMode(mode, sig);
+    }
+
+    private void RenderCurrent()
+    {
+        V4ControlGroupDisplay mode = CurrentDisplayMode();
+        RenderMode(mode, CurrentDisplaySignature(mode));
+    }
+
+    private void RenderMode(V4ControlGroupDisplay mode, string signature)
+    {
+        switch (mode)
+        {
+            case V4ControlGroupDisplay.Live:
+                if (_lastV4Live != null) RenderV4Live(_lastV4Live);
+                break;
+            case V4ControlGroupDisplay.Legacy:
+                if (_lastSnapshot != null) RenderSnapshot(_lastSnapshot);
+                break;
+            case V4ControlGroupDisplay.Empty:
+                ShowEmpty();
+                break;
+            default:
+                ShowError();
+                break;
+        }
+        _renderedMode = mode;
+        _renderedSignature = signature;
+    }
+
+    private void RenderV4Live(V4LiveSnapshotView live)
+    {
+        SaGroupsPanel.Children.Clear();
+        if (!live.HasContent)
+        {
+            ShowEmpty();
+            return;
+        }
+        _hasError = false;
+        SaStateCard.Visibility = Visibility.Collapsed;
+        SaGroupsPanel.Visibility = Visibility.Visible;
+        SaPreviewNote.Visibility = Visibility.Visible;
+        SaTruncatedText.Visibility = live.Truncated ? Visibility.Visible : Visibility.Collapsed;
+        foreach (V4LiveProviderView provider in live.Providers)
+            SaGroupsPanel.Children.Add(V4ReadOnlyRenderer.BuildProviderCard(provider));
     }
 
     private static string Signature(V2AppSnapshotView s)
@@ -175,7 +317,7 @@ public sealed partial class SliderAreaPage : Page
     {
         _lastSnapshot = snap; _hasError = false;
         SaGroupsPanel.Children.Clear();
-        if (snap.Providers.Count == 0 && snap.Rows.Count == 0 && snap.Tiles.Count == 0)
+        if (!HasLegacyContent(snap))
         {
             ShowEmpty();
             return;
@@ -449,19 +591,19 @@ public sealed partial class SliderAreaPage : Page
 
     private FrameworkElement? BuildDraftItem(ControlDraftItem item)
     {
-        ControlPropsV4 p = item.Props;
-        if (!p.EffectiveVisible) return null;
-        switch (item.Kind)
+        ControlDraftPreviewNode node = ControlDraftPreviewModel.Describe(item);
+        if (!node.Visible) return null;
+        ControlPropsV4 p = node.Props;
+        switch (node.Kind)
         {
-            case "v4.slider": return BuildDraftSlider(p);
-            case "v4.icon": return BuildDraftIcon(p);
-            case "v4.text": return BuildDraftText(p);
-            case "v4.button":
-            case "v4.state_button":
-            case "v4.split_state_button":
-                return BuildDraftButton(item.Kind, p);
-            case "v4.slider_trailing_button":
-                return BuildDraftTrailingButton(p);
+            case ControlDraftPreviewKind.Slider: return BuildDraftSlider(p);
+            case ControlDraftPreviewKind.Icon: return BuildDraftIcon(p);
+            case ControlDraftPreviewKind.Text: return BuildDraftText(p);
+            case ControlDraftPreviewKind.Button: return BuildDraftButton("v4.button", p);
+            case ControlDraftPreviewKind.StateButton: return BuildDraftButton("v4.state_button", p);
+            case ControlDraftPreviewKind.SplitButton: return BuildDraftButton("v4.split_state_button", p);
+            case ControlDraftPreviewKind.TrailingButton: return BuildDraftTrailingButton(p);
+            case ControlDraftPreviewKind.Spacer: return BuildDraftSpacer(node);
             default:
                 return new TextBlock
                 {
@@ -469,6 +611,41 @@ public sealed partial class SliderAreaPage : Page
                     IsHitTestVisible = false, IsTabStop = false
                 };
         }
+    }
+
+    private static FrameworkElement BuildDraftSpacer(ControlDraftPreviewNode node)
+    {
+        var blank = new Border
+        {
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            Height = 1,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            IsHitTestVisible = false,
+            IsTabStop = false
+        };
+        double width = Math.Clamp(node.SpacerWidth, 0, 480);
+        if (node.SpacerGrow)
+        {
+            if (width > 0) blank.MinWidth = width;
+            var grid = new Grid
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                MinHeight = 1,
+                IsHitTestVisible = false,
+                IsTabStop = false
+            };
+            grid.ColumnDefinitions.Add(new ColumnDefinition
+            {
+                Width = new GridLength(1, GridUnitType.Star)
+            });
+            Grid.SetColumn(blank, 0);
+            grid.Children.Add(blank);
+            return grid;
+        }
+        blank.Width = width;
+        blank.MinWidth = width;
+        blank.HorizontalAlignment = HorizontalAlignment.Left;
+        return blank;
     }
 
     private FrameworkElement BuildDraftSlider(ControlPropsV4 p)

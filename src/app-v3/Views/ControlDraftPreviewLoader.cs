@@ -23,6 +23,75 @@ internal enum ControlDraftLoadState
     Error
 }
 
+/// <summary>Read-only visual classification for a stored draft item.</summary>
+internal enum ControlDraftPreviewKind
+{
+    Unsupported,
+    Slider,
+    Icon,
+    Text,
+    Button,
+    StateButton,
+    SplitButton,
+    TrailingButton,
+    Spacer
+}
+
+internal sealed class ControlDraftPreviewNode
+{
+    public ControlDraftPreviewKind Kind { get; init; }
+    public ControlPropsV4 Props { get; init; } = new();
+    public bool Visible { get; init; }
+    public double SpacerWidth { get; init; }
+    public bool SpacerGrow { get; init; }
+    public bool IsSpacer => Kind == ControlDraftPreviewKind.Spacer;
+}
+
+/// <summary>
+/// Maps a validated draft item to its static preview shape. v4.spacer is a
+/// blank layout node (fixed width or grow), never an "unsupported" placeholder,
+/// and carries no text of its own.
+/// </summary>
+internal static class ControlDraftPreviewModel
+{
+    public static ControlDraftPreviewNode Describe(ControlDraftItem item)
+    {
+        ControlPropsV4 props = item.Props ?? new ControlPropsV4();
+        ControlDraftPreviewKind kind = item.Kind switch
+        {
+            "v4.slider" => ControlDraftPreviewKind.Slider,
+            "v4.icon" => ControlDraftPreviewKind.Icon,
+            "v4.text" => ControlDraftPreviewKind.Text,
+            "v4.button" => ControlDraftPreviewKind.Button,
+            "v4.state_button" => ControlDraftPreviewKind.StateButton,
+            "v4.split_state_button" => ControlDraftPreviewKind.SplitButton,
+            "v4.slider_trailing_button" => ControlDraftPreviewKind.TrailingButton,
+            "v4.spacer" => ControlDraftPreviewKind.Spacer,
+            _ => ControlDraftPreviewKind.Unsupported
+        };
+        if (kind == ControlDraftPreviewKind.Spacer)
+        {
+            double width = props.Width is double raw && double.IsFinite(raw)
+                ? Math.Clamp(raw, 0, 480)
+                : 0;
+            return new ControlDraftPreviewNode
+            {
+                Kind = kind,
+                Props = props,
+                Visible = props.EffectiveVisible,
+                SpacerWidth = width,
+                SpacerGrow = props.EffectiveGrow
+            };
+        }
+        return new ControlDraftPreviewNode
+        {
+            Kind = kind,
+            Props = props,
+            Visible = props.EffectiveVisible
+        };
+    }
+}
+
 internal sealed class ControlDraftLoadResult
 {
     public ControlDraftLoadState State { get; init; }

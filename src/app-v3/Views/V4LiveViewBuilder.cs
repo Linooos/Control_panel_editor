@@ -1,0 +1,335 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using WinControlBar.App.Services;
+using WinControlBar.App.Validation;
+
+namespace WinControlBar.App.Views;
+
+/// <summary>Which source the control-group page should present right now.</summary>
+public enum V4ControlGroupDisplay
+{
+    Live,
+    Legacy,
+    Empty,
+    Error
+}
+
+/// <summary>Read-only, UI-agnostic view data for one v4 snapshot.</summary>
+public sealed class V4LiveSnapshotView
+{
+    public bool Truncated { get; init; }
+    public IReadOnlyList<V4LiveProviderView> Providers { get; init; } = Array.Empty<V4LiveProviderView>();
+    public bool HasContent => Providers.Count > 0;
+}
+
+public sealed class V4LiveProviderView
+{
+    public string Title { get; init; } = "";
+    public bool Online { get; init; }
+    public int Order { get; init; }
+    public IReadOnlyList<V4LiveGroupView> Groups { get; init; } = Array.Empty<V4LiveGroupView>();
+}
+
+public sealed class V4LiveGroupView
+{
+    public string Title { get; init; } = "";
+    public string Template { get; init; } = "";
+    public IReadOnlyList<V4LiveItemView> Items { get; init; } = Array.Empty<V4LiveItemView>();
+}
+
+/// <summary>
+/// One preview primitive. Authoritative values are kept separate from pending
+/// intent: pending is only a waiting marker, never a replacement for checked
+/// or slider value/unit.
+/// </summary>
+public sealed class V4LiveItemView
+{
+    public string Id { get; init; } = "";
+    public string Slot { get; init; } = "";
+    public string Kind { get; init; } = "";
+    public V4PropsView Props { get; init; } = new();
+    public bool Visible { get; init; }
+    public bool HasPending { get; init; }
+    public V4PendingView? Pending { get; init; }
+    public bool AuthoritativeChecked { get; init; }
+    public double? AuthoritativeSliderValue { get; init; }
+    public string AuthoritativeSliderText { get; init; } = "";
+    public double SpacerWidth { get; init; }
+    public bool SpacerGrow { get; init; }
+    public bool IsSpacer => Kind == "v4.spacer";
+    public bool IsBusy => Props.EffectiveBusy;
+}
+
+/// <summary>
+/// Builds a fail-closed, read-only view model from an already validated
+/// snapshot. No network, device, command or event behavior lives here.
+/// Malformed provider/group/item DTOs are skipped instead of crashing the page.
+/// </summary>
+public static class V4LiveViewBuilder
+{
+    public const string TemplateSliderRow = "v4.slider_row";
+    public const string TemplateSliderWithState = "v4.slider_with_state";
+    public const string TemplateActionTile = "v4.action_tile";
+    public const string TemplateSplitTile = "v4.split_tile";
+    public const string TemplateInfoRow = "v4.info_row";
+
+    private static readonly Regex ItemIdRegex = new(@"\A[a-z][a-z0-9_.-]{0,47}\z", RegexOptions.CultureInvariant);
+
+    private sealed record SlotRule(string Slot, bool Required, string[] Kinds);
+
+    private static SlotRule Rule(string slot, bool required, params string[] kinds) =>
+        new(slot, required, kinds);
+
+    private static readonly IReadOnlyDictionary<string, SlotRule[]> TemplateRules =
+        new Dictionary<string, SlotRule[]>(StringComparer.Ordinal)
+        {
+            [TemplateSliderRow] = new[]
+            {
+                Rule("main", true, "v4.slider"),
+                Rule("lead", false, "v4.icon"),
+                Rule("trail", false, "v4.slider_trailing_button"),
+                Rule("value", false, "v4.text"),
+                Rule("spacer", false, "v4.spacer"),
+            },
+            [TemplateSliderWithState] = new[]
+            {
+                Rule("main", true, "v4.slider"),
+                Rule("state", true, "v4.state_button"),
+                Rule("lead", false, "v4.icon"),
+                Rule("value", false, "v4.text"),
+                Rule("spacer", false, "v4.spacer"),
+            },
+            [TemplateActionTile] = new[]
+            {
+                Rule("action", true, "v4.button", "v4.state_button"),
+                Rule("badge", false, "v4.icon"),
+                Rule("label", false, "v4.text"),
+                Rule("spacer", false, "v4.spacer"),
+            },
+            [TemplateSplitTile] = new[]
+            {
+                Rule("action", true, "v4.split_state_button"),
+                Rule("badge", false, "v4.icon"),
+                Rule("label", false, "v4.text"),
+                Rule("spacer", false, "v4.spacer"),
+            },
+            [TemplateInfoRow] = new[]
+            {
+                Rule("lead", true, "v4.icon"),
+                Rule("text", true, "v4.text"),
+                Rule("action", false, "v4.button"),
+                Rule("spacer", false, "v4.spacer"),
+            },
+        };
+
+    public static V4LiveSnapshotView Build(V4SnapshotView? snapshot)
+    {
+        if (snapshot == null) return new V4LiveSnapshotView();
+
+        IReadOnlyList<V4ProviderView> sourceProviders =
+            snapshot.Providers ?? Array.Empty<V4ProviderView>();
+        var providers = new List<V4LiveProviderView>(sourceProviders.Count);
+        foreach (V4ProviderView? provider in sourceProviders)
+        {
+            if (provider == null) continue;
+            var groups = new List<V4LiveGroupView>();
+            IReadOnlyList<V4GroupView> sourceGroups =
+                provider.Groups ?? Array.Empty<V4GroupView>();
+            foreach (V4GroupView? group in sourceGroups)
+            {
+                try
+                {
+                    V4LiveGroupView? built = BuildGroup(group);
+                    if (built != null) groups.Add(built);
+                }
+                catch
+                {
+                    // Fail closed: one bad group never takes down the page.
+                }
+            }
+            providers.Add(new V4LiveProviderView
+            {
+                Title = provider.Title ?? "",
+                Online = provider.Online,
+                Order = provider.Order,
+                Groups = groups.AsReadOnly(),
+            });
+        }
+
+        List<V4LiveProviderView> ordered = providers
+            .OrderBy(p => p.Order)
+            .ThenBy(p => string.IsNullOrWhiteSpace(p.Title) ? "" : p.Title,
+                StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+        return new V4LiveSnapshotView
+        {
+            Truncated = snapshot.Truncated,
+            Providers = ordered.AsReadOnly(),
+        };
+    }
+
+    /// <summary>
+    /// Stable visual signature. It intentionally excludes seq/stateRev/tokens
+    /// so polling only rebuilds the page when displayed data changes.
+    /// </summary>
+    public static string ComputeSignature(V4LiveSnapshotView? view) =>
+        view == null ? "" : JsonSerializer.Serialize(view);
+
+    /// <summary>
+    /// v4 live controls win whenever the latest usable live snapshot has any
+    /// provider. Otherwise legacy v2 remains the compatibility fallback.
+    /// </summary>
+    public static V4ControlGroupDisplay ChooseDisplay(
+        bool hasLiveContent,
+        bool hasAnyLiveSnapshot,
+        bool hasLegacyContent,
+        bool hasAnyLegacySnapshot)
+    {
+        if (hasLiveContent) return V4ControlGroupDisplay.Live;
+        if (hasLegacyContent) return V4ControlGroupDisplay.Legacy;
+        if (hasAnyLiveSnapshot || hasAnyLegacySnapshot) return V4ControlGroupDisplay.Empty;
+        return V4ControlGroupDisplay.Error;
+    }
+
+    private static V4LiveGroupView? BuildGroup(V4GroupView? group)
+    {
+        if (group == null || string.IsNullOrEmpty(group.Template)) return null;
+        if (!TemplateRules.TryGetValue(group.Template, out SlotRule[]? rules) || rules == null) return null;
+        IReadOnlyList<V4ItemView> sourceItems =
+            group.Items ?? Array.Empty<V4ItemView>();
+        if (sourceItems.Count == 0 || sourceItems.Count > ControlV4Validator.MaxItemsPerGroup) return null;
+
+        var bySlot = new Dictionary<string, V4ItemView>(StringComparer.Ordinal);
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (V4ItemView? item in sourceItems)
+        {
+            if (item == null) return null;
+            string id = item.Id ?? "";
+            string slot = item.Slot ?? "";
+            string kind = item.Kind ?? "";
+            if (!ItemIdRegex.IsMatch(id) || !ids.Add(id)) return null;
+            SlotRule? rule = rules.FirstOrDefault(r => r.Slot == slot);
+            if (rule == null || Array.IndexOf(rule.Kinds, kind) < 0) return null;
+            if (!bySlot.TryAdd(slot, item)) return null;
+        }
+        foreach (SlotRule rule in rules)
+        {
+            if (rule.Required && !bySlot.ContainsKey(rule.Slot)) return null;
+        }
+
+        var builtItems = new List<V4LiveItemView>(sourceItems.Count);
+        foreach (V4ItemView item in sourceItems)
+        {
+            V4LiveItemView? built = BuildItem(item);
+            if (built == null) return null;
+            builtItems.Add(built);
+        }
+        return new V4LiveGroupView
+        {
+            Title = group.Title ?? "",
+            Template = group.Template,
+            Items = builtItems.AsReadOnly(),
+        };
+    }
+
+    private static V4LiveItemView? BuildItem(V4ItemView? item)
+    {
+        if (item == null) return null;
+        string kind = item.Kind ?? "";
+        V4PropsView props = item.Props ?? new V4PropsView();
+        double spacerWidth = 0;
+        bool spacerGrow = false;
+        bool checkedNow = props.Checked == true;
+        double? sliderValue = null;
+        string sliderText = "";
+
+        if (kind == "v4.spacer")
+        {
+            double width = props.EffectiveWidth;
+            bool grow = props.EffectiveGrow;
+            if (!double.IsFinite(width) || width < 0 || width > 480) return null;
+            if (!grow && width <= 0) return null;
+            spacerWidth = width;
+            spacerGrow = grow;
+        }
+        else if (kind == "v4.slider")
+        {
+            if (props.Min is not double min || props.Max is not double max ||
+                props.Step is not double step || props.Value is not double value)
+            {
+                return null;
+            }
+            if (!IsBoundedFinite(min) || !IsBoundedFinite(max) ||
+                !IsBoundedFinite(step) || !IsBoundedFinite(value))
+            {
+                return null;
+            }
+            if (!(min < max) || step <= 0 || value < min || value > max) return null;
+            double ratio = (value - min) / step;
+            if (!double.IsFinite(ratio) || Math.Abs(ratio - Math.Round(ratio)) > 1e-9) return null;
+            sliderValue = value;
+            sliderText = FormatNumber(value) + (props.Unit ?? "");
+        }
+
+        if (item.Pending != null)
+        {
+            V4PendingView pending = item.Pending;
+            if (!double.IsFinite(pending.Deadline)) return null;
+            if (pending.Type == "commit")
+            {
+                if (kind != "v4.slider" || pending.DesiredValue is not double desired ||
+                    !double.IsFinite(desired))
+                {
+                    return null;
+                }
+                if (props.Min is not double min || props.Max is not double max ||
+                    props.Step is not double step || desired < min || desired > max || step <= 0)
+                {
+                    return null;
+                }
+                double pendingRatio = (desired - min) / step;
+                if (!double.IsFinite(pendingRatio) ||
+                    Math.Abs(pendingRatio - Math.Round(pendingRatio)) > 1e-9)
+                {
+                    return null;
+                }
+            }
+            else if (pending.Type == "toggle")
+            {
+                if (kind is not ("v4.state_button" or "v4.split_state_button" or "v4.slider_trailing_button"))
+                    return null;
+                if (kind == "v4.slider_trailing_button" && props.Mode != "toggle") return null;
+                if (pending.DesiredToggle is not bool) return null;
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        return new V4LiveItemView
+        {
+            Id = item.Id ?? "",
+            Slot = item.Slot ?? "",
+            Kind = kind,
+            Props = props,
+            Visible = props.EffectiveVisible,
+            HasPending = item.Pending != null,
+            Pending = item.Pending,
+            AuthoritativeChecked = checkedNow,
+            AuthoritativeSliderValue = sliderValue,
+            AuthoritativeSliderText = sliderText,
+            SpacerWidth = spacerWidth,
+            SpacerGrow = spacerGrow,
+        };
+    }
+
+    private static bool IsBoundedFinite(double value) =>
+        double.IsFinite(value) && Math.Abs(value) <= ControlV4Validator.MaxAbsNumber;
+
+    private static string FormatNumber(double value) =>
+        Math.Abs(value - Math.Round(value)) < 0.000001
+            ? ((long)Math.Round(value)).ToString(CultureInfo.InvariantCulture)
+            : value.ToString("0.##", CultureInfo.InvariantCulture);
+}
