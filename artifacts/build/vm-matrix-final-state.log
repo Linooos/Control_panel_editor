@@ -1,0 +1,62 @@
+=== final state 2026-12-28T20:10:27.3813356+08:00 ===
+--- processes ---
+
+
+ProcessId    : 2496
+Name         : ShellHost.exe
+SessionId    : 1
+CreationDate : 2026/12/28 19:54:38
+CommandLine  : "C:\Windows\System32\ShellHost.exe"
+
+ProcessId    : 5124
+Name         : python.exe
+SessionId    : 1
+CreationDate : 2026/12/28 19:54:40
+CommandLine  : "C:\WCB\python\python.exe" -m deckhub2 --state-dir C:\WCB\v4hubstate --catalog-file C:\WCB\app\renderer\catalog.json 
+
+ProcessId    : 6656
+Name         : python.exe
+SessionId    : 1
+CreationDate : 2026/12/28 19:54:43
+CommandLine  : "C:\WCB\python\python.exe" C:\WCB\wcb\artifacts\v4_demo_s1s2.py --lang zh 
+
+ProcessId    : 1124
+Name         : WinControlBar.exe
+SessionId    : 1
+CreationDate : 2026/12/28 19:55:00
+CommandLine  : "C:\Program Files\WinControlBar\WinControlBar.exe" 
+
+
+
+
+--- installed hashes ---
+WinControlBar.exe 5111FAD87EC8DB0D84FF6BCC045B67BF09C4460E26DD82A1896863A08DB6A101 553472
+WinControlBar.dll 3FB10D0B4596A7C77ECE47AB8BF0FBB88D5DBB148A597EC2168A0D62D5F5AD2B 990720
+WinControlBar.Hook.dll 49EB17580829BFF908A7B7E7248C32C2848A9A1ACD86BB6420F4EE3B3B60E9C2 1255936
+resources.pri 8FAE24D1A25EBAB09097CF8FCE046A96CEC3C226CA45D44876B0C9817C9B6EC1 1357456
+--- theme ---
+AppsUseLightTheme=1 SystemUsesLightTheme=1
+HighContrastFlags=126
+HighContrastScheme=
+--- DPI ---
+AppliedDPI=96
+--- app config projection ---
+enabled=True language=zh-CN maxVisibleRows=5
+--- hook counts ---
+v4_rows_mounted=55
+v4_unmounted_legacy_priority=2
+v4_renderer_stopped_config_disabled=21
+v2_rows_built=2
+--- hook last 12 ---
+[20:03:22.233] v4_rows_mounted groups=5 items=19 pending=0 insertRow=1 hostW=358.000000 theme=2
+[20:03:23.156] Reloaded config.json (brightnessMode=off, orderCount=7)
+[20:03:23.156] OuterScrollMetrics: tiles=7 rows=3/3 extH=288.0 vpH=288.0 contentH=288.0 innerSv=0 fits1=1
+[20:03:23.165] FooterButtons placed at leftOffset=8.0 (count=1)
+[20:03:23.251] v4_host_ready sgRow=1 width=358.000000 contentLeft=17.000000 contentWidth=324.000000 sgX=0.000000 sgW=358.000000 sliderX=56.000000 sliderW=244.000000 gvX=17.000000 gvW=324.000000 geometry=root_grid_view
+[20:03:23.254] v4_rows_mounted groups=5 items=19 pending=0 insertRow=1 hostW=358.000000 theme=2
+[20:07:06.946] v4_event_queued type=toggle provider=s1s2.demo group=fan item=trail opId=o9c0x748865:1
+[20:07:06.946] v4_pending_begin item=fan.trail type=toggle opId=o9c0x748865:1
+[20:07:07.196] v4_snapshot_seq seq=8 groups=5 items=19 pending=0 truncated=0
+[20:07:07.345] v4_pending_end item=fan.trail
+[20:09:49.690] v4_host_ready sgRow=1 width=358.000000 contentLeft=17.000000 contentWidth=324.000000 sgX=0.000000 sgW=358.000000 sliderX=56.000000 sliderW=244.000000 gvX=17.000000 gvW=324.000000 geometry=root_grid_view
+[20:09:49.690] v4_rows_mounted groups=5 items=19 pending=0 insertRow=1 hostW=358.000000 theme=1
