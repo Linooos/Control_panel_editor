@@ -1,0 +1,14 @@
+﻿PASS loc.v4_live_keys_bilingual
+PASS loc.v4_edge_draft_copy_bilingual
+PASS live.view_model_templates_primitives_spacer_pending
+PASS live.fail_closed_and_legacy_fallback_selection
+PASS live.boundaries_all_bad_duplicates_props_pending
+PASS live.source_readonly_and_render_contract
+PASS live.source_theme_readability_and_tile_bounds
+PASS live.source_no_write_device_process_network_calls
+PASS live.source_ui_copy_audit_and_about_blank
+PASS draft.loader_spacer_blank_and_other_primitives
+PASS draft.source_spacer_no_placeholder
+PASS draft.loader_fail_closed_states_and_corruption
+PASS draft.loader_permission_denied_fail_closed
+SUMMARY: 13 passed, 0 failed, 13 total

@@ -327,10 +327,12 @@ Provider 发布 `checked:false, enabled:true, busy:false`。用户点击后原�
 | App `SliderAreaPage` 内部状态卡/预览 | 重做为用户控件组页 |
 | MCP loopback/DPAPI/session/默认关闭/只读 | 保留安全基础；页面与工具面按 v4 收缩 |
 | MCP Draft `custom_control_*` Python 草稿工具 | 默认隐藏/退役，不再扩写 |
-| `CustomControlStore/Installer/RuntimeProbe/ManagedRuntime/RuntimeService` 等 M2 | 冻结为实验代码，不接主 UI；后续决定归档/删除 |
-| `CustomControlsPage`“已批准的控件” | 暂缓，退出主导航 |
+| `CustomControlStore/Installer/RuntimeProbe/ManagedRuntime/RuntimeService` 等 M2 | P5 已按 ADR 0006 从当前工作树移除；历史仅由版本历史保留，不再编译/引用，不读/不迁移旧数据 |
+| `CustomControlsPage`“已批准的控件” | P5 已移除页面、导航与专属文案；当前方向为 v4 声明式草稿与只读预览 |
 | `docs/spec/custom-control-v3.md` 的 Python 执行/审批/运行部分 | 被本方向取代；历史保留，不再作为实施指引 |
 | `docs/TEST-REPORT-v3.md` | 继续作为历史实测证据账本；新阶段追加新证据 |
+
+> P5 更新（2026-12-28）：按 [ADR 0006](adr/0006-retire-frozen-m2-python-controls.md) 退役并删除冻结 M2 控件运行时、旧控件页、`controls-sdk/` 与 `controls-launcher.py`；legacy v2 与 v4 声明式草稿/只读预览路径保持不变。详见 [P5 报告](reviews/v4-p5-m2-retirement.md)。
 
 ---
 

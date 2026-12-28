@@ -322,3 +322,16 @@
 - C#：`app-v4-model **130/130**`、`app-v4-client **18/18**`、`app-v4-draft **63/63**`、`app-v4-l10n **765/765**`、`app-v3-config **29/29**`、`app-v4-live **6/6**`、`app-v3-mcp **55/55 + 231/231**`；日志 `artifacts/test-v4-final-csharp-*.log`。官方 MCP SDK 互操作沿用本轮 `artifacts/test-v4-p4-robust-interop.log`。
 - App Release x64：**0 warnings / 0 errors**（`artifacts/build/app-final-build.log`）；最终自包含发布输出 `artifacts/build/app-final-publish.log`，无 About 资源目录。
 - 关于页按要求保持空白；相关附加资源与字样已从源码、测试、脚本、文档与构建产物移除。最终提交不修改既有历史提交。
+
+## P5 — 退役冻结 M2 控件运行时源码
+
+- 决策：新增 [ADR 0006](adr/0006-retire-frozen-m2-python-controls.md)，M2 控件页面/Python 运行时/安装审批/受管进程/launcher/SDK 从当前工作树移除，历史仅通过版本历史保留；v4 声明式草稿与只读预览为唯一方向，不重新引入审批/安装/运行 Python 后端的当前能力；未来统一管理器/真实后端另案 ADR。
+- 删除 17 个文件（3,228 行、139,574 字节）：`Views/CustomControlsPage.xaml(.cs)`、`Controls/ControlInstaller.cs`、`ControlRuntimeProbe.cs`、`CustomControlRuntimeService.cs`、`CustomControlStore.cs`、`ManagedControlRuntime.cs`、`controls-sdk/`（9 文件）与 `controls-launcher.py`；保留 `Controls/WrapPanel.cs` 及 v4 正常代码。
+- 清理：`WinControlBar.App.csproj` 移除旧页面的 `Page Remove`/`Compile Remove`；`Loc.cs` 移除仅旧 M2 使用的 23 对文案键（`nav_customcontrols`、`controls_*`）；`mcp_legacy_*` 无残留键。`App.xaml.cs`、`McpRuntimeService`、`V2McpBackend`、Draft store、`V4HubClient`、MCP 工具语义、About 页面与发布脚本未改。
+- 引用扫描：活动 `src/` 对已删除类型/页面/SDK/launcher 与旧文案键命中 0；`tests/app-v3-mcp` 负向断言字符串与 `scripts/verify-release.ps1` 禁用 leaf 模式按预期保留；构建 DLL 无旧类型名，构建输出无 `controls` 目录。证据 [p5-ref-scan.log](../artifacts/build/p5-ref-scan.log)。
+- 实跑（Review 详见 [v4-p5-m2-retirement.md](reviews/v4-p5-m2-retirement.md)）：
+  - `app-v4-live` **13/13**、`app-v4-client` **18/18**、`app-v4-l10n` **1377/1377**（删除旧键后减少 46 项检查）、`app-v3-mcp` **55/55 + 231/231**、`app-v3-config` **29/29**、`app-v4-model` **130/130**。
+  - `app-v4-draft` 最终 **63/63**；初跑及首次复跑曾各出现 1 次既有 `concurrency.multiprocess_readers_never_observe_partial_update` 瞬时 `store_io_error`（62/63），随后连续 3 次 63/63；未改 Draft store，保留失败日志并列为既有稳定性风险。
+  - 附加 Python 回归：legacy v2 **71 tests OK**、v4 **83 tests OK**。
+  - App Release x64 构建 **0 warnings / 0 errors**。日志均位于 `artifacts/build/p5-*.log`。
+- 残余：历史 `docs/TEST-REPORT-v3.md` 与旧评审仍记载 M2 名称（历史证据，非活动引用）；旧用户本机 M2 数据不读取、不迁移、不自动删除；未做 VM/真机或重新发布。

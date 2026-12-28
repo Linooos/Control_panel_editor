@@ -1,0 +1,131 @@
+﻿PASS valid.all_compiled_templates_and_primitives
+PASS spacer.valid_width_grow_defaults_and_all_templates
+PASS spacer.invalid_props_semantics_and_slots
+PASS typed.minimal_slider_defaults
+PASS typed.trailing_moreEnabled_default
+PASS json.duplicate_key_top_level
+PASS json.duplicate_key_nested_reports_key_path
+PASS json.duplicate_key_after_escape_decode
+PASS json.nan_literal
+PASS json.infinity_literal
+PASS json.negative_infinity_literal
+PASS json.invalid_utf8
+PASS json.utf8_bom_rejected
+PASS json.bad_syntax_variants
+PASS json.depth16_boundary_allowed_then_schema_checked
+PASS json.depth17_scalar
+PASS json.depth18_like_reference
+PASS json.empty_arrays_nested18
+PASS json.very_deep_fails_closed_without_overflow
+PASS json.group_frame_limit_plus_one
+PASS json.group_frame_limit_exact_is_not_size_error
+PASS json.catalog_limit_plus_one
+PASS json.catalog_exact_limit_valid_padding
+PASS json.string_overload_rejects_lone_surrogate
+PASS group.unknown_fields
+PASS group.missing_fields
+PASS group.ids_and_stateRev
+PASS item.ids_slots_kind_ackOpId
+PASS item.stateRev_max_long_valid
+PASS item.ackOpId_valid_charset
+PASS text.title_rejects_controls_and_bidi
+PASS text.title_length_limit_codepoints
+PASS text.surrogate_pair_counts_as_one_scalar
+PASS text.lone_surrogate_escape_rejected_as_text
+PASS text.automationName_newline_and_limit
+PASS text.text_allows_only_lf_inside_text_prop
+PASS text.statusText_and_unit_limits
+PASS glyph.allowed_and_invalid
+PASS button.requires_label_or_glyph
+PASS bool.strict_no_numeric_masquerade
+PASS enum.status_variant_and_errorCode
+PASS slider.reference_bad_vectors
+PASS slider.missing_required_numeric_fields
+PASS slider.nonfinite_and_overflow_numeric_values
+PASS slider.boundaries_and_decimal_quantization
+PASS slider.subnormal_step_fails_closed
+PASS slider.quantization_ratio_tolerance
+PASS template.unknown_invalid_slot_and_invalid_kind
+PASS template.missing_and_duplicate_slots_ids
+PASS template.item_cardinality
+PASS template.groups_count_duplicate_and_empty
+PASS api.validate_groups_and_item_jsonElement
+PASS trailing.mode_and_checked_rules
+PASS text_and_icon.props_rules
+PASS props.unknown_field_precedes_known_type_checks
+PASS events.valid_all_types
+PASS events.reference_invalid_vectors
+PASS events.type_and_shape_errors
+PASS events.ids_opid_gesture_and_extra_fields
+PASS events.numeric_value_rules
+PASS catalog.valid_minimal_and_full
+PASS catalog.closed_fields_and_version
+PASS catalog.primitive_table_rules
+PASS catalog.template_table_rules
+PASS catalog.narrowing_and_duplicate_primitive_entries_allowed
+PASS fixture.header
+PASS fixture.catalog
+PASS fixture.validGroups[0]
+PASS fixture.validGroups[1]
+PASS fixture.validGroups[2]
+PASS fixture.validGroups[3]
+PASS fixture.validGroups[4]
+PASS fixture.validGroups[5]
+PASS fixture.validGroups[6]
+PASS fixture.validGroups[7]
+PASS fixture.invalidGroups[0] unknown group field
+PASS fixture.invalidGroups[1] missing template
+PASS fixture.invalidGroups[2] dangerous style prop
+PASS fixture.invalidGroups[3] dangerous script prop
+PASS fixture.invalidGroups[4] uppercase id
+PASS fixture.invalidGroups[5] newline title
+PASS fixture.invalidGroups[6] bidi title
+PASS fixture.invalidGroups[7] long title
+PASS fixture.invalidGroups[8] negative stateRev
+PASS fixture.invalidGroups[9] bool stateRev
+PASS fixture.invalidGroups[10] bad ackOpId
+PASS fixture.invalidGroups[11] bool masquerade
+PASS fixture.invalidGroups[12] min not lt max
+PASS fixture.invalidGroups[13] zero step
+PASS fixture.invalidGroups[14] not quantized
+PASS fixture.invalidGroups[15] tab automation
+PASS fixture.invalidGroups[16] unknown template
+PASS fixture.invalidGroups[17] unknown slot
+PASS fixture.invalidGroups[18] wrong slot kind
+PASS fixture.invalidGroups[19] duplicate slot
+PASS fixture.invalidGroups[20] extra slot
+PASS fixture.invalidGroups[21] missing required state
+PASS fixture.invalidGroups[22] toggle trailing missing checked
+PASS fixture.invalidGroups[23] click trailing checked
+PASS fixture.invalidGroups[24] bad glyph
+PASS fixture.invalidGroups[25] bad status enum
+PASS fixture.invalidGroups[26] bad error code
+PASS fixture.invalidGroups[27] CR in text
+PASS fixture.invalidGroups[28] too many items
+PASS fixture.invalidGroups[29] spacer negative width
+PASS fixture.invalidGroups[30] spacer width above max
+PASS fixture.invalidGroups[31] spacer width zero grow false
+PASS fixture.invalidGroups[32] spacer empty props
+PASS fixture.invalidGroups[33] spacer grow not bool
+PASS fixture.invalidGroups[34] spacer width bool
+PASS fixture.invalidGroups[35] spacer width string
+PASS fixture.invalidGroups[36] spacer grow string
+PASS fixture.invalidGroups[37] spacer glyph prop
+PASS fixture.invalidGroups[38] spacer enabled prop
+PASS fixture.invalidGroups[39] spacer in main slot
+PASS fixture.invalidGroups[40] spacer in action slot
+PASS fixture.invalidGroups[41] spacer duplicate slot
+PASS fixture.validEvents[0]
+PASS fixture.validEvents[1]
+PASS fixture.validEvents[2]
+PASS fixture.validEvents[3]
+PASS fixture.validEvents[4]
+PASS fixture.invalidEvents[0] toggle int value
+PASS fixture.invalidEvents[1] toggle missing value
+PASS fixture.invalidEvents[2] click extra value
+PASS fixture.invalidEvents[3] change opId extra
+PASS fixture.invalidEvents[4] apply change
+PASS fixture.invalidEvents[5] commit missing opId
+PASS fixture.invalidEvents[6] bad event type
+PASS fixture.invalidEvents[7] bad version
+SUMMARY: 130 passed, 0 failed, 130 total
