@@ -23,9 +23,11 @@ internal static class V4ReadOnlyRenderer
     private static string L(string key) => Loc.T(key);
 
     /// <summary>
-    /// Resolves a theme resource when available. A missing resource leaves the
-    /// element's default theme styling in place instead of embedding a
-    /// hard-coded light color that would break Dark / High Contrast.
+    /// Resolves a theme resource when available. The returned Brush is a
+    /// snapshot of the currently active theme, not a live ThemeResource
+    /// reference, so callers must rebuild after ActualThemeChanged rather than
+    /// cache it. A missing resource leaves the element's default theme styling
+    /// in place instead of embedding a hard-coded light color.
     /// </summary>
     private static Brush? ThemeBrush(string key)
     {

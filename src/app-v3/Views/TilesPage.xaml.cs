@@ -11,6 +11,7 @@ namespace WinControlBar.App.Views;
 public sealed partial class TilesPage : Page
 {
     private bool _initializing;
+    private bool _themeSubscribed;
     private List<KnownTileInfo> _tiles = new();
     private (bool okHl, bool okVcp, bool okGamma)? _lastProbe;
 
@@ -23,6 +24,11 @@ public sealed partial class TilesPage : Page
 
     private void TilesPage_Loaded(object sender, RoutedEventArgs e)
     {
+        if (!_themeSubscribed)
+        {
+            ActualThemeChanged += TilesPage_ActualThemeChanged;
+            _themeSubscribed = true;
+        }
         Loc.LanguageChanged += OnLanguageChanged;
         ApplyLanguage();
         Populate();
@@ -30,7 +36,19 @@ public sealed partial class TilesPage : Page
 
     private void TilesPage_Unloaded(object sender, RoutedEventArgs e)
     {
+        if (_themeSubscribed)
+        {
+            ActualThemeChanged -= TilesPage_ActualThemeChanged;
+            _themeSubscribed = false;
+        }
         Loc.LanguageChanged -= OnLanguageChanged;
+    }
+
+    private void TilesPage_ActualThemeChanged(FrameworkElement sender, object args)
+    {
+        // These cards carry explicit Brush values captured from application
+        // resources; rebuild them so the new theme's brushes are resolved.
+        RenderTileList();
     }
 
     private void OnLanguageChanged() => DispatcherQueue.TryEnqueue(() =>

@@ -26,6 +26,7 @@ internal static class Program
         Run("live.boundaries_all_bad_duplicates_props_pending", TestLiveBoundaries);
         Run("live.source_readonly_and_render_contract", TestLiveSourceContracts);
         Run("live.source_theme_readability_and_tile_bounds", TestLiveThemeAndReadability);
+        Run("live.source_theme_runtime_refresh_and_no_brush_cache", TestThemeRuntimeRefresh);
         Run("live.source_no_write_device_process_network_calls", TestSourceSafety);
         Run("live.source_ui_copy_audit_and_about_blank", TestUiCopyAndAbout);
         Run("draft.loader_spacer_blank_and_other_primitives", TestDraftLoaderAndModel);
@@ -1014,6 +1015,105 @@ internal static class Program
             "page hosts live cards in the stretchable vertical panel");
     }
 
+    private static void TestThemeRuntimeRefresh()
+    {
+        string slider = ReadSource("src/app-v3/Views/SliderAreaPage.xaml.cs");
+        string sliderLoaded = ExtractMethodBody(slider, "private void OnLoaded(");
+        string sliderUnloaded = ExtractMethodBody(slider, "private void OnUnloaded(");
+        Check(sliderLoaded.Length > 0 &&
+              sliderLoaded.Contains("ActualThemeChanged += OnActualThemeChanged;", StringComparison.Ordinal),
+            "SliderAreaPage subscribes to ActualThemeChanged when loaded");
+        Check(sliderUnloaded.Length > 0 &&
+              sliderUnloaded.Contains("ActualThemeChanged -= OnActualThemeChanged;", StringComparison.Ordinal),
+            "SliderAreaPage unsubscribes from ActualThemeChanged when unloaded");
+        string sliderThemeChanged = ExtractMethodBody(slider, "private void OnActualThemeChanged(");
+        Check(sliderThemeChanged.Contains("RefreshThemedContent()", StringComparison.Ordinal),
+            "SliderAreaPage ActualThemeChanged forces a themed rebuild");
+        string sliderRefresh = ExtractMethodBody(slider, "private void RefreshThemedContent()");
+        Check(sliderRefresh.Contains("_renderedMode = null;", StringComparison.Ordinal) &&
+              sliderRefresh.Contains("_renderedSignature = \"\";", StringComparison.Ordinal) &&
+              sliderRefresh.Contains("RenderCurrentState()", StringComparison.Ordinal),
+            "SliderAreaPage clears render dedupe state and rerenders current state");
+        string sliderState = ExtractMethodBody(slider, "private void RenderCurrentState()");
+        Check(sliderState.Contains("RenderCurrent()", StringComparison.Ordinal) &&
+              sliderState.Contains("RenderDraftsState()", StringComparison.Ordinal) &&
+              sliderState.Contains("_renderedTheme = ActualTheme;", StringComparison.Ordinal),
+            "SliderAreaPage rebuilds live/legacy and draft cards from the new theme");
+        string sliderEnsure = ExtractMethodBody(slider, "private void EnsureThemeFresh()");
+        Check(sliderEnsure.Contains("_renderedTheme != ActualTheme", StringComparison.Ordinal) &&
+              sliderEnsure.Contains("RefreshThemedContent()", StringComparison.Ordinal),
+            "SliderAreaPage compares ActualTheme to catch a missed theme event");
+        string sliderTick = ExtractMethodBody(slider, "private async void OnTick(");
+        Check(sliderTick.Contains("EnsureThemeFresh();", StringComparison.Ordinal),
+            "SliderAreaPage checks theme freshness on each poll tick");
+        Check(!Regex.IsMatch(slider, @"static\s+(?:readonly\s+)?(?:Brush|SolidColorBrush)\??\s+\w+\s*[;=]"),
+            "SliderAreaPage keeps no static Brush cache across rebuilds");
+
+        string tiles = ReadSource("src/app-v3/Views/TilesPage.xaml.cs");
+        Check(ExtractMethodBody(tiles, "private void TilesPage_Loaded(")
+                  .Contains("ActualThemeChanged += TilesPage_ActualThemeChanged;", StringComparison.Ordinal) &&
+              ExtractMethodBody(tiles, "private void TilesPage_Unloaded(")
+                  .Contains("ActualThemeChanged -= TilesPage_ActualThemeChanged;", StringComparison.Ordinal),
+            "TilesPage subscribes and unsubscribes ActualThemeChanged with its load lifecycle");
+        Check(ExtractMethodBody(tiles, "private void TilesPage_ActualThemeChanged(")
+                  .Contains("RenderTileList();", StringComparison.Ordinal),
+            "TilesPage rebuilds explicit-brush tile cards when the theme changes");
+
+        string overview = ReadSource("src/app-v3/Views/OverviewPage.xaml.cs");
+        Check(ExtractMethodBody(overview, "private void OverviewPage_Loaded(")
+                  .Contains("ActualThemeChanged += OverviewPage_ActualThemeChanged;", StringComparison.Ordinal) &&
+              ExtractMethodBody(overview, "private void OverviewPage_Unloaded(")
+                  .Contains("ActualThemeChanged -= OverviewPage_ActualThemeChanged;", StringComparison.Ordinal),
+            "OverviewPage subscribes and unsubscribes ActualThemeChanged with its load lifecycle");
+        string overviewThemeChanged = ExtractMethodBody(overview, "private void OverviewPage_ActualThemeChanged(");
+        Check(overviewThemeChanged.Contains("RefreshStatus();", StringComparison.Ordinal) &&
+              overviewThemeChanged.Contains("BuildPreview();", StringComparison.Ordinal),
+            "OverviewPage refreshes status dot and preview brushes on theme change");
+        Check(overview.Contains("SystemFillColorSuccessBrush", StringComparison.Ordinal) &&
+              overview.Contains("SystemFillColorCautionBrush", StringComparison.Ordinal) &&
+              !overview.Contains("Colors.LimeGreen", StringComparison.Ordinal) &&
+              !overview.Contains("Colors.Orange", StringComparison.Ordinal),
+            "OverviewPage status colors resolve from theme resources instead of fixed colors");
+
+        string actions = ReadSource("src/app-v3/Views/CustomActionsPage.xaml.cs");
+        Check(ExtractMethodBody(actions, "private void CustomActionsPage_Loaded(")
+                  .Contains("ActualThemeChanged += CustomActionsPage_ActualThemeChanged;", StringComparison.Ordinal) &&
+              ExtractMethodBody(actions, "private void CustomActionsPage_Unloaded(")
+                  .Contains("ActualThemeChanged -= CustomActionsPage_ActualThemeChanged;", StringComparison.Ordinal),
+            "CustomActionsPage subscribes and unsubscribes ActualThemeChanged with its load lifecycle");
+        Check(ExtractMethodBody(actions, "private void CustomActionsPage_ActualThemeChanged(")
+                  .Contains("Populate();", StringComparison.Ordinal),
+            "CustomActionsPage rebuilds cards and theme-specific icons on theme change");
+
+        foreach (string file in new[]
+                 {
+                     "src/app-v3/Views/SettingsPage.xaml.cs",
+                     "src/app-v3/Views/McpPage.xaml.cs",
+                 })
+        {
+            string src = ReadSource(file);
+            Check(!Regex.IsMatch(src, @"\.(?:Foreground|Background|BorderBrush|Fill)\s*=") &&
+                  !src.Contains("ThemeBrush(", StringComparison.Ordinal),
+                file + " has no code-behind theme brush snapshots; XAML ThemeResource refreshes itself");
+        }
+
+        string renderer = ReadSource("src/app-v3/Views/V4ReadOnlyRenderer.cs");
+        Check(!Regex.IsMatch(renderer, @"static\s+(?:readonly\s+)?(?:Brush|SolidColorBrush)\??\s+\w+\s*[;=]") &&
+              !Regex.IsMatch(renderer, @"Dictionary\s*<[^>]*Brush"),
+            "V4ReadOnlyRenderer keeps no static Brush cache");
+        string themeBrush = ExtractMethodBody(renderer, "private static Brush? ThemeBrush(");
+        Check(themeBrush.Contains("Application.Current.Resources.TryGetValue(key, out object value)", StringComparison.Ordinal) &&
+              themeBrush.Contains("return brush;", StringComparison.Ordinal),
+            "V4ReadOnlyRenderer resolves each themed Brush during each rebuild");
+
+        string aboutXaml = ReadSource("src/app-v3/Views/AboutPage.xaml");
+        string aboutCode = ReadSource("src/app-v3/Views/AboutPage.xaml.cs");
+        Check(aboutXaml.Contains("<Grid x:Name=\"AboutRoot\" />", StringComparison.Ordinal) &&
+              !aboutCode.Contains("ActualTheme", StringComparison.Ordinal) &&
+              !aboutCode.Contains("ThemeBrush", StringComparison.Ordinal),
+            "AboutPage remains the empty theme-neutral root grid");
+    }
+
     private static void TestSourceSafety()
     {
         string[] pureFiles =
@@ -1082,10 +1182,10 @@ internal static class Program
             "page only invokes the two read-only snapshot fetches");
         Check(page.Contains("if (gen == _draftsGeneration) _draftsRefreshing = false;", StringComparison.Ordinal),
             "stale draft refresh generation cannot clear a newer page refresh guard");
-        var subscriptions = Regex.Matches(page, @"\b(?:Loaded|Unloaded|_timer\.Tick)\s*\+=");
-        Check(subscriptions.Count == 3 &&
-              Regex.Matches(page, @"\+=").Count == 3,
-            "page subscribes only to Loaded/Unloaded/timer.Tick (plus two XAML chrome clicks)");
+        var subscriptions = Regex.Matches(page, @"\b(?:Loaded|Unloaded|_timer\.Tick|ActualThemeChanged)\s*\+=");
+        Check(subscriptions.Count == 4 &&
+              Regex.Matches(page, @"\+=").Count == 4,
+            "page subscribes only to Loaded/Unloaded/timer.Tick/ActualThemeChanged (plus two XAML chrome clicks)");
         Check(!page.Contains("StateRev", StringComparison.Ordinal) &&
               !page.Contains("AckOpId", StringComparison.Ordinal) &&
               !page.Contains(".Seq", StringComparison.Ordinal) &&

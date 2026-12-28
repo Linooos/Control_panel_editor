@@ -58,7 +58,7 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Ellipse x:Name="StatusDot" Width="10" Height="10" Fill="Gray" VerticalAlignment="Center" />
+                            <Ellipse x:Name="StatusDot" Width="10" Height="10" Fill="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" Spacing="2">
                                 <TextBlock x:Name="OvEngineTitleText" Text="底层注入引擎状态" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                 <TextBlock x:Name="StatusText" Text="正在检测..." FontSize="12"

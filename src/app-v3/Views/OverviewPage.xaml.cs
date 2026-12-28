@@ -30,6 +30,7 @@ public sealed partial class OverviewPage : Page
     private bool _initializing;
     private bool _isCompactLayout;
     private bool _savingOrder;
+    private bool _themeSubscribed;
 
     public OverviewPage()
     {
@@ -37,11 +38,15 @@ public sealed partial class OverviewPage : Page
         PreviewGridView.ItemsSource = _previewItems;
         Loaded += OverviewPage_Loaded;
         Unloaded += OverviewPage_Unloaded;
-        ActualThemeChanged += (_, _) => BuildPreview();
     }
 
     private void OverviewPage_Loaded(object sender, RoutedEventArgs e)
     {
+        if (!_themeSubscribed)
+        {
+            ActualThemeChanged += OverviewPage_ActualThemeChanged;
+            _themeSubscribed = true;
+        }
         App.Injector.StatusChanged += OnInjectorStatusChanged;
         App.Config.ConfigChanged += OnConfigChanged;
         Loc.LanguageChanged += OnLanguageChanged;
@@ -52,9 +57,22 @@ public sealed partial class OverviewPage : Page
 
     private void OverviewPage_Unloaded(object sender, RoutedEventArgs e)
     {
+        if (_themeSubscribed)
+        {
+            ActualThemeChanged -= OverviewPage_ActualThemeChanged;
+            _themeSubscribed = false;
+        }
         App.Injector.StatusChanged -= OnInjectorStatusChanged;
         App.Config.ConfigChanged -= OnConfigChanged;
         Loc.LanguageChanged -= OnLanguageChanged;
+    }
+
+    private void OverviewPage_ActualThemeChanged(FrameworkElement sender, object args)
+    {
+        // Both the status dot and the programmatic preview tiles hold local
+        // Brush values; resolve them again from the new theme.
+        RefreshStatus();
+        BuildPreview();
     }
 
     private void OnLanguageChanged() => DispatcherQueue.TryEnqueue(() =>
@@ -166,7 +184,10 @@ public sealed partial class OverviewPage : Page
     private void RefreshStatus()
     {
         StatusText.Text = App.Injector.StatusMessage;
-        StatusDot.Fill = new SolidColorBrush(App.Injector.IsConnected ? Colors.LimeGreen : Colors.Orange);
+        string key = App.Injector.IsConnected ? "SystemFillColorSuccessBrush" : "SystemFillColorCautionBrush";
+        StatusDot.Fill = Application.Current.Resources.TryGetValue(key, out object value) && value is Brush brush
+            ? brush
+            : new SolidColorBrush(Colors.Gray);
     }
 
     private void RefreshUI()

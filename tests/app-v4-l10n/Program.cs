@@ -473,6 +473,8 @@ string[] DefaultIds = { "screenshot", "lock", "screenoff", "taskmgr" };
         "SliderAreaPage.xaml", "SliderAreaPage.xaml.cs", "V4LiveViewBuilder.cs",
         "V4ReadOnlyRenderer.cs", "ControlDraftPreviewLoader.cs", "AboutPage.xaml",
         "AboutPage.xaml.cs", "McpPage.xaml", "McpPage.xaml.cs",
+        "TilesPage.xaml.cs", "OverviewPage.xaml.cs", "CustomActionsPage.xaml.cs",
+        "SettingsPage.xaml.cs",
     };
     bool HasCjkAny(string s) => s.Any(c => (c >= '\u3400' && c <= '\u9fff') ||
                                            (c >= '\u3000' && c <= '\u303f') ||
@@ -540,6 +542,71 @@ string[] DefaultIds = { "screenshot", "lock", "screenoff", "taskmgr" };
         Check(!aboutCode.Contains(forbidden, StringComparison.OrdinalIgnoreCase),
             "edge about: code-behind has no " + forbidden);
     }
+}
+
+// ---------- 13. Runtime theme-switch refresh contract ----------
+{
+    string repoRoot = FindRepoRoot();
+    string ThemePath(params string[] parts) => Path.Combine(new[] { repoRoot }.Concat(parts).ToArray());
+    string Slider = File.ReadAllText(ThemePath("src", "app-v3", "Views", "SliderAreaPage.xaml.cs"));
+    string Tiles = File.ReadAllText(ThemePath("src", "app-v3", "Views", "TilesPage.xaml.cs"));
+    string Overview = File.ReadAllText(ThemePath("src", "app-v3", "Views", "OverviewPage.xaml.cs"));
+    string Actions = File.ReadAllText(ThemePath("src", "app-v3", "Views", "CustomActionsPage.xaml.cs"));
+    string Renderer = File.ReadAllText(ThemePath("src", "app-v3", "Views", "V4ReadOnlyRenderer.cs"));
+
+    Check(Slider.Contains("ActualThemeChanged += OnActualThemeChanged;", StringComparison.Ordinal) &&
+          Slider.Contains("ActualThemeChanged -= OnActualThemeChanged;", StringComparison.Ordinal),
+        "theme l10n: SliderAreaPage subscribes and unsubscribes ActualThemeChanged");
+    Check(Slider.Contains("_renderedMode = null;", StringComparison.Ordinal) &&
+          Slider.Contains("_renderedSignature = \"\";", StringComparison.Ordinal) &&
+          Slider.Contains("RefreshThemedContent()", StringComparison.Ordinal) &&
+          Slider.Contains("RenderDraftsState();", StringComparison.Ordinal),
+        "theme l10n: SliderAreaPage clears rendered signature and rebuilds cards/drafts");
+    Check(Tiles.Contains("ActualThemeChanged += TilesPage_ActualThemeChanged;", StringComparison.Ordinal) &&
+          Tiles.Contains("ActualThemeChanged -= TilesPage_ActualThemeChanged;", StringComparison.Ordinal) &&
+          Tiles.Contains("RenderTileList();", StringComparison.Ordinal),
+        "theme l10n: TilesPage refreshes explicit-brush cards with theme lifecycle");
+    Check(Overview.Contains("ActualThemeChanged += OverviewPage_ActualThemeChanged;", StringComparison.Ordinal) &&
+          Overview.Contains("ActualThemeChanged -= OverviewPage_ActualThemeChanged;", StringComparison.Ordinal) &&
+          Overview.Contains("RefreshStatus();", StringComparison.Ordinal),
+        "theme l10n: OverviewPage refreshes preview and status colors with theme lifecycle");
+    Check(Actions.Contains("ActualThemeChanged += CustomActionsPage_ActualThemeChanged;", StringComparison.Ordinal) &&
+          Actions.Contains("ActualThemeChanged -= CustomActionsPage_ActualThemeChanged;", StringComparison.Ordinal) &&
+          Actions.Contains("Populate();", StringComparison.Ordinal),
+        "theme l10n: CustomActionsPage refreshes themed cards/icons with theme lifecycle");
+
+    Check(!Regex.IsMatch(Renderer, @"static\s+(?:readonly\s+)?(?:Brush|SolidColorBrush)\??\s+\w+\s*[;=]") &&
+          !Regex.IsMatch(Renderer, @"Dictionary\s*<[^>]*Brush") &&
+          Renderer.Contains("Application.Current.Resources.TryGetValue(key, out object value)", StringComparison.Ordinal),
+        "theme l10n: renderer resolves resources per rebuild and keeps no static Brush cache");
+
+    string[] themeXaml =
+    {
+        "SliderAreaPage.xaml", "TilesPage.xaml", "OverviewPage.xaml", "CustomActionsPage.xaml",
+        "SettingsPage.xaml", "McpPage.xaml", "AboutPage.xaml", "MainWindow.xaml",
+    };
+    foreach (string name in themeXaml)
+    {
+        string path = ThemePath("src", "app-v3", "Views", name);
+        if (!File.Exists(path)) path = ThemePath("src", "app-v3", name);
+        Check(File.Exists(path), "theme l10n: XAML exists: " + name);
+        if (!File.Exists(path)) continue;
+        string xaml = File.ReadAllText(path);
+        Check(!Regex.IsMatch(xaml, @"#[0-9A-Fa-f]{6,8}\b"), "theme l10n: no hard-coded hex color in " + name);
+        foreach (Match m in Regex.Matches(xaml, @"\b(?:Foreground|Background|BorderBrush|Fill|Stroke)=""([^""]*)"""))
+        {
+            string value = m.Groups[1].Value;
+            Check(value.StartsWith("{", StringComparison.Ordinal) || value == "Transparent",
+                $"theme l10n: {name} explicit color must use ThemeResource/binding/Transparent: {m.Value}");
+        }
+    }
+
+    string aboutXaml = File.ReadAllText(ThemePath("src", "app-v3", "Views", "AboutPage.xaml"));
+    string aboutCode = File.ReadAllText(ThemePath("src", "app-v3", "Views", "AboutPage.xaml.cs"));
+    Check(aboutXaml.Contains("<Grid x:Name=\"AboutRoot\" />", StringComparison.Ordinal) &&
+          !aboutCode.Contains("ThemeBrush", StringComparison.Ordinal) &&
+          !aboutCode.Contains("ActualTheme", StringComparison.Ordinal),
+        "theme l10n: AboutPage remains blank and theme-neutral");
 }
 
 Console.WriteLine($"v4 P1 l10n: {checks - failures.Count}/{checks} checks passed");

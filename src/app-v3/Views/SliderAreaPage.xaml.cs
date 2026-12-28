@@ -29,6 +29,8 @@ public sealed partial class SliderAreaPage : Page
     private V4LiveSnapshotView? _lastV4Live;
     private V4ControlGroupDisplay? _renderedMode;
     private string _renderedSignature = "";
+    private ElementTheme? _renderedTheme;
+    private bool _themeSubscribed;
     private bool _hasError;
     private bool _draftsRefreshing;
     private int _draftsGeneration;
@@ -61,7 +63,12 @@ public sealed partial class SliderAreaPage : Page
         _loaded = true; _generation++; _refreshing = false; _failCount = 0; _nextPoll = DateTimeOffset.MinValue;
         _lastSignature = ""; _lastSnapshot = null;
         _lastV4Signature = ""; _lastV4Live = null;
-        _hasError = false; _renderedMode = null; _renderedSignature = "";
+        _hasError = false; _renderedMode = null; _renderedSignature = ""; _renderedTheme = null;
+        if (!_themeSubscribed)
+        {
+            ActualThemeChanged += OnActualThemeChanged;
+            _themeSubscribed = true;
+        }
         _pollCts?.Cancel();
         _pollCts?.Dispose();
         _pollCts = new CancellationTokenSource();
@@ -75,6 +82,12 @@ public sealed partial class SliderAreaPage : Page
     }
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        if (_themeSubscribed)
+        {
+            ActualThemeChanged -= OnActualThemeChanged;
+            _themeSubscribed = false;
+        }
+        _renderedTheme = null;
         _loaded = false; _generation++; _refreshing = false; _draftsGeneration++; _timer.Stop();
         CancellationTokenSource? cts = _pollCts;
         _pollCts = null;
@@ -86,9 +99,36 @@ public sealed partial class SliderAreaPage : Page
     }
     private async void OnTick(object? sender, object e)
     {
+        EnsureThemeFresh();
         if (!_loaded || _refreshing || DateTimeOffset.UtcNow < _nextPoll) return;
         await RefreshAsync();
         if (_loaded) await RefreshDraftsAsync(force: false);
+    }
+    private void OnActualThemeChanged(FrameworkElement sender, object args)
+    {
+        if (_loaded) RefreshThemedContent();
+    }
+    private void EnsureThemeFresh()
+    {
+        if (_loaded && _renderedTheme != ActualTheme) RefreshThemedContent();
+    }
+    private void RefreshThemedContent()
+    {
+        if (!_loaded) return;
+        // Programmatic brush lookups are one-time snapshots, not ThemeResource
+        // references. Drop the dedupe state and rebuild live/legacy cards and
+        // draft cards so every explicit Brush is resolved in the new theme.
+        _renderedMode = null;
+        _renderedSignature = "";
+        RenderCurrentState();
+    }
+    private void RenderCurrentState()
+    {
+        if (_lastV4Live != null || _lastSnapshot != null) RenderCurrent();
+        else if (_hasError) ShowError();
+        else ShowLoading();
+        RenderDraftsState();
+        _renderedTheme = ActualTheme;
     }
     private async void Retry_Click(object sender, RoutedEventArgs e)
     {
@@ -115,10 +155,7 @@ public sealed partial class SliderAreaPage : Page
         SaDraftsTitle.Text = L("cg_drafts_title");
         SaDraftsNote.Text = L("cg_drafts_note");
         SaDraftsRefreshButton.Content = L("cg_drafts_refresh");
-        if (_lastV4Live != null || _lastSnapshot != null) RenderCurrent();
-        else if (_hasError) ShowError();
-        else ShowLoading();
-        RenderDraftsState();
+        RenderCurrentState();
     }
     private void ShowLoading()
     {
@@ -243,6 +280,7 @@ public sealed partial class SliderAreaPage : Page
 
     private void RenderIfChanged()
     {
+        EnsureThemeFresh();
         V4ControlGroupDisplay mode = CurrentDisplayMode();
         string sig = CurrentDisplaySignature(mode);
         if (_renderedMode == mode && string.Equals(_renderedSignature, sig, StringComparison.Ordinal)) return;

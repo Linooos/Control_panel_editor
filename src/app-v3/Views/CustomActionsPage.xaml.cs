@@ -17,17 +17,22 @@ public sealed partial class CustomActionsPage : Page
     private static DataTemplate? _glyphItemTemplate;
     private static ItemsPanelTemplate? _glyphPanelTemplate;
     private static Style? _glyphItemStyle;
+    private bool _themeSubscribed;
 
     public CustomActionsPage()
     {
         InitializeComponent();
         Loaded += CustomActionsPage_Loaded;
         Unloaded += CustomActionsPage_Unloaded;
-        ActualThemeChanged += (_, _) => Populate();
     }
 
     private void CustomActionsPage_Loaded(object sender, RoutedEventArgs e)
     {
+        if (!_themeSubscribed)
+        {
+            ActualThemeChanged += CustomActionsPage_ActualThemeChanged;
+            _themeSubscribed = true;
+        }
         Loc.LanguageChanged += OnLanguageChanged;
         ApplyLanguage();
         Populate();
@@ -35,7 +40,19 @@ public sealed partial class CustomActionsPage : Page
 
     private void CustomActionsPage_Unloaded(object sender, RoutedEventArgs e)
     {
+        if (_themeSubscribed)
+        {
+            ActualThemeChanged -= CustomActionsPage_ActualThemeChanged;
+            _themeSubscribed = false;
+        }
         Loc.LanguageChanged -= OnLanguageChanged;
+    }
+
+    private void CustomActionsPage_ActualThemeChanged(FrameworkElement sender, object args)
+    {
+        // Cards, icon boxes and icon elements use explicit theme brush and
+        // light/dark icon selections; rebuild them for the new ActualTheme.
+        Populate();
     }
 
     private void OnLanguageChanged() => DispatcherQueue.TryEnqueue(() =>
