@@ -88,18 +88,39 @@ function Get-FirstMatch([string]$Text, [string]$Pattern, [string]$Description) {
 
 function Invoke-Capture {
     param([string]$FilePath, [string[]]$Arguments, [string]$WorkingDirectory = $RepoRoot)
-    $old = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
-    Push-Location -LiteralPath $WorkingDirectory
+    # Windows GUI subsystem executables (WinControlBar.Hub.exe) do not block
+    # PowerShell's call operator and produce no captured stdout there. Always
+    # spawn through Process with redirected pipes and wait for exit so both
+    # console tools and the WinExe Hub return their real exit code and output.
+    $quoted = @($Arguments | ForEach-Object {
+        $arg = [string]$_
+        if ($arg -match '[\s"]') { '"' + ($arg -replace '"', '\"') + '"' } else { $arg }
+    })
+    $psi = [System.Diagnostics.ProcessStartInfo]::new()
+    $psi.FileName = $FilePath
+    $psi.Arguments = ($quoted -join ' ')
+    $psi.WorkingDirectory = $WorkingDirectory
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    $proc = [System.Diagnostics.Process]::new()
+    $proc.StartInfo = $psi
     try {
-        $out = @(& $FilePath @Arguments 2>$null)
-        $code = $LASTEXITCODE
+        [void]$proc.Start()
+        $outTask = $proc.StandardOutput.ReadToEndAsync()
+        $errTask = $proc.StandardError.ReadToEndAsync()
+        if (-not $proc.WaitForExit(30000)) {
+            try { $proc.Kill() } catch { }
+            throw ('Timed out waiting for ' + $FilePath)
+        }
+        [void]$proc.WaitForExit()
+        $out = $outTask.GetAwaiter().GetResult()
+        [void]$errTask.GetAwaiter().GetResult()
+        return [pscustomobject]@{ ExitCode = $proc.ExitCode; Text = $out.Trim() }
     } finally {
-        Pop-Location
-        $ErrorActionPreference = $old
+        $proc.Dispose()
     }
-    $text = (($out | ForEach-Object { [string]$_ }) -join "`n").Trim()
-    return [pscustomobject]@{ ExitCode = $code; Text = $text }
 }
 
 function Invoke-NativeLogged {
