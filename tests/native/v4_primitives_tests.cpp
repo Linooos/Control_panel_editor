@@ -21,6 +21,8 @@
 #include <string_view>
 #include <vector>
 
+#include "../../src/renderer-v2/Hook/deck_v4_theme.h"
+
 namespace wcbv4::detail {
 
 struct PropsTestView {
@@ -60,6 +62,10 @@ bool ValidPlainTextForTest(std::string_view s, std::size_t max_scalars, bool all
                            bool allow_lf);
 std::string BuiltinOpIdForTest();
 std::string BuiltinGestureIdForTest();
+unsigned WaitPhaseForTickForTest(std::uint64_t tick_ms);
+std::string WaitMarkTextForPhaseForTest(unsigned phase);
+int CaptureLostDecisionForTest(bool dragging, bool pointer_down, bool still_in_contact,
+                               bool dirty, bool interactive);
 
 } // namespace wcbv4::detail
 
@@ -406,6 +412,115 @@ static void TestIds() {
     CHECK(ops.front().rfind("v4op:", 0) == 0);
 }
 
+static void TestPendingAnimationHelpers() {
+    using wcbv4::detail::CaptureLostDecisionForTest;
+    using wcbv4::detail::WaitMarkTextForPhaseForTest;
+    using wcbv4::detail::WaitPhaseForTickForTest;
+
+    // Phase advances every 300 ms and cycles 0,1,2,0.
+    CHECK(WaitPhaseForTickForTest(0) == 0);
+    CHECK(WaitPhaseForTickForTest(299) == 0);
+    CHECK(WaitPhaseForTickForTest(300) == 1);
+    CHECK(WaitPhaseForTickForTest(599) == 1);
+    CHECK(WaitPhaseForTickForTest(600) == 2);
+    CHECK(WaitPhaseForTickForTest(900) == 0);
+    CHECK(WaitPhaseForTickForTest(1234567) ==
+          static_cast<unsigned>((1234567ULL / 300ULL) % 3ULL));
+
+    // Wait mark text cycles through 1, 2, 3 bullets (UTF-8 U+2022) and wraps;
+    // every phase differs from the next so each tick produces visible motion.
+    const std::string one = WaitMarkTextForPhaseForTest(0);
+    const std::string two = WaitMarkTextForPhaseForTest(1);
+    const std::string three = WaitMarkTextForPhaseForTest(2);
+    CHECK(one == "\xE2\x80\xA2");
+    CHECK(two == "\xE2\x80\xA2\xE2\x80\xA2");
+    CHECK(three == "\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2");
+    CHECK(one != two && two != three && three != one);
+    CHECK(WaitMarkTextForPhaseForTest(3) == one);
+    CHECK(WaitMarkTextForPhaseForTest(4) == two);
+    CHECK(WaitMarkTextForPhaseForTest(999999) == WaitMarkTextForPhaseForTest(999999 % 3));
+
+    // Capture-lost decision table:
+    // 0 = Ignore, 1 = Commit, 2 = Restore.
+    CHECK(CaptureLostDecisionForTest(false, false, false, true, true) == 0); // no gesture
+    CHECK(CaptureLostDecisionForTest(true, false, false, true, true) == 0);  // keyboard gesture
+    CHECK(CaptureLostDecisionForTest(true, true, true, true, true) == 2);    // capture lost while held
+    CHECK(CaptureLostDecisionForTest(true, true, true, false, true) == 2);
+    CHECK(CaptureLostDecisionForTest(true, true, false, true, true) == 1);   // release-like capture loss
+    CHECK(CaptureLostDecisionForTest(true, true, false, false, true) == 2);  // no movement -> restore
+    CHECK(CaptureLostDecisionForTest(true, true, false, true, false) == 2);  // disabled mid-drag
+}
+
+static void TestThemeContrast() {
+    using namespace wcbv4;
+    const ThemePaletteV4 light = LightPaletteV4();
+    const ThemePaletteV4 dark = DarkPaletteV4();
+    CHECK(light.light && !dark.light);
+    CHECK(light.bg_normal.a == 0xB3 && dark.bg_normal.a == 0x14);
+    CHECK(light.fg.a == 0xE4 && light.fg.r == 0 && dark.fg.r == 0xFF);
+    CHECK(light.accent.r == 0x00 && light.accent.g == 0x5F && light.accent.b == 0xB8);
+    CHECK(dark.accent.r == 0x60 && dark.accent.g == 0xCD && dark.accent.b == 0xFF);
+    CHECK(light.accent_button.bg_normal.r == 0x00 && light.accent_button.bg_normal.g == 0x67);
+    CHECK(dark.accent_button.fg_normal.r == 0x00 && dark.accent_button.fg_normal.g == 0x00);
+    CHECK(light.danger_button.bg_normal.r == 0xC4 && dark.danger_button.fg_normal.b == 0xFF);
+
+    // Representative opaque Control Center backdrops.
+    const ThemeColorV4 lightCard = LightCardBackdropV4();
+    const ThemeColorV4 darkCard = DarkCardBackdropV4();
+    CHECK(ContrastRatioV4({ 0xFF, 0, 0, 0 }, { 0xFF, 0xFF, 0xFF, 0xFF }) > 20.0);
+    CHECK(ContrastRatioV4({ 0xFF, 0xFF, 0xFF, 0xFF }, { 0xFF, 0, 0, 0 }) > 20.0);
+    CHECK(ContrastRatioV4({ 0xFF, 0x80, 0x80, 0x80 }, { 0xFF, 0x80, 0x80, 0x80 }) == 1.0);
+    // Alpha compositing: 50% black over white -> ~#808080.
+    const ThemeColorV4 half = CompositeOverV4({ 0x80, 0, 0, 0 }, { 0xFF, 0xFF, 0xFF, 0xFF });
+    CHECK(half.a == 0xFF && half.r >= 127 && half.r <= 128);
+    CHECK(half.r == half.g && half.g == half.b);
+    // 25% black over white is visibly darker than white but lighter than 50%.
+    const ThemeColorV4 quarter = CompositeOverV4({ 0x40, 0, 0, 0 }, { 0xFF, 0xFF, 0xFF, 0xFF });
+    CHECK(quarter.r > half.r && quarter.r < 255);
+
+    struct Pair { const char* name; ThemeColorV4 fg; };
+    for (int pass = 0; pass < 2; ++pass) {
+        const ThemePaletteV4& p = pass == 0 ? light : dark;
+        const ThemeColorV4 card = pass == 0 ? lightCard : darkCard;
+        const ThemeColorV4 bg = EffectiveBackgroundV4(p.bg_normal, card);
+        const double cFg = TextContrastV4(p.fg, bg);
+        const double cSec = TextContrastV4(p.fg_secondary, bg);
+        const double cAccent = TextContrastV4(p.accent, bg);
+        const double cSuccess = TextContrastV4(p.success, bg);
+        const double cWarning = TextContrastV4(p.warning, bg);
+        const double cDanger = TextContrastV4(p.danger, bg);
+        // Primary/secondary text and semantic tones on the standard tile fill.
+        CHECK(cFg >= 7.0);
+        CHECK(cSec >= 4.5);
+        CHECK(cAccent >= 4.5);
+        CHECK(cSuccess >= 4.5);
+        CHECK(cWarning >= 4.5);
+        CHECK(cDanger >= 4.5);
+        // Accent / danger buttons in normal and checked states.
+        CHECK(TextContrastV4(p.accent_button.fg_normal,
+                             EffectiveBackgroundV4(p.accent_button.bg_normal, card)) >= 4.5);
+        CHECK(TextContrastV4(p.accent_button.fg_checked,
+                             EffectiveBackgroundV4(p.accent_button.bg_checked, card)) >= 4.5);
+        CHECK(TextContrastV4(p.danger_button.fg_normal,
+                             EffectiveBackgroundV4(p.danger_button.bg_normal, card)) >= 4.5);
+        CHECK(TextContrastV4(p.danger_button.fg_checked,
+                             EffectiveBackgroundV4(p.danger_button.bg_checked, card)) >= 4.5);
+        // Standard checked surface: authoritative fg on the checked fill.
+        const ThemeColorV4 checkedBg =
+            CompositeOverV4(p.bg_checked, bg);
+        CHECK(TextContrastV4(p.fg, checkedBg) >= 4.5);
+        // Subtle variant: transparent background over the card.
+        CHECK(TextContrastV4(p.fg, card) >= 7.0);
+        CHECK(TextContrastV4(p.accent, card) >= 4.5);
+    }
+    // Light and Dark palettes must genuinely differ (no hard-coded Light only).
+    CHECK(light.bg_checked.r != dark.bg_checked.r);
+    CHECK(light.fg.r != dark.fg.r);
+    CHECK(light.accent.r != dark.accent.r);
+    CHECK(light.accent_button.bg_normal.b != dark.accent_button.bg_normal.b);
+    CHECK(light.border_checked.a != dark.border_checked.a);
+}
+
 int main() {
     TestButtons();
     TestIconText();
@@ -413,6 +528,8 @@ int main() {
     TestTrailingProps();
     TestQuantizeAndFormat();
     TestIds();
+    TestPendingAnimationHelpers();
+    TestThemeContrast();
     std::printf("%lld checks, %d failures\n", g_checks, g_fails);
     return g_fails == 0 ? 0 : 1;
 }

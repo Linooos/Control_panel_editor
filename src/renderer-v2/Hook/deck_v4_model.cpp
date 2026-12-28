@@ -523,6 +523,34 @@ std::string MakeGestureIdV4(const std::string& session, std::uint64_t counter) {
     return oss.str();
 }
 
+SpacerLayoutPlanV4 PlanSpacerLayoutV4(bool has_spacer_slot, bool visible, bool grow,
+                                      bool has_main_slider) {
+    SpacerLayoutPlanV4 plan;
+    if (!has_spacer_slot) {
+        plan.spacer_track = TrackKindV4::Auto;
+    } else if (!visible) {
+        plan.spacer_track = TrackKindV4::Zero;
+    } else if (grow) {
+        plan.spacer_track = TrackKindV4::Star;
+    } else {
+        plan.spacer_track = TrackKindV4::Auto;
+    }
+    if (!has_main_slider) {
+        plan.main_track = TrackKindV4::Auto;
+        plan.main_width = 0.0;
+    } else if (has_spacer_slot && grow && visible) {
+        // Grow spacer owns the free space; slider keeps a compact fixed column.
+        plan.main_track = TrackKindV4::Auto;
+        plan.main_width = 120.0;
+    } else {
+        // No spacer / fixed spacer / hidden grow spacer: slider takes the Star
+        // column so items to its right stay right-aligned at the row edge.
+        plan.main_track = TrackKindV4::Star;
+        plan.main_width = 0.0;
+    }
+    return plan;
+}
+
 // ---------------------------------------------------------------------------
 // ItemStateV4
 // ---------------------------------------------------------------------------
@@ -593,17 +621,13 @@ void ItemStateV4::ApplySnapshot(const ItemModelV4& incoming, bool provider_onlin
         stale_pending_op.clear();
     }
 
-    if (local_pending && (local_kind == PendingKindV4::Toggle || local_kind == PendingKindV4::Commit) &&
-        incoming.has_pending && incoming.pending.op_id == local_op_id) {
-        const double deadline = incoming.pending.deadline;
-        if (std::isfinite(deadline) && deadline > 0.0) {
-            const double ms = deadline * 1000.0;
-            if (std::isfinite(ms) && ms > 0.0 && ms < 9.0e18) {
-                const std::uint64_t dl = static_cast<std::uint64_t>(ms);
-                if (dl < pending_deadline_ms) pending_deadline_ms = dl;
-            }
-        }
-    }
+    // Never adopt the Hub pending.deadline into the local deadline: the Hub
+    // computes it from time.monotonic(), while this renderer uses Unix epoch
+    // milliseconds. The two clocks are different time bases; comparing them
+    // made echoed pending operations expire almost immediately. The local
+    // kPendingTimeoutMs deadline started by Begin/AdoptToggle/Commit is the
+    // renderer's only timeout authority; a later matching authoritative ack
+    // still converges even after that local timeout.
     (void)now_ms;
 
     if (!online || !item.props.visible || !item.props.enabled || item.props.busy) {

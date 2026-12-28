@@ -30,6 +30,9 @@
 #include <utility>
 #include <vector>
 
+#include "deck_v4_theme.h"
+#include "deck_v4_wait.h"
+
 namespace wcbv4 {
 
 namespace wuxc = winrt::Windows::UI::Xaml::Controls;
@@ -645,100 +648,60 @@ wui::Color Argb(std::uint8_t a, std::uint8_t r, std::uint8_t g, std::uint8_t b) 
     return wui::ColorHelper::FromArgb(a, r, g, b);
 }
 
-struct ButtonPaletteColors {
-    wui::Color bg_normal;
-    wui::Color border_normal;
-    wui::Color fg_normal;
-    wui::Color bg_checked;
-    wui::Color border_checked;
-    wui::Color fg_checked;
-};
-
 struct ThemeTokens {
     bool light = false;
-    wui::Color transparent;
-    wui::Color bg_normal;
-    wui::Color bg_checked;
-    wui::Color border_normal;
-    wui::Color border_checked;
-    wui::Color fg;
-    wui::Color fg_secondary;
-    wui::Color accent;
-    wui::Color success;
-    wui::Color warning;
-    wui::Color danger;
-    ButtonPaletteColors accent_button;
-    ButtonPaletteColors danger_button;
+    ThemeColorV4 transparent;
+    ThemeColorV4 bg_normal;
+    ThemeColorV4 bg_checked;
+    ThemeColorV4 border_normal;
+    ThemeColorV4 border_checked;
+    ThemeColorV4 fg;
+    ThemeColorV4 fg_secondary;
+    ThemeColorV4 accent;
+    ThemeColorV4 success;
+    ThemeColorV4 warning;
+    ThemeColorV4 danger;
+    ButtonPaletteV4 accent_button;
+    ButtonPaletteV4 danger_button;
 };
 
 ThemeTokens MakeTokens(wux::ElementTheme theme) {
     ThemeTokens t{};
     t.light = (theme == wux::ElementTheme::Light);
-    t.transparent = Argb(0x00, 0x00, 0x00, 0x00);
-    if (t.light) {
-        // Measured v2 Light tokens: ARGB 179 white / ARGB 228 black.
-        t.bg_normal = Argb(0xB3, 0xFF, 0xFF, 0xFF);
-        t.bg_checked = Argb(0x26, 0x00, 0x00, 0x00);
-        t.border_normal = Argb(0x18, 0x00, 0x00, 0x00);
-        t.border_checked = Argb(0x33, 0x00, 0x00, 0x00);
-        t.fg = Argb(0xE4, 0x00, 0x00, 0x00);
-        t.fg_secondary = Argb(0x99, 0x00, 0x00, 0x00);
-        t.accent = Argb(0xFF, 0x00, 0x5F, 0xB8);
-        t.success = Argb(0xFF, 0x0F, 0x7B, 0x0F);
-        t.warning = Argb(0xFF, 0x9D, 0x5D, 0x00);
-        t.danger = Argb(0xFF, 0xC4, 0x2B, 0x1C);
-        t.accent_button = {
-            Argb(0xFF, 0x00, 0x67, 0xC0), Argb(0xFF, 0x00, 0x5F, 0xB8),
-            Argb(0xFF, 0xFF, 0xFF, 0xFF), Argb(0xFF, 0x00, 0x5B, 0xA8),
-            Argb(0xFF, 0x00, 0x3E, 0x75), Argb(0xFF, 0xFF, 0xFF, 0xFF),
-        };
-        t.danger_button = {
-            Argb(0xFF, 0xC4, 0x2B, 0x1C), Argb(0xFF, 0x9E, 0x20, 0x14),
-            Argb(0xFF, 0xFF, 0xFF, 0xFF), Argb(0xFF, 0xA5, 0x23, 0x16),
-            Argb(0xFF, 0x7A, 0x17, 0x0E), Argb(0xFF, 0xFF, 0xFF, 0xFF),
-        };
-    } else {
-        // Conservative Dark fallback matching the measured v2 tile tokens.
-        t.bg_normal = Argb(0x14, 0xFF, 0xFF, 0xFF);
-        t.bg_checked = Argb(0x3A, 0x4C, 0xC2, 0xFF);
-        t.border_normal = Argb(0x2A, 0xFF, 0xFF, 0xFF);
-        t.border_checked = Argb(0x99, 0x60, 0xCD, 0xFF);
-        t.fg = Argb(0xFF, 0xFF, 0xFF, 0xFF);
-        t.fg_secondary = Argb(0xB3, 0xFF, 0xFF, 0xFF);
-        t.accent = Argb(0xFF, 0x60, 0xCD, 0xFF);
-        t.success = Argb(0xFF, 0x6C, 0xCB, 0x5F);
-        t.warning = Argb(0xFF, 0xFC, 0xE1, 0x00);
-        t.danger = Argb(0xFF, 0xFF, 0x99, 0xA4);
-        t.accent_button = {
-            Argb(0xFF, 0x4C, 0xC2, 0xFF), Argb(0xFF, 0x60, 0xCD, 0xFF),
-            Argb(0xFF, 0x00, 0x00, 0x00), Argb(0xFF, 0x3B, 0xA7, 0xE0),
-            Argb(0xFF, 0x60, 0xCD, 0xFF), Argb(0xFF, 0x00, 0x00, 0x00),
-        };
-        t.danger_button = {
-            Argb(0xFF, 0xC4, 0x2B, 0x1C), Argb(0xFF, 0xFF, 0x99, 0xA4),
-            Argb(0xFF, 0xFF, 0xFF, 0xFF), Argb(0xFF, 0xA5, 0x23, 0x16),
-            Argb(0xFF, 0xFF, 0x99, 0xA4), Argb(0xFF, 0xFF, 0xFF, 0xFF),
-        };
-    }
+    t.transparent = { 0x00, 0x00, 0x00, 0x00 };
+    // Single source of truth shared with the pure contrast tests.
+    const ThemePaletteV4 p = t.light ? LightPaletteV4() : DarkPaletteV4();
+    t.bg_normal = p.bg_normal;
+    t.bg_checked = p.bg_checked;
+    t.border_normal = p.border_normal;
+    t.border_checked = p.border_checked;
+    t.fg = p.fg;
+    t.fg_secondary = p.fg_secondary;
+    t.accent = p.accent;
+    t.success = p.success;
+    t.warning = p.warning;
+    t.danger = p.danger;
+    t.accent_button = p.accent_button;
+    t.danger_button = p.danger_button;
     return t;
 }
 
-ButtonPaletteColors ResolveButtonPalette(const ThemeTokens& t, const std::string& variant) {
+ButtonPaletteV4 ResolveButtonPalette(const ThemeTokens& t, const std::string& variant) {
     if (variant == "accent") return t.accent_button;
     if (variant == "danger") return t.danger_button;
     if (variant == "subtle") {
-        return ButtonPaletteColors{
+        return ButtonPaletteV4{
             t.transparent, t.transparent, t.fg,
             t.bg_checked, t.border_checked, t.fg,
         };
     }
-    return ButtonPaletteColors{
+    return ButtonPaletteV4{
         t.bg_normal, t.border_normal, t.fg,
         t.bg_checked, t.border_checked, t.fg,
     };
 }
 
-wui::Color ToneColor(const ThemeTokens& t, const std::string& tone) {
+ThemeColorV4 ToneColor(const ThemeTokens& t, const std::string& tone) {
     if (tone == "secondary") return t.fg_secondary;
     if (tone == "accent") return t.accent;
     if (tone == "success") return t.success;
@@ -751,9 +714,22 @@ wuxm::SolidColorBrush Brush(const wui::Color& c) {
     return wuxm::SolidColorBrush(c);
 }
 
+wuxm::SolidColorBrush Brush(const ThemeColorV4& c) {
+    return wuxm::SolidColorBrush(Argb(c.a, c.r, c.g, c.b));
+}
+
 winrt::hstring H(const std::string& s) {
     if (s.empty()) return winrt::hstring();
     return winrt::to_hstring(s);
+}
+
+// ---- safe waiting animation helpers (pure, shared with the unit tests) ----
+unsigned WaitPhaseForTickMs(std::uint64_t tick_ms) {
+    return WaitPhaseForTickV4(tick_ms);
+}
+
+std::string WaitMarkTextForPhase(unsigned phase) {
+    return WaitMarkTextForPhaseV4(phase);
 }
 
 wuxm::FontFamily UiFont() {
@@ -813,12 +789,17 @@ wuxc::TextBlock MakeButtonLabel(double size) {
 
 wuxc::TextBlock MakeWaitMark() {
     // ShellHost-safe waiting marker: the v2-proven TextBlock/FontIcon set only.
-    // ProgressRing was avoided after a native ShellHost crash during first
-    // primitive construction; the ellipsis is static and toggled by Visibility.
+    // ProgressRing/Storyboard were avoided after a native ShellHost crash
+    // during first primitive construction. The renderer tick updates only the
+    // Text of this fixed-width mark (bullet, two, three, repeat), which gives a
+    // lightweight pulse without touching templates, visual states or layout.
     wuxc::TextBlock mark;
-    mark.Text(L"\u2026");
+    mark.Text(H(WaitMarkTextForPhase(0)));
     mark.FontFamily(UiFont());
-    mark.FontSize(14.0);
+    mark.FontSize(12.0);
+    mark.TextAlignment(wux::TextAlignment::Center);
+    mark.Width(16.0);
+    mark.MinWidth(16.0);
     mark.IsHitTestVisible(false);
     mark.HorizontalAlignment(wux::HorizontalAlignment::Center);
     mark.VerticalAlignment(wux::VerticalAlignment::Center);
@@ -1023,6 +1004,17 @@ public:
         Refresh();
     }
 
+    void set_wait_phase(unsigned phase) override {
+        if (m_disposed || !m_valid) return;
+        if (!(m_props.busy || m_pending.has_value())) return;
+        if (m_wait_phase == phase) return;
+        m_wait_phase = phase;
+        try {
+            m_ring.Text(H(WaitMarkTextForPhase(phase)));
+        } catch (...) {
+        }
+    }
+
     void dispose() override {
         if (m_disposed) return;
         m_pending.reset();
@@ -1127,6 +1119,11 @@ private:
             }
             m_ring.Visibility(waiting ? wux::Visibility::Visible
                                       : wux::Visibility::Collapsed);
+            if (!waiting) {
+                m_wait_phase = 0xFFFFFFFFu;
+            } else if (m_wait_phase == 0xFFFFFFFFu) {
+                m_ring.Text(H(WaitMarkTextForPhase(0)));
+            }
 
             m_button.IsEnabled(CanClick());
 
@@ -1147,6 +1144,7 @@ private:
     wuxc::FontIcon m_glyph;
     wuxc::TextBlock m_label;
     wuxc::TextBlock m_ring;
+    unsigned m_wait_phase = 0xFFFFFFFFu;
 };
 
 // ===========================================================================
@@ -1305,6 +1303,23 @@ public:
         Refresh();
     }
 
+    void set_wait_phase(unsigned phase) override {
+        if (m_disposed || !m_valid) return;
+        try {
+            if (m_props.busy || PendingMainActive()) {
+                if (m_main_wait_phase != phase) {
+                    m_main_wait_phase = phase;
+                    m_mainRing.Text(H(WaitMarkTextForPhase(phase)));
+                }
+            }
+            if (PendingMoreActive() && m_props.more_enabled && m_more_wait_phase != phase) {
+                m_more_wait_phase = phase;
+                m_moreRing.Text(H(WaitMarkTextForPhase(phase)));
+            }
+        } catch (...) {
+        }
+    }
+
     void dispose() override {
         if (m_disposed) return;
         m_pending.reset();
@@ -1452,6 +1467,16 @@ private:
             const double moreChromeOpacity = m_props.more_enabled ? 1.0 : 0.5;
             m_moreGlyph.Opacity(moreChromeOpacity);
             m_moreRing.Opacity(moreChromeOpacity);
+            if (!mainWaiting) {
+                m_main_wait_phase = 0xFFFFFFFFu;
+            } else if (m_main_wait_phase == 0xFFFFFFFFu) {
+                m_mainRing.Text(H(WaitMarkTextForPhase(0)));
+            }
+            if (!moreWaiting) {
+                m_more_wait_phase = 0xFFFFFFFFu;
+            } else if (m_more_wait_phase == 0xFFFFFFFFu) {
+                m_moreRing.Text(H(WaitMarkTextForPhase(0)));
+            }
 
             // Main and more are deliberately independent: model `busy` and a
             // main pending state never disable an enabled secondary region.
@@ -1483,6 +1508,8 @@ private:
     wuxc::FontIcon m_moreGlyph;
     wuxc::TextBlock m_moreRing;
     std::optional<PendingV4> m_morePending;
+    unsigned m_main_wait_phase = 0xFFFFFFFFu;
+    unsigned m_more_wait_phase = 0xFFFFFFFFu;
 };
 
 // ===========================================================================
@@ -1572,6 +1599,16 @@ public:
         Refresh();
     }
 
+    void set_wait_phase(unsigned phase) override {
+        if (m_disposed || !m_valid || !m_pending.has_value()) return;
+        if (m_wait_phase == phase) return;
+        m_wait_phase = phase;
+        try {
+            m_ring.Text(H(WaitMarkTextForPhase(phase)));
+        } catch (...) {
+        }
+    }
+
     void dispose() override {
         if (m_disposed) return;
         m_pending.reset();
@@ -1659,6 +1696,11 @@ private:
                                           : wux::Visibility::Collapsed);
             m_ring.Visibility(waiting ? wux::Visibility::Visible
                                       : wux::Visibility::Collapsed);
+            if (!waiting) {
+                m_wait_phase = 0xFFFFFFFFu;
+            } else if (m_wait_phase == 0xFFFFFFFFu) {
+                m_ring.Text(H(WaitMarkTextForPhase(0)));
+            }
             m_button.IsEnabled(CanClick());
 
             std::string autoName = m_props.automation_name;
@@ -1676,6 +1718,7 @@ private:
     wuxc::Grid m_content;
     wuxc::FontIcon m_glyph;
     wuxc::TextBlock m_ring;
+    unsigned m_wait_phase = 0xFFFFFFFFu;
 };
 
 // ===========================================================================
@@ -1927,6 +1970,21 @@ std::string FormatSliderValue(double value, double step, const std::string& unit
     return text;
 }
 
+// Decision table for a pointer-capture loss on the slider. A normal release
+// raises PointerReleased (and may raise capture-lost with the pointer already
+// up); an unexpected capture loss while the pointer is still in contact (e.g.
+// alt-tab / lock / forced capture steal) must cancel and restore the
+// authoritative value instead of committing an unfinished gesture. Keyboard
+// gestures (pointer_down == false) are never finalized by capture loss.
+enum class CaptureLostDecision { Ignore, Commit, Restore };
+
+CaptureLostDecision DecideCaptureLost(bool dragging, bool pointer_down, bool still_in_contact,
+                                      bool dirty, bool interactive) {
+    if (!dragging || !pointer_down) return CaptureLostDecision::Ignore;
+    if (still_in_contact) return CaptureLostDecision::Restore;
+    return (dirty && interactive) ? CaptureLostDecision::Commit : CaptureLostDecision::Restore;
+}
+
 // ===========================================================================
 // v4.slider
 // ===========================================================================
@@ -2025,8 +2083,8 @@ public:
             }
         });
         auto captureLost = m_slider.PointerCaptureLost(
-            [weak](wf::IInspectable const&, wuxi::PointerRoutedEventArgs const&) {
-                if (auto s = weak.lock()) s->OnPointerCaptureLost();
+            [weak](wf::IInspectable const&, wuxi::PointerRoutedEventArgs const& e) {
+                if (auto s = weak.lock()) s->OnPointerCaptureLost(e);
             });
         m_unsubscribers.emplace_back([slider = m_slider, captureLost]() {
             try {
@@ -2134,6 +2192,17 @@ public:
         Refresh();
     }
 
+    void set_wait_phase(unsigned phase) override {
+        if (m_disposed || !m_valid) return;
+        if (!(m_props.busy || HasPendingCommit())) return;
+        if (m_wait_phase == phase) return;
+        m_wait_phase = phase;
+        try {
+            m_ring.Text(H(WaitMarkTextForPhase(phase)));
+        } catch (...) {
+        }
+    }
+
     void reset_preview() override {
         if (m_disposed) return;
         ClearGestureState();
@@ -2176,7 +2245,11 @@ private:
     }
 
     bool IsInteractive() const {
-        return PendingAllowed();
+        // A commit that is waiting for its ack pins the local preview; keep
+        // accepting change/commit events from a second gesture would make the
+        // slider look draggable while the model drops the events. Temporarily
+        // disable it until ack/rejection/timeout clears m_pending.
+        return PendingAllowed() && !m_pending.has_value();
     }
 
     bool HasPendingCommit() const {
@@ -2288,6 +2361,11 @@ private:
             const bool waiting = m_props.busy || HasPendingCommit();
             m_ring.Visibility(waiting ? wux::Visibility::Visible
                                       : wux::Visibility::Collapsed);
+            if (!waiting) {
+                m_wait_phase = 0xFFFFFFFFu;
+            } else if (m_wait_phase == 0xFFFFFFFFu) {
+                m_ring.Text(H(WaitMarkTextForPhase(0)));
+            }
             m_valueText.Visibility(m_props.show_value ? wux::Visibility::Visible
                                                       : wux::Visibility::Collapsed);
             if (m_props.show_value) {
@@ -2377,12 +2455,24 @@ private:
         }
     }
 
-    void OnPointerCaptureLost() {
+    void OnPointerCaptureLost(const wuxi::PointerRoutedEventArgs& e) {
         if (m_disposed || !m_dragging) return;
-        // A release normally precedes capture loss; if capture is lost first,
-        // treat it as the end of the pointer gesture (commit only if changed).
+        bool still_in_contact = false;
+        try {
+            still_in_contact = e.Pointer().IsInContact();
+        } catch (...) {
+            try {
+                still_in_contact = e.GetCurrentPoint(m_slider).Properties().IsLeftButtonPressed();
+            } catch (...) {
+                still_in_contact = false;
+            }
+        }
+        const CaptureLostDecision decision =
+            DecideCaptureLost(m_dragging, m_pointer_down, still_in_contact, m_gesture_dirty,
+                              IsInteractive());
+        if (decision == CaptureLostDecision::Ignore) return;
         m_pointer_down = false;
-        if (m_gesture_dirty && IsInteractive()) {
+        if (decision == CaptureLostDecision::Commit) {
             FinalizeCommit();
         } else {
             RestoreDisplayAfterGesture();
@@ -2443,6 +2533,7 @@ private:
     double m_preview_value = 0.0;
     double m_gesture_start = 0.0;
     std::string m_gesture_id;
+    unsigned m_wait_phase = 0xFFFFFFFFu;
 };
 
 // ===========================================================================
@@ -2671,6 +2762,23 @@ std::string BuiltinOpIdForTest() {
 
 std::string BuiltinGestureIdForTest() {
     return BuiltinGestureId();
+}
+
+unsigned WaitPhaseForTickForTest(std::uint64_t tick_ms) {
+    return WaitPhaseForTickMs(tick_ms);
+}
+
+std::string WaitMarkTextForPhaseForTest(unsigned phase) {
+    return WaitMarkTextForPhase(phase);
+}
+
+int CaptureLostDecisionForTest(bool dragging, bool pointer_down, bool still_in_contact,
+                               bool dirty, bool interactive) {
+    const CaptureLostDecision d =
+        DecideCaptureLost(dragging, pointer_down, still_in_contact, dirty, interactive);
+    if (d == CaptureLostDecision::Commit) return 1;
+    if (d == CaptureLostDecision::Restore) return 2;
+    return 0;
 }
 
 } // namespace detail

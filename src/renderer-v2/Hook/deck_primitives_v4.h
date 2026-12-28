@@ -44,7 +44,8 @@
 //     are independent, so main pending and more in-flight can coexist
 //     (model `busy` and main pending never block an enabled more region).
 //   * v4.slider: "commit" (keeps the local/preview value and shows a spinner;
-//     a new drag remains possible unless disabled/busy/offline).
+//     the slider is temporarily non-interactive while the commit is pending,
+//     and becomes draggable again on ack, rejection or timeout).
 //   * v4.slider_trailing_button: "click" or "toggle" matching its mode.
 //   * v4.spacer: transparent, non-hit-test, non-focusable blank layout element;
 //     fixed DIP width or star-grow stretch; no events or pending semantics.
@@ -170,6 +171,11 @@ public:
     // top of this file. nullopt clears waiting UI. A non-matching type also
     // clears it. For split_state_button this never changes the more region.
     virtual void set_pending(const std::optional<PendingV4>& pending) = 0;
+
+    // Lightweight waiting animation phase driven by the renderer tick. Only the
+    // text of the fixed-width wait mark changes (safe TextBlock update); no
+    // ProgressRing/Storyboard is created. No-op when nothing is waiting.
+    virtual void set_wait_phase(unsigned phase) {}
 
     // Independent secondary-region waiting feedback for split_state_button
     // (type "more"). No-op for every other primitive. nullopt clears only the

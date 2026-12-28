@@ -1,0 +1,11 @@
+{"event":"starting","lang":"zh","t":1798452409.256}
+{"event":"registered","created":true,"t":1798452409.261}
+{"event":"published","group":"fan","result":"created","template":"v4.slider_row","t":1798452409.278}
+{"event":"published","group":"fanstate","result":"created","template":"v4.slider_with_state","t":1798452409.293}
+{"event":"published","group":"action","result":"created","template":"v4.action_tile","t":1798452409.308}
+{"event":"published","group":"split","result":"created","template":"v4.split_tile","t":1798452409.324}
+{"event":"published","group":"info","result":"created","template":"v4.info_row","t":1798452409.341}
+{"event":"mode_applied","reason":"mode","mode":{"spacer_visible":true,"spacer_grow":true,"gap_width":14,"combined":false,"disabled":false,"busy":false,"offline":false,"drop_ack":false,"ack_delay_ms":6000,"longtext":false},"t":1798452482.836}
+{"event":"envelope","seq":1,"type":"toggle","group":"fanstate","item":"power","opId":"od18x9f243:1","value":true,"t":1798452513.811}
+{"event":"scheduled_ack","type":"toggle","item":"power","delay_ms":6000,"opId":"od18x9f243:1","t":1798452513.811}
+{"event":"acked_toggle","group":"fanstate","item":"power","opId":"od18x9f243:1","value":true,"acked":true,"t":1798452519.902}

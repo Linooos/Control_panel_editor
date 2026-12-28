@@ -656,17 +656,20 @@ void TestSliderRejectAndRemotePending() {
         CHECK(st.UpdateSliderValue(75.0, 1'700'000'000'100ULL, &ch, &emit, &err));
         CHECK(st.OnSliderPointerReleased(1'700'000'000'110ULL, "op:2", &commit, &committed, &err));
         CHECK(committed && st.local_pending);
-        // Hub accepted and snapshot carries pending for our op with earlier deadline.
+        // Hub accepted and snapshot echoes pending for our op. Its deadline is
+        // on the Hub's monotonic timebase and must not shorten the local 10 s
+        // commit deadline started at the second release (base + 110 ms).
         wcbv4::ItemModelV4 snap = st.item;
         snap.has_pending = true;
         snap.pending.op_id = "op:2";
         snap.pending.type = "commit";
         snap.pending.desired_number = 75.0;
-        snap.pending.deadline = 1'700'000'003.0; // +3s from base
+        snap.pending.deadline = 1'234.5; // Hub monotonic seconds (opaque here)
         st.ApplySnapshot(snap, true, 1'700'000'000'200ULL, 1);
         CHECK(st.local_pending && st.DisplaySliderValue() == 75.0);
-        CHECK(st.Tick(1'700'000'002'999ULL) == false);
-        CHECK(st.Tick(1'700'000'003'000ULL) == true);
+        CHECK(st.Tick(1'700'000'010'109ULL) == false);
+        CHECK(st.local_pending && st.DisplaySliderValue() == 75.0);
+        CHECK(st.Tick(1'700'000'010'110ULL) == true);
         CHECK(!st.local_pending && !st.has_preview && st.DisplaySliderValue() == 40.0);
     }
     {
@@ -754,6 +757,154 @@ void TestPrimitiveAdapters() {
     }
 }
 
+void TestSpacerLayoutPlan() {
+    using wcbv4::PlanSpacerLayoutV4;
+    using wcbv4::SpacerLayoutPlanV4;
+    using wcbv4::TrackKindV4;
+
+    // No spacer slot in the group: nothing to arrange, slider keeps its Star.
+    SpacerLayoutPlanV4 p = PlanSpacerLayoutV4(false, true, true, true);
+    CHECK(p.spacer_track == TrackKindV4::Auto);
+    CHECK(p.main_track == TrackKindV4::Star && p.main_width == 0.0);
+
+    // Slider row with a visible grow spacer: spacer Star, slider compact 120.
+    p = PlanSpacerLayoutV4(true, true, true, true);
+    CHECK(p.spacer_track == TrackKindV4::Star);
+    CHECK(p.main_track == TrackKindV4::Auto && p.main_width == 120.0);
+
+    // Hidden grow spacer: spacer column collapses to 0 and the slider expands
+    // back into the Star column (no leftover blank filler space).
+    p = PlanSpacerLayoutV4(true, false, true, true);
+    CHECK(p.spacer_track == TrackKindV4::Zero);
+    CHECK(p.main_track == TrackKindV4::Star && p.main_width == 0.0);
+
+    // Visible fixed spacer: Auto column (primitive width), slider stays Star.
+    p = PlanSpacerLayoutV4(true, true, false, true);
+    CHECK(p.spacer_track == TrackKindV4::Auto);
+    CHECK(p.main_track == TrackKindV4::Star && p.main_width == 0.0);
+
+    // Hidden fixed spacer: Pixel(0) column, slider Star.
+    p = PlanSpacerLayoutV4(true, false, false, true);
+    CHECK(p.spacer_track == TrackKindV4::Zero);
+    CHECK(p.main_track == TrackKindV4::Star && p.main_width == 0.0);
+
+    // width+grow combined in a slider row: grow wins for track allocation
+    // (Star) while the spacer primitive keeps width as MinWidth; main stays 120.
+    p = PlanSpacerLayoutV4(true, true, true, true);
+    CHECK(p.spacer_track == TrackKindV4::Star && p.main_width == 120.0);
+
+    // Non-slider rows (info/tile) never touch a main slider column.
+    p = PlanSpacerLayoutV4(true, true, true, false);
+    CHECK(p.spacer_track == TrackKindV4::Star);
+    CHECK(p.main_track == TrackKindV4::Auto && p.main_width == 0.0);
+    p = PlanSpacerLayoutV4(true, false, true, false);
+    CHECK(p.spacer_track == TrackKindV4::Zero);
+    p = PlanSpacerLayoutV4(true, true, false, false);
+    CHECK(p.spacer_track == TrackKindV4::Auto);
+}
+
+void TestOfflineRecoveryAndTimeout() {
+    const std::uint64_t base = 1'700'000'010'000ULL;
+    // Toggle pending expires at 10 s; a late ack/update still converges.
+    {
+        wcbv4::ItemStateV4 st(MakeModel("v4.state_button", StateButtonProps(false)));
+        st.ApplySnapshot(st.item, true, base, 1);
+        wcbv4::EventV4 ev; std::string err;
+        CHECK(st.AdoptToggle(base, "op:t1", true, &ev, &err));
+        CHECK(st.local_pending && st.HasMainPending() && st.DisplayChecked() == false);
+        CHECK(st.Tick(base + wcbv4::kPendingTimeoutMs - 1) == false);
+        CHECK(st.local_pending && st.HasMainPending());
+        CHECK(st.Tick(base + wcbv4::kPendingTimeoutMs) == true);
+        CHECK(!st.local_pending && !st.HasMainPending());
+        CHECK(st.DisplayChecked() == false); // no optimistic flip, no auto retry
+        CHECK(st.stale_pending_op == "op:t1");
+        // Hub echoes the still-pending opId after local timeout: ignored for display.
+        wcbv4::ItemModelV4 echo = st.item;
+        echo.has_pending = true;
+        echo.pending.op_id = "op:t1";
+        echo.pending.type = "toggle";
+        echo.pending.desired_bool = true;
+        echo.pending.deadline = 1'700'000'030.0;
+        st.ApplySnapshot(echo, true, base + 10'100, 1);
+        CHECK(!st.HasMainPending() && st.DisplayChecked() == false);
+        // Late authoritative ack/update arrives: now the state converges.
+        wcbv4::ItemModelV4 ack = MakeModel("v4.state_button", StateButtonProps(true), 2);
+        ack.has_ack = true; ack.ack_op_id = "op:t1";
+        st.ApplySnapshot(ack, true, base + 10'200, 1);
+        CHECK(st.DisplayChecked() == true && !st.HasMainPending());
+        CHECK(st.stale_pending_op.empty());
+        // And the control is usable again without any retry.
+        CHECK(st.AdoptToggle(base + 10'300, "op:t2", false, &ev, &err));
+        CHECK(ev.bool_value == false && st.local_pending);
+    }
+    // A snapshot echo carries the Hub's monotonic-clock deadline (a small
+    // number of seconds since boot), not epoch milliseconds. It must not
+    // shorten the renderer's own 10 s timeout or drop the pending indicator.
+    {
+        wcbv4::ItemStateV4 st(MakeModel("v4.state_button", StateButtonProps(false)));
+        st.ApplySnapshot(st.item, true, base, 1);
+        wcbv4::EventV4 ev; std::string err;
+        CHECK(st.AdoptToggle(base, "op:tmono", true, &ev, &err));
+        wcbv4::ItemModelV4 echo = st.item;
+        echo.has_pending = true;
+        echo.pending.op_id = "op:tmono";
+        echo.pending.type = "toggle";
+        echo.pending.desired_bool = true;
+        echo.pending.deadline = 12'345.678; // monotonic seconds, far below epoch ms
+        st.ApplySnapshot(echo, true, base + 700, 1);
+        CHECK(st.local_pending && st.HasMainPending() && !st.DisplayChecked());
+        CHECK(st.Tick(base + 1'000) == false);
+        CHECK(st.local_pending && st.HasMainPending());
+        wcbv4::ItemModelV4 ack = MakeModel("v4.state_button", StateButtonProps(true), 2);
+        ack.has_ack = true; ack.ack_op_id = "op:tmono";
+        st.ApplySnapshot(ack, true, base + 6'000, 1);
+        CHECK(st.DisplayChecked() && !st.HasMainPending());
+    }
+    // Provider offline clears pending/preview and blocks input; online restores.
+    {
+        wcbv4::ItemStateV4 st(MakeModel("v4.slider", SliderProps(40.0)));
+        st.ApplySnapshot(st.item, true, base, 1);
+        CHECK(st.BeginSliderGesture(base, "g:1", true));
+        wcbv4::EventV4 ch; bool emit = false; std::string err;
+        CHECK(st.UpdateSliderValue(80.0, base, &ch, &emit, &err));
+        CHECK(st.DisplaySliderValue() == 80.0 && st.CanSendChange());
+        st.ApplySnapshot(st.item, false, base + 100, 1); // offline
+        CHECK(!st.IsInteractive() && !st.dragging && !st.has_preview);
+        CHECK(st.DisplaySliderValue() == 40.0);
+        CHECK(!st.CanSendChange());
+        CHECK(!st.BeginSliderGesture(base + 200, "g:2", true, &err));
+        CHECK(err == "disabled");
+        st.ApplySnapshot(st.item, true, base + 300, 1); // back online, same rev
+        CHECK(st.IsInteractive() && st.DisplaySliderValue() == 40.0);
+        CHECK(st.CanSendChange());
+        CHECK(st.BeginSliderGesture(base + 400, "g:3", true, &err));
+        CHECK(st.UpdateSliderValue(55.0, base + 400, &ch, &emit, &err));
+        CHECK(emit && ch.number_value == 55.0);
+    }
+    // Reconnect (new link generation) clears a pending commit and preview.
+    {
+        wcbv4::ItemStateV4 st(MakeModel("v4.slider", SliderProps(40.0)));
+        st.ApplySnapshot(st.item, true, base, 1);
+        wcbv4::EventV4 commit; std::string err;
+        CHECK(st.AdoptCommit(base, "op:c1", "g:1", 70.0, &commit, &err));
+        CHECK(st.local_pending && st.DisplaySliderValue() == 70.0);
+        CHECK(!st.CanSendChange());
+        // Same generation snapshot with no ack keeps the pinned pending preview.
+        st.ApplySnapshot(st.item, true, base + 100, 1);
+        CHECK(st.local_pending && st.DisplaySliderValue() == 70.0);
+        // New link generation (Hub/ShellHost reconnect) drops old pending/preview.
+        st.ApplySnapshot(st.item, true, base + 200, 2);
+        CHECK(!st.local_pending && !st.has_preview && !st.dragging);
+        CHECK(st.DisplaySliderValue() == 40.0 && st.CanSendChange());
+        // An ack from the abandoned link/op can no longer resolve anything.
+        wcbv4::ItemModelV4 late = MakeModel("v4.slider", SliderProps(70.0), 2);
+        late.has_ack = true; late.ack_op_id = "op:c1";
+        st.ApplySnapshot(late, true, base + 300, 2);
+        CHECK(!st.local_pending && st.DisplaySliderValue() == 70.0);
+        CHECK(st.CanSendChange());
+    }
+}
+
 } // namespace
 
 int main() {
@@ -768,6 +919,8 @@ int main() {
     TestSliderCancelAndKeyboard();
     TestSliderRejectAndRemotePending();
     TestPrimitiveAdapters();
+    TestSpacerLayoutPlan();
+    TestOfflineRecoveryAndTimeout();
     if (g_failures != 0) {
         std::cerr << "v4_model_tests: FAIL (" << g_failures << " of " << g_checks << " checks failed)\n";
         return 1;

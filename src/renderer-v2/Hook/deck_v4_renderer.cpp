@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <deque>
 #include <iomanip>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -30,6 +31,7 @@
 #include "deck_v4_model.h"
 #include "deck_v4_poll.h"
 #include "deck_v4_renderer.h"
+#include "deck_v4_wait.h"
 
 #pragma comment(lib, "windowsapp.lib")
 
@@ -92,6 +94,8 @@ struct V4ItemUi {
     bool last_offline = false;
     bool local_commit_active = false;
     bool needs_force_sync = false;
+    bool last_main_active = false;
+    bool last_more_active = false;
 };
 
 struct V4GroupUi {
@@ -102,6 +106,13 @@ struct V4GroupUi {
     x::FrameworkElement root{ nullptr };
     xc::TextBlock title_block{ nullptr };
     bool online = true;
+    // Dynamic spacer layout handles (see PlanSpacerLayoutV4).
+    std::shared_ptr<V4ItemUi> spacer_item;
+    int spacer_col = -1;
+    int main_col = -1;
+    winrt::weak_ref<x::FrameworkElement> main_element;
+    bool has_main_slider = false;
+    int applied_spacer_layout = -1;
 };
 
 struct V4L1ShiftRecord {
@@ -283,6 +294,8 @@ struct V4HookRenderer::Impl {
     std::vector<V4L1ShiftRecord> spanned;
     std::vector<std::shared_ptr<V4GroupUi>> groups;
     std::string manifest_sig;
+    std::string failed_sig;
+    std::uint64_t failed_at_ms = 0;
     x::ElementTheme current_theme = x::ElementTheme::Light;
     bool have_theme = false;
 
@@ -449,11 +462,11 @@ struct V4HookRenderer::Impl {
                     SigAdd(o, it.id);
                     SigAdd(o, it.slot);
                     SigAdd(o, it.kind);
-                    if (it.kind == "v4.spacer") {
-                        o << (it.props.visible ? 'V' : 'v')
-                          << (it.props.spacer_grow ? 'G' : 'f')
-                          << std::setprecision(15) << it.props.spacer_width << ',';
-                    }
+                    // Spacer visible/width/grow are applied dynamically through
+                    // the primitive + PlanSpacerLayoutV4; they are deliberately
+                    // not part of the structural manifest signature so toggling
+                    // a spacer never tears down live rows, pending states, or
+                    // queued events.
                     o << '|';
                 }
             }
@@ -614,6 +627,8 @@ struct V4HookRenderer::Impl {
     void ClearUi() {
         UnmountRowsAndDispose();
         manifest_sig.clear();
+        failed_sig.clear();
+        failed_at_ms = 0;
         have_theme = false;
         if (poller) {
             try { poller->ClearOutgoing(); } catch (...) {}
@@ -688,9 +703,13 @@ struct V4HookRenderer::Impl {
         auto spacerItem = findI("spacer");
         x::FrameworkElement spacerFe{ nullptr };
         bool spacerGrow = false;
-        if (spacerItem && spacerItem->state.item.props.visible) {
+        // Always place an existing spacer slot. Visibility=false is applied by
+        // the spacer primitive (Collapsed) plus PlanSpacerLayoutV4 (0-width
+        // track), so later visible/grow/width changes never need a row rebuild.
+        if (spacerItem) {
             spacerFe = RootOf(spacerItem);
             spacerGrow = spacerFe && spacerItem->state.item.props.spacer_grow;
+            group->spacer_item = spacerItem;
         }
 
         if (tpl == "v4.slider_row" || tpl == "v4.slider_with_state") {
@@ -730,14 +749,16 @@ struct V4HookRenderer::Impl {
                 }
             }
             if (spacerFe) {
+                const int spacerCol = spacerGrow ? addStar() : addAuto();
+                group->spacer_col = spacerCol;
                 if (spacerGrow) {
                     spacerFe.VerticalAlignment(x::VerticalAlignment::Stretch);
                     spacerFe.HorizontalAlignment(x::HorizontalAlignment::Stretch);
-                    place(spacerFe, addStar(), kRowGap);
+                    place(spacerFe, spacerCol, kRowGap);
                 } else {
                     spacerFe.VerticalAlignment(x::VerticalAlignment::Stretch);
                     spacerFe.HorizontalAlignment(x::HorizontalAlignment::Left);
-                    place(spacerFe, addAuto(), kRowGap);
+                    place(spacerFe, spacerCol, kRowGap);
                 }
             }
             auto main = findI("main");
@@ -746,13 +767,17 @@ struct V4HookRenderer::Impl {
                 mfe.HorizontalAlignment(x::HorizontalAlignment::Stretch);
                 mfe.VerticalAlignment(x::VerticalAlignment::Center);
                 mfe.MinWidth(96.0);
+                group->has_main_slider = true;
+                group->main_element = winrt::make_weak(mfe);
                 if (spacerGrow) {
                     // Grow spacer owns the free space; slider gets a compact
                     // fixed DIP column so trailing items are pushed right.
                     mfe.Width(120.0);
-                    place(mfe, addAuto(), kRowGap);
+                    group->main_col = addAuto();
+                    place(mfe, group->main_col, kRowGap);
                 } else {
-                    place(mfe, addStar(), kRowGap);
+                    group->main_col = addStar();
+                    place(mfe, group->main_col, kRowGap);
                 }
             } else {
                 if (err) *err = "missing_visual_main"; return false;
@@ -826,14 +851,16 @@ struct V4HookRenderer::Impl {
                 }
             }
             if (spacerFe) {
+                const int spacerCol = spacerGrow ? addStar() : addAuto();
+                group->spacer_col = spacerCol;
                 if (spacerGrow) {
                     spacerFe.VerticalAlignment(x::VerticalAlignment::Stretch);
                     spacerFe.HorizontalAlignment(x::HorizontalAlignment::Stretch);
-                    place(spacerFe, addStar());
+                    place(spacerFe, spacerCol);
                 } else {
                     spacerFe.VerticalAlignment(x::VerticalAlignment::Stretch);
                     spacerFe.HorizontalAlignment(x::HorizontalAlignment::Left);
-                    place(spacerFe, addAuto());
+                    place(spacerFe, spacerCol);
                 }
             }
             if (auto txt = findI("text")) {
@@ -892,14 +919,16 @@ struct V4HookRenderer::Impl {
             group->title_block = title;
             place(title, addAuto(), 0.0);
             if (spacerFe) {
+                const int spacerCol = spacerGrow ? addStar() : addAuto();
+                group->spacer_col = spacerCol;
                 if (spacerGrow) {
                     spacerFe.VerticalAlignment(x::VerticalAlignment::Stretch);
                     spacerFe.HorizontalAlignment(x::HorizontalAlignment::Stretch);
-                    place(spacerFe, addStar(), kRowGap);
+                    place(spacerFe, spacerCol, kRowGap);
                 } else {
                     spacerFe.VerticalAlignment(x::VerticalAlignment::Stretch);
                     spacerFe.HorizontalAlignment(x::HorizontalAlignment::Left);
-                    place(spacerFe, addAuto(), kRowGap);
+                    place(spacerFe, spacerCol, kRowGap);
                 }
             }
             auto action = findI("action");
@@ -1017,9 +1046,17 @@ struct V4HookRenderer::Impl {
             for (const auto& it : gu->items) {
                 if (!it) continue;
                 const bool was_commit = it->state.local_pending && it->state.local_kind == PendingKindV4::Commit;
+                const bool was_main = it->state.local_pending;
+                const bool was_more = it->state.more_inflight;
                 if (it->state.Tick(now)) {
                     const bool now_commit = it->state.local_pending && it->state.local_kind == PendingKindV4::Commit;
                     if (was_commit && !now_commit) it->needs_force_sync = true;
+                    if (was_main && !it->state.local_pending) {
+                        Log("v4_pending_timeout item=" + gu->group_id + "." + it->state.item.id);
+                    }
+                    if (was_more && !it->state.more_inflight) {
+                        Log("v4_more_pending_timeout item=" + gu->group_id + "." + it->state.item.id);
+                    }
                 }
             }
         }
@@ -1043,6 +1080,20 @@ struct V4HookRenderer::Impl {
         const bool mainChanged = !it.have_applied || mainSig != it.last_pending_sig;
         const bool moreChanged = !it.have_applied || moreSig != it.last_more_sig;
         const bool force = it.needs_force_sync;
+        const bool mainActiveNow = mainP.has_value();
+        const bool moreActiveNow = moreP.has_value();
+        if (it.have_applied && mainActiveNow != it.last_main_active) {
+            Log(std::string("v4_pending_") + (mainActiveNow ? "begin" : "end") +
+                " item=" + it.group_id + "." + it.state.item.id +
+                (mainActiveNow ? (" type=" + mainP->type) : std::string()) +
+                (mainActiveNow ? (" opId=" + mainP->op_id) : std::string()));
+        }
+        if (it.have_applied && moreActiveNow != it.last_more_active) {
+            Log(std::string("v4_more_pending_") + (moreActiveNow ? "begin" : "end") +
+                " item=" + it.group_id + "." + it.state.item.id);
+        }
+        it.last_main_active = mainActiveNow;
+        it.last_more_active = moreActiveNow;
 
         if (force) {
             try { it.visual->reset_preview(); } catch (...) {}
@@ -1073,6 +1124,53 @@ struct V4HookRenderer::Impl {
         it.have_applied = true;
     }
 
+    // Apply the pure spacer track plan to a mounted/built row Grid. Only writes
+    // XAML when the plan actually changed, so steady-state ticks are cheap and
+    // layout does not churn.
+    void ApplySpacerLayout(const std::shared_ptr<V4GroupUi>& gu) {
+        if (!gu || !gu->root) return;
+        auto rootGrid = gu->root.try_as<xc::Grid>();
+        if (!rootGrid) return;
+        bool haveSlot = gu->spacer_item && gu->spacer_col >= 0;
+        bool visible = false;
+        bool grow = false;
+        if (gu->spacer_item) {
+            visible = gu->spacer_item->state.item.props.visible;
+            grow = gu->spacer_item->state.item.props.spacer_grow;
+        }
+        const wcbv4::SpacerLayoutPlanV4 plan = wcbv4::PlanSpacerLayoutV4(
+            haveSlot, visible, grow, gu->has_main_slider);
+        const int code = static_cast<int>(plan.spacer_track) * 100 +
+                         static_cast<int>(plan.main_track) * 10 +
+                         (plan.main_width > 0.0 ? 1 : 0);
+        if (gu->applied_spacer_layout == code) return;
+        try {
+            auto cols = rootGrid.ColumnDefinitions();
+            auto trackLength = [](wcbv4::TrackKindV4 k) -> x::GridLength {
+                if (k == wcbv4::TrackKindV4::Star)
+                    return x::GridLengthHelper::FromValueAndType(1.0, x::GridUnitType::Star);
+                if (k == wcbv4::TrackKindV4::Zero)
+                    return x::GridLengthHelper::FromValueAndType(0.0, x::GridUnitType::Pixel);
+                return x::GridLengthHelper::Auto();
+            };
+            if (haveSlot && gu->spacer_col >= 0 &&
+                static_cast<uint32_t>(gu->spacer_col) < cols.Size()) {
+                cols.GetAt(static_cast<uint32_t>(gu->spacer_col)).Width(trackLength(plan.spacer_track));
+            }
+            if (gu->has_main_slider && gu->main_col >= 0 &&
+                static_cast<uint32_t>(gu->main_col) < cols.Size()) {
+                cols.GetAt(static_cast<uint32_t>(gu->main_col)).Width(trackLength(plan.main_track));
+                if (auto fe = gu->main_element.get()) {
+                    fe.Width(plan.main_width > 0.0 ? plan.main_width
+                                                   : std::numeric_limits<double>::quiet_NaN());
+                }
+            }
+            gu->applied_spacer_layout = code;
+        } catch (...) {
+            Log("v4_spacer_layout_exception group=" + gu->provider_id + "." + gu->group_id);
+        }
+    }
+
     void UpdateAllVisuals(const std::vector<std::shared_ptr<V4GroupUi>>& target, x::ElementTheme theme) {
         (void)theme;
         for (const auto& gu : target) {
@@ -1081,8 +1179,9 @@ struct V4HookRenderer::Impl {
             for (const auto& it : gu->items) {
                 if (!it) continue;
                 UpdateItemVisual(*it);
-                if (it->state.item.props.visible) anyVisible = true;
-            }
+                    if (it->state.item.props.visible) anyVisible = true;
+                }
+            ApplySpacerLayout(gu);
             try {
                 if (gu->root) gu->root.Visibility(anyVisible ? x::Visibility::Visible : x::Visibility::Collapsed);
                 if (gu->title_block) gu->title_block.Opacity(gu->online ? 1.0 : 0.55);
@@ -1202,7 +1301,13 @@ struct V4HookRenderer::Impl {
             auto it = FindItem(gu, res.item_id);
             if (!it) continue;
             const bool was_commit = it->state.local_pending && it->state.local_kind == PendingKindV4::Commit;
-            if (it->state.OnEventResult(res.op_id, res.accepted, now)) {
+            const bool changed = it->state.OnEventResult(res.op_id, res.accepted, now);
+            if (changed) {
+                Log(std::string("v4_event_result accepted=") + (res.accepted ? "1" : "0") +
+                    " type=" + res.type + " item=" + gu->group_id + "." + res.item_id +
+                    " opId=" + res.op_id);
+            }
+            if (changed) {
                 const bool now_commit = it->state.local_pending && it->state.local_kind == PendingKindV4::Commit;
                 if (was_commit && !now_commit) it->needs_force_sync = true;
                 UpdateItemVisual(*it);
@@ -1236,6 +1341,8 @@ struct V4HookRenderer::Impl {
         std::string berr;
         if (!BuildLocalGroups(model, theme, probe.contentLeft, probe.contentWidth, &locals, &berr)) {
             Log("v4_rows_build_failed reason=" + berr);
+            failed_sig = sig;
+            failed_at_ms = now;
             return false;
         }
         ApplyModelToGroups(model, locals, now, gen);
@@ -1367,6 +1474,8 @@ struct V4HookRenderer::Impl {
         spanned = std::move(localSpanned);
         groups = std::move(locals);
         manifest_sig = sig;
+        failed_sig.clear();
+        failed_at_ms = 0;
         current_theme = theme;
         have_theme = true;
         std::size_t items = 0, pending = 0;
@@ -1380,6 +1489,19 @@ struct V4HookRenderer::Impl {
             " hostW=" + std::to_string(probe.width) +
             " theme=" + std::to_string(static_cast<int>(theme)));
         return true;
+    }
+
+    // Safe pending animation: only the Text of the fixed-width wait marks is
+    // cycled (300 ms per phase); nothing is created or removed per tick.
+    void UpdateWaitPhase(std::uint64_t now) {
+        const unsigned phase = wcbv4::WaitPhaseForTickV4(now);
+        for (const auto& gu : groups) {
+            if (!gu) continue;
+            for (const auto& it : gu->items) {
+                if (!it || !it->visual) continue;
+                try { it->visual->set_wait_phase(phase); } catch (...) {}
+            }
+        }
     }
 
     void OnTick() {
@@ -1431,12 +1553,22 @@ struct V4HookRenderer::Impl {
             }
             const bool attached = !groups.empty() && RowsAttached();
             if (groups.empty() || !attached || sig != manifest_sig || !have_theme || theme != current_theme) {
+                // A bad/snapshot group that fails the row build leaves native
+                // rows restored; throttle identical failures to one per 1.5 s
+                // instead of re-running the build on every 120 ms tick.
+                if (groups.empty() && !failed_sig.empty() && sig == failed_sig &&
+                    now >= failed_at_ms && now - failed_at_ms < 1500) {
+                    UpdateWaitPhase(now);
+                    return;
+                }
                 RebuildRows(model, theme, now, gen, sig);
+                UpdateWaitPhase(now);
                 return;
             }
             ApplyModelToGroups(model, groups, now, gen);
             TickStates(groups, now);
             UpdateAllVisuals(groups, theme);
+            UpdateWaitPhase(now);
         } catch (const winrt::hresult_error& e) {
             Log("v4_tick_hresult " + HrText(e));
         } catch (...) {

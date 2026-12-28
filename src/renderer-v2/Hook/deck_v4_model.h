@@ -13,8 +13,9 @@
 //   * split main and `more` carry independent in-flight state.
 //
 // All timestamps are milliseconds. Tests use a synthetic clock; the Hook uses
-// Unix epoch milliseconds so snapshot `pending.deadline` (Hub epoch seconds)
-// can be adopted without a clock offset.
+// Unix epoch milliseconds for its own local pending deadlines. The Hub's
+// `pending.deadline` is expressed on the Hub's monotonic clock, so it is kept
+// as opaque wire data and is never compared with the renderer's local clock.
 
 #include <cstdint>
 #include <optional>
@@ -161,6 +162,25 @@ std::string FormatSliderV4(double value, double step, const std::string& unit);
 // Identifier helpers. `session` must already use [A-Za-z0-9:_.-] only.
 std::string MakeOpIdV4(const std::string& session, std::uint64_t counter);
 std::string MakeGestureIdV4(const std::string& session, std::uint64_t counter);
+
+// ---------------------------------------------------------------------------
+// Spacer layout planning (pure, shared by renderer and tests)
+// ---------------------------------------------------------------------------
+
+enum class TrackKindV4 { Auto, Star, Zero };
+
+struct SpacerLayoutPlanV4 {
+    TrackKindV4 spacer_track = TrackKindV4::Auto;
+    // Only meaningful when has_main_slider is true (slider rows).
+    TrackKindV4 main_track = TrackKindV4::Auto;
+    double main_width = 0.0; // 0 => automatic width (NaN in XAML), 120 => compact fixed column
+};
+
+// Dynamic layout plan for an optional spacer slot. A hidden spacer never
+// keeps a Star/Pixel column; when it is the Star spacer of a slider row, the
+// slider switches from compact 120 DIP to the row's Star column and back.
+SpacerLayoutPlanV4 PlanSpacerLayoutV4(bool has_spacer_slot, bool visible, bool grow,
+                                      bool has_main_slider);
 
 // ---------------------------------------------------------------------------
 // Local interaction state machine (one per item)
