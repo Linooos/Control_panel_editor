@@ -156,3 +156,17 @@
 - `tests/app-v3-mcp/run_mcp_sdk_interop.ps1`（新） — 两档宿主 + 探针编排与 token 泄漏检查
 - `docs/reviews/v4-p4-robustness.md`（新，本文件）
 - `artifacts/test-v4-p4-robust-{draft,l10n,mcp,interop,summary}.log`、`artifacts/build/v4-p4-robust-build.log`（新）
+
+## 8. 追加（P5 并行测试，2026-12-28 19:34–20:05）：草稿锁偶发 `store_io_error` 根因与修复
+
+- **现象**：`tests/app-v4-draft` 的 `concurrency.multiprocess_readers_never_observe_partial_update` 初跑/复跑偶发 `store_io_error`（62/63；`artifacts/build/p5-tests-app-v4-draft-initial-fail.log` reader 命中、`p5-tests-app-v4-draft-rerun1-fail.log` writer 命中），随后数轮又通过。
+- **根因（已用独立探针复现）**：锁获取对 `tmp/store.lock` 使用 `OpenOrCreate + FileShare.None + DeleteOnClose`。高竞争下竞争者除了收到 `IOException 0x80070020`（ERROR_SHARING_VIOLATION，原逻辑会重试），还会收到 `UnauthorizedAccessException 0x80070005`（ERROR_ACCESS_DENIED）：holder 释放时 DeleteOnClose 令牌处于 delete-pending 交接窗口，`CreateFile` 可返回 ACCESS_DENIED。探针 4 进程×5s×~300µs 持有：每进程约 3.4–3.7k 成功、41–43k sharing violation、**350–390 次 ACCESS_DENIED**。旧代码 `catch (UnauthorizedAccessException) { throw Error("store_io_error"); }` 立即失败且不重试；对令牌路径的 `File.GetAttributes` 瞬时错误同样直接映射 `store_io_error`。该窗口命中率不高，于是在数百次操作的读写并发测试中表现为偶发 1 次失败。
+- **修复（保留 DeleteOnClose 协议的最小改动；不改 public API/配额/路径/超时语义）**：
+  - 新增 `ProbeLockPath` 三态分类（PlainOrMissing / Unsafe / Unreadable），打开前、打开后均用它检查；目录/reparse 对象仍立即 `path_unsafe`；
+  - `AcquireStoreFileLock` 把开锁时的 `IOException` 与 `UnauthorizedAccessException` 都当作有界竞争（jittered backoff ≤ `_lockTimeoutMs`）；捕获 Unauthorized 后再 `ProbeLockPath`，若确为被替换的目录/junction 仍报 `path_unsafe`；到达 deadline 统一 `store_busy`；
+  - 打开后属性读取瞬时失败（Unreadable）释放令牌并按同一有界预算重试，不再抛 `store_io_error`；其余 `store_io_error` 站点未动。
+- **回归测试**：新增 `concurrency.reader_only_lock_token_churn_has_no_spurious_errors`（6 个子进程纯读高频锁令牌 churn 1.8s）。旧映射 A/B 实测 `reads≈1128 errors=1 first=store_io_error`（且同轮 rw 测试也失败；见 [test-v4-p4-draft-lock-stability-ab-old-mapping.log](../../artifacts/test-v4-p4-draft-lock-stability-ab-old-mapping.log)）；修复后 `reads≈1118–1147 errors=0`。测试套件由 63 项增至 **64 项**。测试 worker 另加 env 门控 `WCB_DRAFT_DIAG_LOG`（未设置时零副作用）用于未来捕获异常栈。
+- **稳定性（修复后二进制，源/测试 sha256 见日志头）**：**40 次连续整套运行全部 64/64 PASS，0 失败** —— 诊断期 28 次（8+20 连跑，带诊断 env，0 失败）+ 最终 12 次逐 run 记录于 [test-v4-p4-draft-lock-stability.log](../../artifacts/test-v4-p4-draft-lock-stability.log)。日志逐 run 记录 `INFO rw`（如 `okWrites=291 mismatches=2 busyWrites=0 writeErrors=0 reads=339 readErrors=0`）与 `INFO lock-churn`（`reads≈1125 errors=0`）。
+- **一次误导性日志的说明**：19:46 首轮“修复后”10 连跑曾记录 4/10 失败；原因是随后做 A/B 对照时 `Copy-Item` 恢复了源码但保留旧 mtime，MSBuild 增量误判“已是最新”而未重编，实际仍运行旧映射二进制。clean 重编（产物时间 19:49:35）后 40 连跑 0 失败；该旧 10 连跑日志已被最终 12/12 稳定日志覆盖，旧映射失败证据单独保留在 `-ab-old-mapping.log`。
+- **关于改用长期存在的 lock 文件**：固定不删的 `tmp/store.lock` 会直接撞坏 `tests/app-v3-mcp` 现有断言（`tmp directory empty after create`、`draft root holds only the two JSON state files`、最终文件清单，`tests/app-v3-mcp/Program.cs` 约 592/829/966–978 行），该测试不在本轮允许改动范围；`tests/app-v4-draft` 也有多处 `tmp` 为空/仅两份 JSON 断言。鉴于 DeleteOnClose + ACCESS_DENIED 重试已 40 连跑 0 失败，本轮保留最小修复；若坚持持久占位锁，需要同时放开 app-v3-mcp/预览层的目录布局断言，或将锁移出草稿根（引入路径别名与全局残留权衡），建议另行决策。
+- **其他套件回归**：`tests/app-v3-mcp` 55/55 + 231/231，`tests/app-v4-l10n` 当前树 1377/1377，`tests/app-v4-draft` 64/64（`artifacts/test-v4-p4-robust-draft.log` 已刷新）。

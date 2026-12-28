@@ -343,6 +343,47 @@ public sealed class ControlGroupDraftStore
         string? validationPath = null)
         => new(code, path, detail, validationCode, validationPath);
 
+    private enum LockPathProbe
+    {
+        PlainOrMissing,
+        Unsafe,
+        Unreadable,
+    }
+
+    /// <summary>
+    /// Classifies the fixed lock-token path without trusting file content. A
+    /// directory or reparse point at the token path is Unsafe. A transient
+    /// attribute error (including the delete-pending handoff window) is
+    /// Unreadable and must be retried like contention instead of surfacing as
+    /// store_io_error.
+    /// </summary>
+    private static LockPathProbe ProbeLockPath(string path)
+    {
+        try
+        {
+            FileAttributes attrs = File.GetAttributes(path);
+            if ((attrs & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
+                return LockPathProbe.Unsafe;
+            return LockPathProbe.PlainOrMissing;
+        }
+        catch (FileNotFoundException)
+        {
+            return LockPathProbe.PlainOrMissing;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return LockPathProbe.PlainOrMissing;
+        }
+        catch (IOException)
+        {
+            return LockPathProbe.Unreadable;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return LockPathProbe.Unreadable;
+        }
+    }
+
     /// <summary>
     /// Exclusive cross-instance / cross-process lease for one store root. The
     /// rendezvous token is an exclusively opened handle (FileShare.None) on
@@ -351,8 +392,14 @@ public sealed class ControlGroupDraftStore
     /// zero-byte residue left by a crash is opened (and then removed) like any
     /// other acquisition. Path shape is fixed (plain file name under the
     /// already-validated tmp directory) and re-checked on every attempt so a
-    /// reparse point, directory or ADS alias cannot be substituted. Contention
-    /// uses bounded jittered backoff and ends in the closed error store_busy.
+    /// reparse point, directory or ADS alias cannot be substituted.
+    ///
+    /// Under contention Windows can surface ERROR_ACCESS_DENIED (5) as well
+    /// as ERROR_SHARING_VIOLATION (32) while a holder's DeleteOnClose token is
+    /// being unlinked and is delete-pending; both are contention, not storage
+    /// failure, and share the same bounded jittered backoff. Only a proven
+    /// directory/reparse token object fails as path_unsafe; exhausting the
+    /// deadline fails closed as store_busy.
     /// </summary>
     private StoreFileLock AcquireStoreFileLock()
     {
@@ -363,12 +410,8 @@ public sealed class ControlGroupDraftStore
         {
             EnsureLayout();
             EnsureNoReparseChain(lockPath, includeSelf: false);
-            FileAttributes? existing = TryReadAttributes(lockPath);
-            if (existing is { } attrs &&
-                ((attrs & FileAttributes.ReparsePoint) != 0 || (attrs & FileAttributes.Directory) != 0))
-            {
+            if (ProbeLockPath(lockPath) == LockPathProbe.Unsafe)
                 throw Error("path_unsafe");
-            }
 
             try
             {
@@ -379,18 +422,14 @@ public sealed class ControlGroupDraftStore
                     FileShare.None,
                     1,
                     FileOptions.DeleteOnClose);
-                try
-                {
-                    FileAttributes opened = ReadAttributes(lockPath);
-                    if ((opened & FileAttributes.ReparsePoint) != 0 || (opened & FileAttributes.Directory) != 0)
-                        throw Error("path_unsafe");
-                }
-                catch (ControlDraftStoreException)
-                {
-                    stream.Dispose();
-                    throw;
-                }
-                return new StoreFileLock(lockPath, stream);
+                LockPathProbe opened = ProbeLockPath(lockPath);
+                if (opened == LockPathProbe.PlainOrMissing)
+                    return new StoreFileLock(lockPath, stream);
+                stream.Dispose();
+                if (opened == LockPathProbe.Unsafe)
+                    throw Error("path_unsafe");
+                // Unreadable after open: drop the token and retry under the
+                // same bounded deadline rather than reporting store_io_error.
             }
             catch (ControlDraftStoreException)
             {
@@ -398,11 +437,17 @@ public sealed class ControlGroupDraftStore
             }
             catch (IOException)
             {
-                // Sharing violation: another instance or process holds the lease.
+                // Sharing violation, or the token is between delete-on-close
+                // transitions. Retry until the bounded deadline.
             }
             catch (UnauthorizedAccessException)
             {
-                throw Error("store_io_error");
+                // ERROR_ACCESS_DENIED is returned for a delete-pending
+                // DeleteOnClose token during handoff (and for ACL denial).
+                // Fail closed on the deadline below; a substituted directory
+                // or reparse object is still reported as path_unsafe.
+                if (ProbeLockPath(lockPath) == LockPathProbe.Unsafe)
+                    throw Error("path_unsafe");
             }
 
             long remaining = deadline - Environment.TickCount64;

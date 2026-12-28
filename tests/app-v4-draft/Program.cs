@@ -1260,6 +1260,43 @@ internal static class Program
                 "only the two JSON state files remain after mixed load; got " + string.Join(",", files));
         });
 
+        Run("concurrency.reader_only_lock_token_churn_has_no_spurious_errors", () =>
+        {
+            string root = Root("conc-lock-churn");
+            var store = new ControlGroupDraftStore(root);
+            store.CreateDraft(Json(ValidDraft(id: "fan", title: "seed")));
+            const int workers = 6;
+            const int durationMs = 1800;
+            long startAt = NowMs() + 1500;
+            var procs = new List<Process>();
+            for (int i = 0; i < workers; i++)
+            {
+                procs.Add(StartWorker(
+                    "read-loop", root, "fan",
+                    durationMs.ToString(CultureInfo.InvariantCulture),
+                    startAt.ToString(CultureInfo.InvariantCulture)));
+            }
+            int totalReads = 0, errors = 0;
+            var firstErrors = new List<string>();
+            foreach (var proc in procs)
+            {
+                var parts = ResultParts(FinishWorker(proc, 40000));
+                Check(parts.Length >= 5 && parts[1] == "READS", "churn worker reported READS");
+                totalReads += int.Parse(parts[2], CultureInfo.InvariantCulture);
+                errors += int.Parse(parts[3], CultureInfo.InvariantCulture);
+                if (parts.Length > 4 && parts[4].Length > 0) firstErrors.Add(parts[4]);
+            }
+            Console.WriteLine($"INFO lock-churn: reads={totalReads} errors={errors} first={string.Join(",", firstErrors)}");
+            Check(totalReads >= 50, "lock token churn readers made progress; reads=" + totalReads);
+            Check(errors == 0,
+                "delete-on-close token handoff produces no spurious store errors; errors=" + errors +
+                " first=" + string.Join(",", firstErrors));
+            Check(Directory.GetFileSystemEntries(Path.Combine(root, "tmp")).Length == 0,
+                "tmp empty after lock token churn");
+            Check(Directory.GetFileSystemEntries(Path.Combine(root, "drafts")).Length == 1,
+                "only the seeded draft directory remains after churn");
+        });
+
         Run("concurrency.busy_lock_fails_closed_then_recovers", () =>
         {
             string root = Root("conc-busy");
@@ -1454,11 +1491,13 @@ internal static class Program
                         catch (ControlDraftStoreException ex)
                         {
                             errors++;
+                            DiagWrite("read-loop " + ex.Code + " " + ex);
                             if (firstError.Length == 0) firstError = ex.Code;
                         }
                         catch (Exception ex)
                         {
                             errors++;
+                            DiagWrite("read-loop unexpected " + ex);
                             if (firstError.Length == 0) firstError = ex.GetType().Name;
                         }
                     }
@@ -1497,11 +1536,13 @@ internal static class Program
                         catch (ControlDraftStoreException ex)
                         {
                             errors++;
+                            DiagWrite("write-loop " + ex.Code + " " + ex);
                             if (firstError.Length == 0) firstError = ex.Code;
                         }
                         catch (Exception ex)
                         {
                             errors++;
+                            DiagWrite("write-loop unexpected " + ex);
                             if (firstError.Length == 0) firstError = ex.GetType().Name;
                         }
                     }
@@ -1521,6 +1562,20 @@ internal static class Program
     }
 
     private sealed record WorkerResult(int ExitCode, string[] Lines, string Stderr, bool TimedOut);
+
+    private static void DiagWrite(string text)
+    {
+        string? path = Environment.GetEnvironmentVariable("WCB_DRAFT_DIAG_LOG");
+        if (string.IsNullOrEmpty(path)) return;
+        try
+        {
+            lock (typeof(Program))
+                File.AppendAllText(path, DateTimeOffset.UtcNow.ToString("O") + " pid=" + Environment.ProcessId + " " + text + Environment.NewLine);
+        }
+        catch
+        {
+        }
+    }
 
     private static long NowMs() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 

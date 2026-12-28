@@ -1,5 +1,5 @@
-# 2026-12-28 16:08:26 +08:00 ControlGroupDraftStore tests (incl. cross-process concurrency)
-# command: .runtime\dotnet\dotnet.exe run --project tests/app-v4-draft/ControlGroupDraftStoreTests.csproj -c Release
+# 2026-12-28 20:01:52 +08:00 draft suite after P5 draft-lock fix (64 tests; full stability evidence in artifacts/test-v4-p4-draft-lock-stability.log)
+# command: tests/app-v4-draft/bin/Release/net10.0-windows/ControlGroupDraftStoreTests.exe
 PASS root.default_isolated_and_limits
 PASS root.creates_dedicated_layout
 PASS root.rejects_legacy_and_unsafe_roots
@@ -59,10 +59,12 @@ PASS concurrency.same_process_multiple_stores_serialize_cas
 PASS concurrency.multiprocess_update_cas_single_winner
 PASS concurrency.multiprocess_create_race_single_winner
 PASS concurrency.multiprocess_quota_enforced_under_lock
-INFO rw: okWrites=279 mismatches=4 busyWrites=0 writeErrors=0 reads=384 readErrors=0
+INFO rw: okWrites=263 mismatches=5 busyWrites=0 writeErrors=0 reads=468 readErrors=0
 PASS concurrency.multiprocess_readers_never_observe_partial_update
+INFO lock-churn: reads=1108 errors=0 first=
+PASS concurrency.reader_only_lock_token_churn_has_no_spurious_errors
 PASS concurrency.busy_lock_fails_closed_then_recovers
 PASS concurrency.killed_lock_holder_recovers_via_os_handle_close
 PASS concurrency.lock_path_unsafe_objects_rejected
-SUMMARY: 63 passed, 0 failed, 63 total
+SUMMARY: 64 passed, 0 failed, 64 total
 EXIT_CODE=0
