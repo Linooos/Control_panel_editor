@@ -420,7 +420,7 @@
 - **其余 VM 项**（[v4-native-remaining.md](reviews/v4-native-remaining.md)、[hub-native-runtime-fixes.md](reviews/hub-native-runtime-fixes.md)）：两次真实重启自启与部署恢复 PASS；native 退出/重新接管 PASS（PID 不变、原生/恢复显示）；legacy v2 热态两轮 PASS（publish/lease/retire、legacy 行/磁贴到 v4 恢复）；冷首轮未在 retire 前显示，定位为 Hook 侧首次刷新/latest-only mailbox 消费时序，C# Hub bridge 探针显示 publish 后约 107ms 已推非空帧，未改 Hook，列已知边界。DPI 125% PASS；DPI 150% 因镜像只提供 100/125、强制注册表仍被钳到 125% 而环境不可达；High Contrast/触屏/笔/多指针本轮不做。
 - **最终包与 VM 候选差异**：VM native3 使用 App DLL `E9FB8BA5…C82D`（修复候选，源码 `64869b3`）；之后 `ef42e4d` 只改发布脚本，最终包由干净提交重建，App DLL `A5DEC3B5…1C70`。App 行为源码相同，二进制哈希差来自程序集版本/构建元数据；最终包自身 verify/smoke 已通过。
 
-## 最终 P5 验收：Row 模板高度 / flex-fill / Provider 大组 / 全局活动徽标（2026-12-29）
+## P5 迭代验收：Row 模板高度 / flex-fill / Provider 大组 / 全局活动徽标（v5，2026-12-29；被末节 v6 取代）
 
 本节为最新最终状态；以上各节保留为历史迭代记录。实现与证据报告：[v4-legacy-rowframes-flexfill.md](reviews/v4-legacy-rowframes-flexfill.md)、[v4-hook-rowframes-groups-global-activity.md](reviews/v4-hook-rowframes-groups-global-activity.md)、[v4-app-rowframes-providergroups.md](reviews/v4-app-rowframes-providergroups.md)、[v4-p5-vm-verification.md](reviews/v4-p5-vm-verification.md)。
 
@@ -443,3 +443,26 @@
 - **P4 全局活动徽标**：五个交互原语无控件内等待标记/列；唯一 24×24 DIP 徽标由 renderer 挂在顶层 overlay/固定槽，不参与行流测量；只有 busy/pending 汇总与最后一枚清零控制显隐。**未强制单飞行**：延迟 ack Provider 实测 Power toggle 与 Fan slider commit 两 pending 重叠，两个 worker 重叠 1.385s 后各自 ack；Hook snapshot `pending=2→1→0`，徽标在最后才隐藏；控件位置/尺寸全程不变，仅 disabled 颜色与滑块本地预览按原语义变化，1/2/3 点周期 9/18/27 accent px。`active=2` 未单独打印日志为轻量观察项。
 - **VM 覆盖/限制**：最终 P5 UI/模板/全局徽标/legacy flex-fill 实测为 Light、100% DPI；CC 注入窗口 UIA 子元素不可读，CC 指标用真实截图像素+Provider/Hub/Hook 日志，App 用 UIA+截图。Dark/125% 新几何仅主题资源/自动测试覆盖，未逐项实机。此轮之前已通过的 WinExe 无窗口登录自启、App 薄生命周期、合并/回滚/停用等仍有效。
 - **候选与最终包**：VM native4 候选 App DLL `4FE3EB73…F8484`、Hub Core `48B5D6EF…24EC6`、Hook `A28FC684…0651`、catalog `10E5E970…FC08A`；最终提交 `65c0acd` 仅追加发布模板/脚本默认文件名并干净重建，App/Hub 因程序集版本元数据变为表中哈希，Hook/catalog 不变；最终包自身 verify/smoke 已通过。
+
+## 最终 v6 验收：底部静态三点 / pending 正常着色 / 滑条 latest-wins（2026-12-29 20:08–21:05）
+
+本节为最新最终状态；v5 及更早各节保留为历史迭代记录。实现/计划/证据：[v4-cc-activity-latest-wins.md](reviews/v4-cc-activity-latest-wins.md)、[v4-cc-activity-latest-wins-plan.md](reviews/v4-cc-activity-latest-wins-plan.md)。
+
+### 1. 最终包
+
+- 源码 `462b9de59f436de78934160a7ec64ab6fb4ae37f`，`dirty=false`，`builtAtUtc=2026-12-29T13:11:52Z`；`.runtime/release-v4.zip` **67,698,665 B**、456 条目，SHA-256 `1F6A49D149F5BB59E0BF702E57859ABA43B1C425AB4D6AB4F4FFDA06CD199945`；manifest SHA-256 `17769CE5BEDB43B7CB0F178916CB282205A8E2BE1653348F07BC35A54B54B51E`，payload `178,126,136 B` / 454 files；verify **169 PASS**、smoke **127 PASS**（exit 均 0）。日志 `artifacts/build/release-v4-*.log`、`release-native-*.log`。
+- 组件：App exe `163E1A7AE142915ED6768A05097A09F4A0DABEC787FD7865E60560E8ADA8BEE2`（553,472 B）；App dll `9E63774CFFF61466A6C7491546598C2B761607CF05591E0298ACE5EF895D9464`（1,069,056 B）；Hub exe `CF1998B0E3E73EA8948F0FBB2E9D32D431AA3B718F17CFBFD40DB47F680C3F4C`（162,304 B）；Hub dll `42FFCB26159593103C293BE46A4C8733C52DB4A116288DCB0B4F9D539A6F4878`（14,848 B）；Hub Core `75AE43B69C08BC64A3671EA18B4297EB2CA5A6F7DCD615C0FB0A6A2E685EDF77`（429,056 B）；Hook `896CFDEFC609869C2EACCFA99CC3D182F0FAB02E502DE8FF53BA1372EA166746`（1,289,216 B，`WinControlBar.Hook-v4-p5-1`）；legacy catalog `10E5E97057042CA6706AFBF45F61E79136EE1F859A2738BAE24DD68A57CFC08A`（1,386 B，`2026.12.29.1`）。包内 `.py/.pyc/.pdb/.log`、About 名称条目、外部标识命中均 0。
+- 最终 Hook 与 VM 实测 v6 候选是同一二进制产物（从 guest 安装目录复制到 `artifacts/build/WinControlBar.Hook-v4-p5-1.dll`，哈希 `896CFDEF…66746`）；最终提交只改发布默认文件名、模板/文档并干净重建 App/Hub，其哈希因程序集版本元数据变化；最终包自身 verify/smoke 通过。
+
+### 2. 自动测试（v6）
+
+- 仅改 Hook v4 源码/native tests，未改 Hub 协议/App/legacy；此前 Hub/App 测试与 v6 无关且仍全部通过。
+- VM MSVC：`v4_model_tests` **505**（新增 latest-wins 用例）、`v4_control_tests` **512**、`v4_snapshot_tests` **314**、`v4_primitives_tests` **547 / 0 failures**；`ALL_NATIVE_TESTS_OK`；Hook 构建 exit 0（仅既有 WinRT SDK C4002 warning）。日志 `artifacts/build/v6-native-tests-run2.log`、`v6-hook-build.log`。
+- `TestSliderLatestWinsPending` 覆盖：三连拖仅保留最新 queued；旧 ack 不回弹并提升新 opId/gesture/值；最终 ack 落权威；旧 ack 到达时正在拖动的新手势预览不被清；reject/timeout 提升 queued；最新值自身 reject/timeout 回权威且不重试。UI 源码断言：无旧 overlay/phase helper，存在 FooterHost/固定三点，按钮视觉 IsEnabled 不随 pending 变 false。
+
+### 3. VM 真实 GUI（Light/100%，1476×874）
+
+- **指示器**：旧右上 24×24 圆角徽标移除；新实现是追加到 `WinControlBar_FooterHost` 的纯 `TextBlock`，固定 24×24 占位、仅 Opacity 切换、无命中，位于任务管理器右侧。idle 与 pending 像素差分 footer 仅 x1235..1248,y786..788 的 36 px：3 个约 3×3 的纯黑点（最小 RGB 0,0,0），无背景/边框/圆/蓝色，邻近背景与 idle 相同；Dark 代码用近白 `#F3F3F3`（未实机 Dark），无轮换动画。verify 结束恢复 idle 无残留。
+- **pending 不再像 offline**：Power 按钮 pending 填充 `(0,91,168)` 与 idle 完全相同（旧版浅蓝 `(78,141,193)`）；Fan pending 保持 accent 蓝 `(0,95,184)`（旧版灰≈131）；资格变化只在真实 offline/disabled/busy。按钮仍由逻辑守卫防重复，split 主/次独立保留。
+- **latest-wins 实机**（延迟 4.5s provider，真实鼠标）：第一次拖 40→60 松手发 commit 60 op2→pending；首条 ack 前第二次拖 60→80，Hook 记录 `v4_commit_queued desired=80 opId=…:3` 不发 HTTP；provider 先收到并 ack 60（stateRev2/seq7）；Hook `v4_commit_promoted desired=80` 发 commit 80 op3；provider 收到并 ack 80（stateRev3/seq9）。截图像素 thumb 中心 1263.5→1284.8→1305.8；首条 ack 后 v6-08 仍 1305.5/显示 80 且底部三点仍在；最终 v6-09 仍 80、三点消失；最终快照 `duty stateRev=3 value=80 ackOpId=…:3`。`v4_activity_show active=1` 仅 46.519 一次、`hide` 仅 56.211 一次，中途不闪烁。
+- **语义边界**：Provider 可能按序收到已发出的旧值 60 和新值 80，最终以最新权威值为准；中间更多拖动值只在 Hook 本机覆盖 queued，不发送中间 commit；最新值自身失败/超时回权威且不无限重试。鼠标 change 预览事件仍按既有节流规则，pending 期间 renderer 不发 change，不影响 commit 排队顺序。仅 Light 实机；Dark 颜色按代码未截图；无 Hub/协议/App/legacy 改动。

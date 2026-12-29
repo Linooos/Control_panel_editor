@@ -112,3 +112,7 @@
 - 按讨论确认：连续多次（>2）拖动时中间值合并，provider 只会按序看到已发出的第一笔与最终最新值；两笔场景（本次实机）两笔都会发给 provider。provider 仍可能先执行旧值，随后被最新值覆盖；最终以最新 commit 的权威 ack 为准。
 - 鼠标快速拖动时 `change` 预览事件仍按既有 40ms 节流发送（pending 期间 renderer 不发 change）；不影响 commit 顺序与最终值。
 - 本候选只装入 guest VM；宿主源码已改但未 commit，等待 lead 统一发布/打包。
+
+## 8. Lead 发布收尾
+
+上述候选已复制为 `artifacts/build/WinControlBar.Hook-v4-p5-1.dll`（SHA-256 `896CFDEFC609869C2EACCFA99CC3D182F0FAB02E502DE8FF53BA1372EA166746`，1,289,216 B），由源码提交 `462b9de59f436de78934160a7ec64ab6fb4ae37f` 纳入最终干净重建。最终 `.runtime/release-v4.zip` 为 67,698,665 B，SHA-256 `1F6A49D149F5BB59E0BF702E57859ABA43B1C425AB4D6AB4F4FFDA06CD199945`；verify 169 PASS、smoke 127 PASS。最终哈希/清单见 [RELEASE-v4.md](../RELEASE-v4.md)、[RELEASE-CHECKLIST-v4.md](../RELEASE-CHECKLIST-v4.md) 与 [TEST-REPORT-v4.md](../TEST-REPORT-v4.md)。

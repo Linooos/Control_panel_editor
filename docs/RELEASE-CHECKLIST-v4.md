@@ -1,14 +1,14 @@
 # WinControlDeck v4 发布检查清单（原生 C# Hub + 薄 App）
 
 - 适用：`wincontrolbar-v4` / `releaseVersion 4.0.0`；**原生 C# Hub + 薄 App，App-only 部署，用户侧零 Python**
-- 最终包源码：`HEAD=65c0acd434e91713bb9ae358b45705617f3a5a47`，构建时 `dirty=false`，构建于 `2026-12-29T10:38:09Z`（本地 `2026-12-29 18:38:09+08:00`）
+- 最终包源码：`HEAD=462b9de59f436de78934160a7ec64ab6fb4ae37f`，构建时 `dirty=false`，构建于 `2026-12-29T13:11:52Z`（本地 `2026-12-29 21:11:52+08:00`）
 - 工具：[build-release.ps1](../scripts/build-release.ps1)、[verify-release.ps1](../scripts/verify-release.ps1)、[smoke-release.py](../scripts/smoke-release.py)、[templates/](../scripts/templates)
 - 日志：[release-native-build.log](../artifacts/build/release-native-build.log) / [release-v4-build.log](../artifacts/build/release-v4-build.log)、[release-native-verify.log](../artifacts/build/release-native-verify.log) / [release-v4-verify.log](../artifacts/build/release-v4-verify.log)、[release-native-smoke.log](../artifacts/build/release-native-smoke.log) / [release-v4-smoke.log](../artifacts/build/release-v4-smoke.log)
-- 发布说明：[RELEASE-v4.md](RELEASE-v4.md)；专项评审：[v4-release-native-hub.md](reviews/v4-release-native-hub.md)、[v4-p5-vm-verification.md](reviews/v4-p5-vm-verification.md)
+- 发布说明：[RELEASE-v4.md](RELEASE-v4.md)；专项评审：[v4-release-native-hub.md](reviews/v4-release-native-hub.md)、[v4-cc-activity-latest-wins.md](reviews/v4-cc-activity-latest-wins.md)、[v4-p5-vm-verification.md](reviews/v4-p5-vm-verification.md)
 
 ## A. 本轮打包与只读校验（实跑）
 
-- [x] `build-release.ps1 -CreateZip` exit 0；默认 Hook 为 `artifacts/build/WinControlBar.Hook-v4-p5.dll`，`-ExpectedHookSha256` 匹配 `A28FC684…0651`；包内无第二份 Hook
+- [x] `build-release.ps1 -CreateZip` exit 0；默认 Hook 为 `artifacts/build/WinControlBar.Hook-v4-p5-1.dll`，`-ExpectedHookSha256` 匹配 `896CFDEF…66746`；包内无第二份 Hook
 - [x] staging 清空后重新发布 self-contained x64 App（`net10.0-windows`，win-x64，0 警告/0 错误由构建输出确认）；删除 App PDB
 - [x] Native Hub 以 `dotnet publish src/hub-native/WinControlBar.Hub/WinControlBar.Hub.csproj -c Release -r win-x64 --self-contained true` 发布到独立临时目录；**只复制** `WinControlBar.Hub.exe/.dll/.Core.dll/.deps.json/.runtimeconfig.json` 到 `app/`；临时目录（含 Hub 自己的 `coreclr.dll` 等运行时与 PDB）已删除，包内只有一份 `coreclr.dll`/`hostpolicy.dll`
 - [x] 清空 `DOTNET_ROOT*` 后包内 `app/WinControlBar.Hub.exe --version` exit 0 → `WinControlBar.Hub 1.0.0`（`Invoke-Capture` 对 WinExe GUI 可执行改用同步重定向进程并等待退出）；VM 实机验证 `--version/--help/autostart status/install/remove` 在终端管道输出正常、无窗口弹出
@@ -18,9 +18,9 @@
 - [x] 包结构：`app/` + `README.md` + `KNOWN-LIMITATIONS.md` + `RELEASE-MANIFEST.json` + `SHA256SUMS.txt`；**不存在** `hub/`、`sdk-v4/`、`examples/`、`resources/`、`run_hub_v4.py`、`run_v4_demo.py`、`controls/`、`launcher/`、`sdk/`
 - [x] 包内 `.py/.pyc/.pyo/.pdb/.log` 数量 0；docs/catalog 不含 Python Hub/旧 SDK payload 引用；无 About 命名文件/资源、无外部 URL/项目/许可/归属信息
 - [x] manifest（schema 2）包含 `runtime.hub=csharp`、`runtime.deployment=app-only`、`hub.version=1.0.0`、`hub.executable/assembly/coreAssembly/depsJson/runtimeConfigJson`、`providerPublish=permanently-forbidden`、`deploymentAuthority=app-only-manage-token`、`models.v4`（4/8/5，max 5/5）；旧 `sdk` 与 Python 组件已移除
-- [x] 最终包：456 文件（454 payload + manifest + SHA256SUMS），payload 178,122,843 B；manifest SHA-256 `A18C89361940EB2CF17D661C9ED68C9B0F6C3E01477EE820041954D11F6870EF`；`SHA256SUMS.txt` 覆盖除自身外全部文件并含 manifest
+- [x] 最终包：456 文件（454 payload + manifest + SHA256SUMS），payload 178,126,136 B；manifest SHA-256 `17769CE5BEDB43B7CB0F178916CB282205A8E2BE1653348F07BC35A54B54B51E`；`SHA256SUMS.txt` 覆盖除自身外全部文件并含 manifest
 - [x] 独立只读校验 **169 checks PASS**；含 reparse/重复路径、组件 bytes/SHA、全文件清单双向核对、SHA256SUMS、x64/managed PE、共享 runtime、禁止路径、凭据扫描
-- [x] zip：67,697,063 B，456 条目，SHA-256 `9CF0601AE0746BD81686FEAE94DB0389BA9AA0C60AB6B9FF8AED683B45E3B9EA`
+- [x] zip：67,698,665 B，456 条目，SHA-256 `1F6A49D149F5BB59E0BF702E57859ABA43B1C425AB4D6AB4F4FFDA06CD199945`
 
 ## B. 原生 Hub 运行时冒烟（实跑，127 checks PASS）
 
@@ -62,7 +62,8 @@
 - [x] **native legacy v2 混合**：显式 `--legacy-provider-publish` 下热态两轮 201 publish、legacy 行/磁贴/状态显示、retire 后恢复 v4 均 PASS；冷启动首轮曾出现 publish 已接受但有效窗口内未显示，C# Hub bridge 探针证明非空帧约 107ms 已发出，定位 Hook 侧首次刷新/latest-only mailbox，未改 Hook，列已知边界（[v4-native-remaining.md](reviews/v4-native-remaining.md) §4、[hub-native-runtime-fixes.md](reviews/hub-native-runtime-fixes.md) §2）
 - [x] **v4 Row 固定高度与垂直居中**（[v4-p5-vm-verification.md](reviews/v4-p5-vm-verification.md) §3–4）：App UIA 草稿帧 42/48/42/48 与模板元数据一致，已部署/预览含 info_row 60；CC 像素实测 A 两组 slider rows=42、offline tile rows=48、info row=60；中心偏差 ≤1.5px，内容不撑高行。
 - [x] **Provider 大组与分割线**：App 已部署 A 两 groups 同一大容器、Provider 头在线行/回滚/停用仅一次，跨 Provider 1px 线且无首尾线；CC 同 Provider 组距 4px 无分割线，跨 Provider分割线 y=507/624 各1px、上下各8px；offline B/C 保持大组和 dim 行（`v5-app-deployed-providers-*`、`v5-cc-provider-groups-light.png`）。
-- [x] **全局等待徽标 / 不强制单飞行 / 布局不变**：延迟 ack provider 实测 toggle 与 slider commit 重叠：Provider 两个 worker 重叠 1.385s，均 ack，Hook `pending=2→1→0`；唯一 24×24 徽标 1/2/3 点周期（9/18/27 accent px），位于顶层 overlay，不占行流；目标控件 x/y/w/h 全程不变，仅 disabled 颜色/滑块预览值变化；最后一个 ack 后徽标消失（§5、`v5-activity-*`、`v5-activity-metrics.txt`）。
+- [x] **全局等待徽标 / 不强制单飞行 / 布局不变（v5 迭代，v6 已改为静态底部三点并取消 pending 变灰）**：延迟 ack provider 实测 toggle 与 slider commit 重叠：Provider 两个 worker 重叠 1.385s，均 ack，Hook `pending=2→1→0`；唯一 24×24 徽标 1/2/3 点周期（9/18/27 accent px），位于顶层 overlay，不占行流；目标控件 x/y/w/h 全程不变；最后一个 ack 后徽标消失（§5、`v5-activity-*`、`v5-activity-metrics.txt`）。
+- [x] **最新 CC 交互 v6**（[v4-cc-activity-latest-wins.md](reviews/v4-cc-activity-latest-wins.md) §4）：指示器改为任务管理器右侧纯黑静态 `•••`，无圆/底色/边框，idle 无新增像素，footer 差分仅 36 px（3 个约 3×3 的点）；Power pending 填充保持 `(0,91,168)`、Fan pending 保持 accent 蓝 `(0,95,184)`，不再像 offline 变浅/变灰；真实延迟 provider 下第一拖 60 发 commit、pending 中第二拖 80 仅 queued，首条 ack(60) 后界面仍 80 并以新 opId 自动提升发送 80，二次 ack 后落定权威 80，footer 三点全程一次 show/一次 hide。v6 native：`v4_model` 505、`v4_control` 512、`v4_snapshot` 314、`v4_primitives` 547/0 全 PASS；最终 Hook 即该 VM 候选 `896CFDEF…66746`（1,289,216 B）。
 - [x] **Provider 头管理动作回归**：回滚 rev3→rev4 `rollbackOf=2`，App 新提示/草稿保留；停用 offline `offline_tiles retired`，计数 5→3，Hook `sections=2 groups=3` 重挂成功（§6、`v5-manage-*`）。
 - [x] **legacy `flex-fill` 实机**：catalog `2026.12.29.1`，三行均 42px、连续 stride42；fill-4 单元 24/160/36/36、三 gap 均 34.0px、首左=1105=row.x、末右=1463=row.right；fill-1 左右各 161px 居中；fixed-1 24+8+254+8+64=358、gap8；真实事件到 Provider，retire 恢复 v4（§7、[v4-legacy-rowframes-flexfill.md](reviews/v4-legacy-rowframes-flexfill.md)、`v5-legacy-flexfill-light.png`）。
 - [x] 真实 Provider 通过 App 审批确认框部署（`power_preview` → `s1s2.demo`，revision 1）；Provider `publish` 403、改静态 `label` 422、调管理 API 403；Hook 渲染组；toggle/滑块 commit ack 与状态更新；Provider 注册仅 `{}`（带 title 422）
