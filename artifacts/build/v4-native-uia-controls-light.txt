@@ -1,9 +1,0 @@
-﻿APP pid=3784 windows=1
-WIN class=WinUIDesktopWin32WindowClass name=WinControlBar rect=218,53,1040,720
-Button | Minimize | aid=Minimize | enabled=True | off=False | rect=1112,53,46x32
-Button | Maximize | aid=Maximize | enabled=True | off=False | rect=1158,53,46x32
-Button | Close | aid=Close | enabled=True | off=False | rect=1204,53,46x32
-Text | WinControlBar | aid= | enabled=True | off=False | rect=266,67,94x19
-Text | 适用于24H2-26H2 | aid=TitleBadgeText | enabled=True | off=False | rect=374,69,89x15
-Button | 关闭导航 | aid=TogglePaneButton | enabled=True | off=False | rect=230,104,40x36
-

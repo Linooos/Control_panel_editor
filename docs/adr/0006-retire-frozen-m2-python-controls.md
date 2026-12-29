@@ -2,7 +2,7 @@
 
 - 状态：已接受（P5）
 - 日期：2026-12-28
-- 关联：`PLAN-v4.md` §9 P5、§12、§13.4/§13.7；ADR 0004、ADR 0005；`docs/reviews/v4-p5-m2-retirement.md`
+- 关联：ADR 0004、ADR 0005、`docs/spec/control-model-v4.md`
 
 ## 背景
 

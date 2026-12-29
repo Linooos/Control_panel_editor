@@ -1,8 +1,8 @@
 # Spec：WinControlBar v3 本机 MCP 与只读投影
 
-> **v4 状态更新（2026-12-27）**：本文件仅保留传输、鉴权、会话、限额与只读原则作为历史安全基线；§4 中 `custom_control_*` Python 草稿工具已**全部退役**，不属当前工具表，也不再作为 v4 Draft 工具规范。当前方向见 `docs/PLAN-v4.md` §13；声明式草稿须另立 v4 spec（`control_group_draft_*`，不得复用旧名）。本文件未重写的安全基线若与 PLAN-v4 §13 冲突，以 PLAN-v4 为准。
+> **v4 状态更新（2026-12-27）**：本文件仅保留传输、鉴权、会话、限额与只读原则作为历史安全基线；§4 中 `custom_control_*` Python 草稿工具已**全部退役**，不属当前工具表，也不再作为 v4 Draft 工具规范。声明式草稿由 v4 spec（`control_group_draft_*`）定义，不得复用旧名。
 
-状态：**历史基线（部分被 `PLAN-v4.md` 取代）**
+状态：**历史基线（部分被 v4 设计取代）**
 
 ## 1. 协议与传输
 
@@ -17,7 +17,7 @@
 
 ## 2. 认证与秘密
 
-- token 256-bit CSPRNG；**实现与 PLAN-v4 规范为 64 位小写 hex**（早期 DRAFT 曾写 Base64Url，已统一为 hex）。响应/日志/审计不得含原 token；审计只能存不可逆指纹或掩码。
+- token 256-bit CSPRNG；**当前实现为 64 位小写 hex**（早期 DRAFT 曾写 Base64Url，已统一为 hex）。响应/日志/审计不得含原 token；审计只能存不可逆指纹或掩码。
 - 秘密存 `%LOCALAPPDATA%\WinControlBar\v3\mcp-secret.json`，DPAPI `ProtectedData.Protect(CurrentUser)`；文件闭集 `{v:"1",alg:"dpapi-currentuser",blob:"<base64>"}`；同目录临时文件+原子替换；ACL 当前用户继承 ACL 或显式当前用户 ACL（P1 实测第二普通用户不可读）。解密失败/损坏/跨机 → 服务保持关闭并提示轮换，不回退明文。
 - 设置文件中只可存非授权展示配置（服务端口等）与秘密密文；**启用状态、权限档位、被批准 runtime 路径不得从 `mcp-settings.json` 或普通 config 恢复**。每进程启动默认关闭+只读档；每会话开启后档位默认只读，升到草稿档、选择/更换 runtime 路径必须由本次 Operator UI 显式操作，仅存内存授权态。任何文件即使被普通编辑器写入 `enabled/level/runtime` 也不生效。权限档位改动/轮换/关闭撤销现有 session，下一请求失败；在途调用检查 generation。
 - 审计：内存环形 200 条：时间(UTC ISO)、tool、结果码、耗时、token 指纹=`SHA-256(token)` UTF-8 hex 前 8 字符（不可逆、不等同 token 前缀）。不得记 token、Authorization、全文错误栈、草稿全文。失败鉴权按来源/IP 本机全局令牌桶限速（如 20 次/10s，超出 429）避免本地暴力尝试。
@@ -45,7 +45,7 @@ App 用独立只读 Hub token 向 `http://127.0.0.1:<port>` 请求；禁代理/�
 
 ### 4.2 草稿档 — v4 退役
 
-旧 Python `custom_control_*` 六个工具（list/read/create/update_file/validate/request_review）已全部退役，不在任何当前或默认工具表中，也不能被调用。旧实现与历史记录见 git 与 `docs/TEST-REPORT-v3.md`，仅作实验追溯。v4 P1 只有 3 个只读 `wcb_*` 工具；P4 的 `control_group_draft_*` 是全新闭集声明式工具，另立 v4 spec。
+旧 Python `custom_control_*` 六个工具（list/read/create/update_file/validate/request_review）已全部退役，不在任何当前或默认工具表中，也不能被调用。v4 P1 只有 3 个只读 `wcb_*` 工具；P4 的 `control_group_draft_*` 是全新闭集声明式工具，另立 v4 spec。
 
 MCP 绝不提供 approve/install/launch/stop/delete_installed 或任意 HTTP/shell。
 

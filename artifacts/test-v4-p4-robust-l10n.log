@@ -1,4 +1,0 @@
-# 2026-12-28 20:01:52 +08:00 v4 l10n tests after P5 draft-lock fix
-# command: .runtime\dotnet\dotnet.exe run --project tests/app-v4-l10n/AppV4L10nTests.csproj -c Release
-v4 P1 l10n: 1377/1377 checks passed
-EXIT_CODE=0

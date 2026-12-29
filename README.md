@@ -36,12 +36,12 @@ MCP / 草稿 / 预览 / 审批 / 部署  ──manageToken──>  部署存储 
 | [src/app-v3](src/app-v3) | 薄 WinUI App：控制面、总览/后台服务生命周期、MCP、草稿/预览/审批与部署 UI |
 | [src/hub-native](src/hub-native) | 原生 C# Hub：`WinControlBar.Hub.Core`（校验、部署存储、v4/legacy 运行时、proto2 bridge、HTTP Host、Hook 看护、自启）与 `WinControlBar.Hub` 可执行入口 |
 | [src/renderer-v2](src/renderer-v2) | Hook 原生渲染器源码（v4 原语/模板、快照消费、事件回传） |
-| [src/deckhub2](src/deckhub2)、[src/sdk](src/sdk)、[examples](examples) | 行为参考用的 Python 版 Hub/SDK/示例源码；**不进入 v4 发布包**，用户侧无需 Python |
+| [src/deckhub2](src/deckhub2)、[src/sdk](src/sdk)、[examples](examples) | 行为参考用的 Python 版 Hub/SDK/当前 v4 Provider 示例（`examples/v4_demo/provider.py`）；**不进入 v4 发布包**，用户侧无需 Python |
 | [renderer/catalog](renderer/catalog) | legacy v2 兼容 catalog |
 | [scripts](scripts) | 发布打包、独立只读校验、原生 Hub 冒烟脚本与包内文档模板 |
-| [docs](docs) | ADR、协议规格、评审记录、[发布说明](docs/RELEASE-v4.md)、[检查清单](docs/RELEASE-CHECKLIST-v4.md)、[测试报告](docs/TEST-REPORT-v4.md) |
-| [tests](tests) | 原生 Hub 与 App 的 C# console 测试工程（校验、部署、运行时、Host、Hook、legacy、App 生命周期/预览/部署/l10n） |
-| [artifacts/build](artifacts/build) | 最终 Hook 构建产物、测试与发布日志；[artifacts/e2e](artifacts/e2e) 为实机证据 |
+| [docs](docs) | 项目文档：架构、API、ADR、协议规格与[发布说明](docs/RELEASE-v4.md) |
+
+本地保留但不入库的开发材料（已在 `.gitignore` 中忽略）：`artifacts/`（历史构建/测试日志与实机证据）、`local_archive/`（历史计划、评审与旧版测试/示例归档）、`external_tools/`（VMware `vmtools` 等外部工具）、`.runtime/`（本地工具链、缓存与打包输出）。
 
 ## 发布包与校验
 
@@ -76,8 +76,6 @@ python scripts\smoke-release.py --package-dir .runtime\release-v4
 
 ## 开发与测试入口
 
-测试工程为无外部测试框架依赖的 C# console harness，由仓库内 `.runtime\dotnet\dotnet.exe` 构建运行；具体命令、断言数量和日志路径见各评审报告与 [测试报告](docs/TEST-REPORT-v4.md)：
-
-- 原生 Hub 基础契约、v4 运行时/部署、Host/控制面、Hook 看护/自启、legacy/bridge：`tests/hub-native-tests`、`tests/hub-v4-tests`、`tests/hub-host-tests`、`tests/hub-hook-tests`、`tests/hub-legacy-tests`
-- App 生命周期、预览/部署、MCP、l10n：`tests/app-v4-lifecycle`、`tests/app-v4-live`、`tests/app-v4-deploy`、`tests/app-v4-draft`、`tests/app-v3-mcp`、`tests/app-v4-l10n`
-- 最近一次发布包的打包、校验与冒烟证据：[docs/reviews/v4-release-native-hub.md](docs/reviews/v4-release-native-hub.md)、[docs/reviews/v4-p5-vm-verification.md](docs/reviews/v4-p5-vm-verification.md)
+- 当前 Provider 测试/示例：`examples/v4_demo/provider.py`（v4 slider + state button，带权威 ack；用法见脚本头部说明）。
+- 发布包校验：`scripts/verify-release.ps1 -PackageDir .runtime\release-v4`；发布包冒烟：`python scripts\smoke-release.py --package-dir .runtime\release-v4`。
+- 本地开发环境可使用 `.runtime\dotnet\dotnet.exe` 构建 `src/` 下的工程；历史测试工程与评审记录已移至本地忽略目录 `local_archive/` 和 `artifacts/`，不随仓库发布。

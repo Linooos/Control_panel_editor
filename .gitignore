@@ -2,6 +2,11 @@
 .runtime/
 *.tmp
 
+# Local-only engineering material (never committed)
+/artifacts/
+/local_archive/
+/external_tools/
+
 # Python bytecode
 __pycache__/
 *.py[cod]
@@ -9,9 +14,9 @@ __pycache__/
 # Large third-party inputs, caches and local tool distributions
 baseline-snapshot/
 vendor/
-vmtools/
 artifacts/test-exchange/
 artifacts/recon/
+/dist/
 
 # Generated native binaries and compiler intermediates
 dist/**/*.dll

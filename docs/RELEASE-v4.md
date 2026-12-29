@@ -1,16 +1,12 @@
-# WinControlDeck v4 发布说明（原生 C# Hub + 薄 App）
+﻿# WinControlDeck v4 发布说明（原生 C# Hub + 薄 App）
 
 - 发布标识：`wincontrolbar-v4` / `releaseVersion 4.0.0`
 - 发布形态：**原生 C# 纯运行时 Hub（`WinControlBar.Hub.exe`）+ 薄 WinUI App；App-only 部署；用户侧零 Python 依赖、无需单独安装 .NET**
 - 本文对应最终包构建：`2026-12-29T13:11:52Z`（本地 `2026-12-29 21:11:52+08:00`）
 - 源码状态：`HEAD=462b9de59f436de78934160a7ec64ab6fb4ae37f`，构建时工作树 `dirty=false`（干净提交；本文件与构建日志的最终记录随后作为文档证据提交，不改变已构建包的源码提交标识）
 - 脚本：[build-release.ps1](../scripts/build-release.ps1)、[verify-release.ps1](../scripts/verify-release.ps1)、[smoke-release.py](../scripts/smoke-release.py)、[包模板](../scripts/templates)
-- 检查清单：[RELEASE-CHECKLIST-v4.md](RELEASE-CHECKLIST-v4.md)
-- 专项评审：[v4-release-native-hub.md](reviews/v4-release-native-hub.md)、[v4-cc-activity-latest-wins.md](reviews/v4-cc-activity-latest-wins.md)、[v4-cc-activity-latest-wins-plan.md](reviews/v4-cc-activity-latest-wins-plan.md)、[v4-p5-vm-verification.md](reviews/v4-p5-vm-verification.md)、[v4-legacy-rowframes-flexfill.md](reviews/v4-legacy-rowframes-flexfill.md)、[v4-hook-rowframes-groups-global-activity.md](reviews/v4-hook-rowframes-groups-global-activity.md)、[v4-app-rowframes-providergroups.md](reviews/v4-app-rowframes-providergroups.md)、[v4-app-thin-lifecycle.md](reviews/v4-app-thin-lifecycle.md)、[v4-controls-ui-plan.md](reviews/v4-controls-ui-plan.md)、[v4-deployment-management-ui.md](reviews/v4-deployment-management-ui.md)、[v4-multigroup-deployment.md](reviews/v4-multigroup-deployment.md)、[v4-ui-merge-e2e.md](reviews/v4-ui-merge-e2e.md)、[v4-native-remaining.md](reviews/v4-native-remaining.md)、[hub-native-runtime-fixes.md](reviews/hub-native-runtime-fixes.md)、[hub-native-foundation.md](reviews/hub-native-foundation.md)、[hub-native-host.md](reviews/hub-native-host.md)、[hub-native-v4-runtime.md](reviews/hub-native-v4-runtime.md)、[hub-native-hook-supervisor.md](reviews/hub-native-hook-supervisor.md)、[hub-native-legacy-bridge.md](reviews/hub-native-legacy-bridge.md)
-- 测试证据：[TEST-REPORT-v4.md](TEST-REPORT-v4.md)
-- 构建/校验/冒烟日志：[release-native-build.log](../artifacts/build/release-native-build.log)（同 [release-v4-build.log](../artifacts/build/release-v4-build.log)）、[release-native-verify.log](../artifacts/build/release-native-verify.log)（同 [release-v4-verify.log](../artifacts/build/release-v4-verify.log)）、[release-native-smoke.log](../artifacts/build/release-native-smoke.log)（同 [release-v4-smoke.log](../artifacts/build/release-v4-smoke.log)）
 
-> 大体积发布包位于被忽略的 `.runtime/release-v4/` 与 `.runtime/release-v4.zip`，不入库；仓库保存脚本、文档、日志与最终 Hook 产物。
+> 大体积发布包与本地构建/验证日志位于被忽略的本地目录（`.runtime/`、`artifacts/`），不入库；仓库保存脚本与项目文档。
 
 ## 1. 最终包构建与校验（本轮实测）
 
@@ -103,27 +99,13 @@ SHA256SUMS.txt
 - legacy v2 只读与桥接保持兼容，legacy provider 写入默认关闭；Windows 11 上热态混合与最终 `flex-fill` 实机已有记录。C# Hub 冷启动首轮如 legacy Provider 在自然 retire 前未显示，定位为 Hook 首次刷新/latest-only mailbox 消费时序（C# Hub 经 bridge 在 publish 后约 107ms 已发出非空帧；恢复 v4 正常）；不阻塞 v4 主路径，后续需在 Hook 侧处理。旧 provider 被强杀且未 retire 时可能残留陈旧 legacy 行，属既有边界。
 - High Contrast（测试镜像缺主题包）、触屏/笔/多指针按用户决定本轮不做；DPI 125% 与 Light/Dark 已有实机记录，DPI 150% 在测试镜像 Settings 中不可选、写注册表仍被系统钳制在 125%，故未取得 150% 实测结论。最终行高/Provider 分组/全局徽标/legacy flex-fill 的 VM 实测为 Light/100%；Dark/高 DPI 新几何仅有主题资源与自动测试覆盖。详见包内 `KNOWN-LIMITATIONS.md`。
 - App“关于”页保持空白，包与文档无外部项目/许可/归属信息。
-- **VM 实机 E2E 已完成**（[v4-native-e2e.md](reviews/v4-native-e2e.md)）：原生 Hub 启动、Hook 注入、控件模板预览、App-only 审批部署、Provider 状态 ack、真实拖拽/点击、关闭 App 后 Hub/Provider/Hook 继续、重开 App、每用户自启开关，以及 App 总览“启动后台服务”按钮首次真实拉起与 Hub 重启后部署恢复均已实测。
-- **取消 App 窗口后的真实重启自启与接管**（[v4-native-remaining.md](reviews/v4-native-remaining.md)、[v4-ui-merge-e2e.md](reviews/v4-ui-merge-e2e.md)）：两次真实重启验证 HKCU Run 自动拉起 Hub、部署恢复、Hook 注入；WinExe 修复后再次真实重启，Hub 由 explorer 启动、无任何 Windows Terminal/控制台窗口、App 未自启；native 模式退出接管还原原生磁贴、重新接管恢复 v4 行，Hub/ShellHost/App PID 不变。
-- **新 UI、多组合同部署与回滚/停用实机回归**（[v4-ui-merge-e2e.md](reviews/v4-ui-merge-e2e.md)）：真实 App UI 验证两分区/卡片/无技术模板代码、About 空白；第二张草稿并入已有 Provider 部署形成 rev2 两组且 CC 两行、滑块 commit ack 70%；回滚生成 rev3 `rollbackOf=1` 仅保留一组；停用后 Hub active=0、snapshot 无 Provider、CC 与 App 已部署区移除、草稿保留；加载项回归确认回滚对话框显示“当前：第 N 版”、回滚/停用后旧审批提示被清除、空态与精简审批文案正确。
+- **VM 实机 E2E 已完成**：原生 Hub 启动、Hook 注入、控件模板预览、App-only 审批部署、Provider 状态 ack、真实拖拽/点击、关闭 App 后 Hub/Provider/Hook 继续、重开 App、每用户自启开关，以及 App 总览“启动后台服务”按钮首次真实拉起与 Hub 重启后部署恢复均已实测。
+- **取消 App 窗口后的真实重启自启与接管**：两次真实重启验证 HKCU Run 自动拉起 Hub、部署恢复、Hook 注入；WinExe 修复后再次真实重启，Hub 由 explorer 启动、无任何 Windows Terminal/控制台窗口、App 未自启；native 模式退出接管还原原生磁贴、重新接管恢复 v4 行，Hub/ShellHost/App PID 不变。
+- **新 UI、多组合同部署与回滚/停用实机回归**：真实 App UI 验证两分区/卡片/无技术模板代码、About 空白；第二张草稿并入已有 Provider 部署形成 rev2 两组且 CC 两行、滑块 commit ack 70%；回滚生成 rev3 `rollbackOf=1` 仅保留一组；停用后 Hub active=0、snapshot 无 Provider、CC 与 App 已部署区移除、草稿保留；加载项回归确认回滚对话框显示“当前：第 N 版”、回滚/停用后旧审批提示被清除、空态与精简审批文案正确。
 
-## 6. 验证证据（本轮实跑 + 既有专项记录）
+## 6. 验证摘要
 
-本轮（发布脚本切换为原生 Hub）实跑：
-
-- `build-release.ps1` exit 0；`app/WinControlBar.Hub.exe --version` 在清空 `DOTNET_ROOT*` 后输出 `WinControlBar.Hub 1.0.0`；verify **169 checks PASS**；smoke **127 checks PASS**；zip 打包 exit 0。
-- 冒烟实测：`hub.json.runtime = "wincontrolbar-hub-native"`、`runtimeVersion = "1.0.0"`、`manageToken` 存在且与 `token`/`readToken` 互异；`/control/v1/status.runtime = "csharp"`；`GET /v4/catalog` 返回闭集 4/8/5；初始 status `providers=[]`；新 Provider `register` 返回 **201**；`publish` → `403 provider_publish_forbidden`；Provider 调 `/control/v1/status` → `403 token_role_forbidden`；`PUT /control/v1/deployments/smoke.deploy` rev1 base0 → 201 active；snapshot 闭集显示部署组与 `online:true`；`CTRL_BREAK_EVENT` 后 exit 0 并删除自身 `hub.json`；Hub stdout/stderr 不含任何 token；456 个包文件前后 SHA-256 一致。
-- 说明：`--no-bridge --no-log-file --no-hook` 用于隔离冒烟，因此本轮冒烟未覆盖 TCP proto2 桥与真实 Hook 注入/日志文件。
-
-专项测试（来自各评审记录）：
-
-- 原生 Hub：`hub-native-tests` 227 checks、`hub-v4-tests` 2094 checks、`hub-host-tests` 1044 checks、`hub-hook-tests` 376 checks、`hub-legacy-tests` **2393** checks（均 PASS；最终日志 `artifacts/build/v5-hub-*.log`；见 [hub-native-foundation.md](reviews/hub-native-foundation.md)、[hub-native-v4-runtime.md](reviews/hub-native-v4-runtime.md)、[hub-native-host.md](reviews/hub-native-host.md)、[hub-native-hook-supervisor.md](reviews/hub-native-hook-supervisor.md)、[hub-native-legacy-bridge.md](reviews/hub-native-legacy-bridge.md)、[hub-native-runtime-fixes.md](reviews/hub-native-runtime-fixes.md)）。
-- 薄 App 生命周期、控件组 UI 与部署管理：`app-v4-live` **21/21**、`app-v4-deploy` **21/21**、`app-v4-l10n` **2060/2060**、`app-v4-lifecycle` **370/370**、`app-v4-draft` **64/64**、`app-v4-client` **18/18**、`app-v3-config` 45/45、`app-v3-mcp` 55/55 与 231/231；App/Hub Release 构建 0 警告 0 错误（最终复跑日志 `artifacts/build/app-next-*.log`、`v5-hub-*.log`、`hub-fix-*.log`；见 [v4-app-thin-lifecycle.md](reviews/v4-app-thin-lifecycle.md)、[v4-controls-ui-plan.md](reviews/v4-controls-ui-plan.md)、[v4-deployment-management-ui.md](reviews/v4-deployment-management-ui.md)、[v4-multigroup-deployment.md](reviews/v4-multigroup-deployment.md)、[v4-app-rowframes-providergroups.md](reviews/v4-app-rowframes-providergroups.md)）。
-- 原生 C++（MSVC guest 构建）：v2 catalog **1336**、v2 layout **4291**、v2 snapshot **987**、v2 outbox **5018**（MSVC；Zig 参考 **5898**）；v4 model **437**、v4 control **512**、v4 snapshot **314**、v4 primitives **544**，全部 PASS；最终 Hook 构建 exit 0（仅 WinRT SDK 头既有 C4002 warning）。见 [v4-legacy-rowframes-flexfill.md](reviews/v4-legacy-rowframes-flexfill.md)、[v4-hook-rowframes-groups-global-activity.md](reviews/v4-hook-rowframes-groups-global-activity.md)。
-- **最终 P5 VM 实机（Light/100%）**：[v4-p5-vm-verification.md](reviews/v4-p5-vm-verification.md) 与 `artifacts/e2e/v5-*`、`artifacts/build/v5-*`。App 预览/已部署行 frame 高 42/48/60、Provider 大组与 1 px 分割线；CC 实测 Provider A 两行 42、offline tile 48、info row 60，组距 4 px、跨 Provider 线上下各 8 px、控件中心偏差 ≤1.5 px；真实延迟 ack 下 toggle 与 slider commit 同时 pending（pending=2，两 worker 重叠 1.385 s 后各自 ack），唯一 24×24 徽标点相位 9/18/27 px 变化，控件 rect 不变且最后才隐藏；Provider 头部回滚 rev3→rev4 与停用 offline 成功。legacy `flex-fill` 实机三行均 42 px：4 项单元 24/160/36/36、三 gap 均 34.0 px 首尾贴边；单项左右各 161 px 居中；fixed 行 24+8+254+8+64=358 且事件到 Provider，retire 后恢复 v4。
-- **最终原生 Hub VM E2E**：真实 App UI 批准并部署 `power_preview`、Provider 仅注册/拉事件/白名单 patch、点击与拖拽 ack、关闭 App 后 Hub/Hook/Provider 继续、重开 App 恢复、每用户 Run 自启开关；证据 `artifacts/e2e/v4-native-*` 与 [v4-native-e2e.md](reviews/v4-native-e2e.md)。
-- **最新 CC 交互 VM 实机（v6，Light/100%）**：[v4-cc-activity-latest-wins.md](reviews/v4-cc-activity-latest-wins.md) 与 `artifacts/e2e/v6-*`、`artifacts/build/v6-*`。候选 Hook `896CFDEF…66746`（1,289,216 B）在 guest 实测：footer 任务管理器右侧仅多 3 个纯黑点（约 3×3 px，无圆圈/底色/描边），idle 无新增像素；Power pending 填充保持 `(0,91,168)` 与 idle 完全相同、Fan pending 保持 accent 蓝 `(0,95,184)`（旧版会变浅/变灰）；4.5 s 延迟 provider 下，先拖 60 发 commit，再在首条 pending 中拖到 80 只进入 queued；首条 ack(60) 到达后界面仍显示 80，自动用新 opId 提升发送 commit(80)，第二次 ack 后落定权威 80，底部三点仅显示一次并在最终 ack 后隐藏。原生测试 `v4_model_tests` **505**、`v4_control_tests` 512、`v4_snapshot_tests` 314、`v4_primitives_tests` **547/0** 全 PASS。
-- **VM 候选与最终包关系**：最终二进制 Hook 为 v6 实测同一构建产物 `WinControlBar.Hook-v4-p5-1.dll`（SHA-256 `896CFDEF…66746`，在 guest 编译并从中复制，不重新编译）。最终包由提交 `462b9de` 干净重建；App/Hub 因程序集版本/构建元数据与早期 native4 候选不同，但源码一致。最终包自身 verify **169 PASS**、smoke **127 PASS** 已实跑通过。
-- 前一轮 UI/合并/回滚/停用 VM 证据仍保留：[v4-ui-merge-e2e.md](reviews/v4-ui-merge-e2e.md) 与 `artifacts/e2e/v4-ui-*`、`v4-merge-*`、`v4-polish-*`。
-- **观察非缺陷**：`fan_preview` 测试草稿自身同时含滑块与静态 `v4.text("40%")`，所以 UI 永远显示动态百分比+草稿自带的静态 40%；Provider ack 后动态值为 70% 且 snapshot/CC/App 动态值一致，旧静态文本属测试草稿内容而非状态同步失败。
-- 早期 v4 模型/客户端/Hook 原生测试与 VM 证据仍见 [TEST-REPORT-v4.md](TEST-REPORT-v4.md)。
+- 发布包由 `scripts/build-release.ps1 -CreateZip` 构建，`scripts/verify-release.ps1` 只读校验 **169 checks PASS**，`scripts/smoke-release.py` 原生 Hub 冒烟 **127 checks PASS**。
+- 发布包共 456 个文件，归档 `release-v4.zip` 为 67,698,665 B（SHA-256 `1F6A49D149F5BB59E0BF702E57859ABA43B1C425AB4D6AB4F4FFDA06CD199945`）；包内 `app/` 为自包含 App + 原生 C# Hub + v4 Hook + legacy catalog，无 Python 文件、无凭据/日志/PDB。
+- 构建/冒烟实测：Hub `--version` 输出 `WinControlBar.Hub 1.0.0`；`hub.json.runtime = "wincontrolbar-hub-native"`、`/control/v1/status.runtime = "csharp"`、`GET /v4/catalog` 返回闭集 4/8/5；Provider `register` 返回 201、`publish` 返回 `403 provider_publish_forbidden`、Provider 调 `/control/v1/status` 返回 `403 token_role_forbidden`；App-only `PUT /control/v1/deployments/smoke.deploy` 返回 201 且 snapshot 显示部署组与 `online:true`；`CTRL_BREAK_EVENT` 后退出码 0、清理 `hub.json`、包目录前后 SHA-256 一致。
+- 功能范围与限制见 `KNOWN-LIMITATIONS.md`；运行、安装与故障排查见包内 `README.md`。

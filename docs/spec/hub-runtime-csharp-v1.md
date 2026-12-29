@@ -720,11 +720,11 @@ Provider `/v4/providers` 与 bridge：
 
 ## 12. 基础提交与后续模块映射
 
-- 基础已落盘（见 [foundation review](../reviews/hub-native-foundation.md)）：
+- 基础已落盘：
   - `WinControlBar.Hub.Core/Validation/ControlV4Validator.cs`（App validator 副本，仅命名空间改 `WinControlBar.Hub.Core.Validation`）；
   - `Json/StrictJson.cs`、`Models/HubOptions.cs`、`Models/HubApiException.cs`、`Models/DiscoveryModels.cs`、`Models/DeploymentModels.cs`、`Runtime/CatalogCapabilities.cs`、`Runtime/ProviderPatchPolicy.cs`、`Runtime/DeploymentValidator.cs`；
   - `Contracts/RuntimeContracts.cs`（`IV4Runtime`,`ILegacyRuntime`,`IRuntimeHttpHost`,`IBridgeServer`,`IDeploymentStore`,`IDeploymentManager`,`IHookSupervisor`）；
-  - `WinControlBar.Hub/Program.cs`（选项解析/版本/帮助骨架）与 `tests/hub-native-tests`（221 checks）。
+- `WinControlBar.Hub/Program.cs`（选项解析/版本/帮助骨架）。
 - 后续并行模块建议（互不修改同一文件）：
   1. **Core store/deployment manager**：`DeploymentStore`、CAS/rollback/retire、digest、持久化恢复；
   2. **V4 runtime**：Provider 注册/租约、deployment 激活后的 tracker/lane/AuthorityTracker 移植、snapshot/catalog、Provider/bridge 路由处理与错误映射；

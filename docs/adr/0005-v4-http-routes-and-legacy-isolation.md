@@ -2,7 +2,7 @@
 
 - 状态：**实施记录（P2，随 Hub v4 runtime 初审）**
 - 日期：2026-12-27
-- 关联：`PLAN-v4.md` §13.1、ADR 0004、`docs/spec/control-model-v4.md`
+- 关联：ADR 0004、`docs/spec/control-model-v4.md`
 
 ## 决定
 

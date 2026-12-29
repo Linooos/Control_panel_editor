@@ -1,7 +1,0 @@
-current revision=2 status=active
-PUT rev3 http=200 ok groups=power_preview,fan_preview
-snapshot seq=10
-  power_preview.power stateRev=1 checked=True value= ackOpId= pending=
-  fan_preview.duty stateRev=1 checked= value=40 ackOpId= pending=
-
---- guest exit=0 dur=1860ms timedout=False truncated=False ---

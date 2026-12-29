@@ -1,9 +1,0 @@
-{"event":"starting","lang":"zh","t":1798458883.684}
-{"event":"registered","created":true,"t":1798458883.71}
-{"event":"published","group":"fan","result":"created","template":"v4.slider_row","t":1798458883.726}
-{"event":"published","group":"fanstate","result":"created","template":"v4.slider_with_state","t":1798458883.741}
-{"event":"published","group":"action","result":"created","template":"v4.action_tile","t":1798458883.757}
-{"event":"published","group":"split","result":"created","template":"v4.split_tile","t":1798458883.774}
-{"event":"published","group":"info","result":"created","template":"v4.info_row","t":1798458883.775}
-{"event":"envelope","seq":1,"type":"toggle","group":"fan","item":"trail","opId":"o9c0x748865:1","value":true,"t":1798459626.951}
-{"event":"acked_toggle","group":"fan","item":"trail","opId":"o9c0x748865:1","value":true,"acked":true,"t":1798459626.973}

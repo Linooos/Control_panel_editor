@@ -1,8 +1,8 @@
 # ADR 0003：Provider 行采用 L1Grid 平级行宿主
 
-- 状态：Accepted for v3（纳入 PLAN-v3 Gate S2）
+- 状态：Accepted for v3
 - 日期：2026-12-26
-- 依据：真实 clone `WCB-Eval-v2-20261226`，Win11 build 26300；v2 Hook `src/renderer-v2/Hook/hook_tap.cpp`
+- 依据：隔离测试的 Win11 build 26300 环境；v2 Hook `src/renderer-v2/Hook/hook_tap.cpp`
 
 ## 决策
 
@@ -72,6 +72,6 @@ XAML/WinUI 线程访问违反可能直接终止进程，不能靠 C++ `catch` �
 
 ## 稳定边界与版本
 
-- 已实测：Win11 build 26300，24H2–26H2 基线应用，Provider 行渲染、拖动、按钮、tile、离线 TTL/恢复、重启；证据见 `artifacts/e2e/v2-*.png` 与 `docs/EVIDENCE-v2.md`。卸载/退出接管的完整恢复尚未截图验证，列为 S2 Gate。
+- 已实测：Win11 build 26300，24H2–26H2 基线应用，Provider 行渲染、拖动、按钮、tile、离线 TTL/恢复、重启。卸载/退出接管的完整恢复尚未截图验证，列为后续项。
 - 未验证：其它 build、其它 DPI/主题/高对比、多 Provider 配额上限、第三方同时改 L1Grid。每个新 build 必须重新跑结构探针；指纹异常 fail-closed 零动态，不伪装成功。
 - 回退：移除 v2 Hook 并恢复官方 DLL/目录是部署级回退路径；退出接管依赖基线恢复，但当前仍需 S2 实测确认，不作为已验证承诺。

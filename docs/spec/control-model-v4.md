@@ -1,6 +1,6 @@
 # Spec：Control Model v4（闭集控件组、模板与权威状态）
 
-> 状态：**P2 契约候选，按 ADR 0004 与 PLAN-v4 §13 编写；实现和 Gate 通过前不宣称已冻结。**
+> 状态：**v4 控件模型契约（对应 ADR 0004）。**
 > 本文只定义 v4 新命名空间，不改变 legacy v2。最终线缆路径名在 Hub v4 API ADR 中确定。
 
 ## 1. 顶层对象
@@ -174,4 +174,4 @@ Spacer（空白透明布局原语）：
 4. 模板/槽位/kind → `unknown_template`/`unknown_slot`/`missing_slot`/`duplicate_slot`/`invalid_kind`/`too_many_items`。
 5. 任一失败整个 group/model fail-closed、零状态变化、无可交互部分渲染。
 
-本文与 `PLAN-v4.md §13.3`、ADR 0004 同源；实现须附带共享合法/非法向量。
+本文与 ADR 0004 同源；实现须附带共享合法/非法向量。

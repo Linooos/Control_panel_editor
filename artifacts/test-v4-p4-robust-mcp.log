@@ -1,5 +1,0 @@
-# 2026-12-28 20:01:52 +08:00 MCP tests after P5 draft-lock fix (P1 baseline + P4 draft integration + schema audit)
-# command: .runtime\dotnet\dotnet.exe run --project tests/app-v3-mcp/McpTests.csproj -c Release
-v4 P1 MCP baseline (adapted): 55/55 checks passed
-v4 P4 MCP draft integration: 231/231 checks passed
-EXIT_CODE=0

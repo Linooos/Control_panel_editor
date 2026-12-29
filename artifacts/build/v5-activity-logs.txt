@@ -1,9 +1,0 @@
-=== driver log ===
-start 2026-12-29 18:10:16.015
-=== provider log (new tail) ===
-{"ts":"2026-12-29T09:56:50.089957+00:00","kind":"register","httpStatus":201,"ok":true,"created":true,"online":true,"leaseEpoch":1,"hasTitle":false,"hasOrder":false,"code":null}
-{"ts":"2026-12-29T09:58:10.876219+00:00","kind":"register","httpStatus":200,"ok":true,"created":false,"online":true,"leaseEpoch":1,"hasTitle":false,"hasOrder":false,"code":null}
-=== hook log new lines after 776 ===
-hook total lines=776
-
---- guest exit=0 dur=151ms timedout=False truncated=False ---

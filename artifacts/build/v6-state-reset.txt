@@ -1,9 +1,0 @@
-retire wifi_preview http=200 status=retired
-deploy v6_latestwins http=201 rev=1 groups=power_preview+fan_preview
-snapshot seq=3 providers=1
-  power_preview.power stateRev=1 checked=True value=
-  fan_preview.duty stateRev=1 checked= value=40
-provider_log_lines=24
-hook_log_lines=1014
-
---- guest exit=0 dur=1895ms timedout=False truncated=False ---

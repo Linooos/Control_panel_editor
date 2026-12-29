@@ -1,6 +1,6 @@
 # WinControlDeck v2 API / SDK 参考
 
-状态：v2 Host（`deckhub2`）、`wcb.v2` 与隔离 v2 Hook/协议已在真实 clone 运行，证据见 [TEST-REPORT-v2.md](TEST-REPORT-v2.md)。v1 DLL 仍不能连接本 API；v1/v2 不混跑。下文的 `readToken`/App 投影是 v3 兼容增量。
+状态：v2 Host（`deckhub2`）、`wcb.v2` 与隔离 v2 Hook/协议已在真实 clone 运行验证。v1 DLL 仍不能连接本 API；v1/v2 不混跑。下文的 `readToken`/App 投影是 v3 兼容增量。
 
 ## 版本与入口
 
@@ -17,7 +17,7 @@
 - `GET /v2/app/snapshot`（v3 新增）：**只接受 `readToken`**，写 token 返回 401；非 GET 返回 405 `method_not_allowed`。
 - `GET /v2/snapshot` 仍是调试/测试用诊断包，只接受写 `token`；App/MCP 不使用它，避免泄露 `providers[].instance` 等诊断字段。
 - `app/snapshot` 响应为紧凑 JSON：`schemaVersion:1, seq, capturedAt(UTC Z), hookConnected, catalog:{available,version,hash}, leaseTtlSec, providers:[{provider,title,online}], rows, tiles, truncated`。`hookConnected` 独立于 snapshot 的 connected 概念；不返回任何 token、instance、heartbeat 或内部计数。
-- 总大小上限 256 KiB；超限时从尾部先丢 Provider tiles、再丢 rows，标 `truncated:true`，不改变 Hub/Provider 状态。测试见 `tests/test_v2_app_projection.py` 与 `artifacts/test-v3-app-projection.log`。
+- 总大小上限 256 KiB；超限时从尾部先丢 Provider tiles、再丢 rows，标 `truncated:true`，不改变 Hub/Provider 状态。
 
 ## Catalog JSON（仅收窄 kernel）
 
@@ -114,4 +114,4 @@ p.hub.catalog()  # 只读 GET，无写方法
 p.retire(); p.close()
 ```
 
-`wcb.v2` 与 v1 隔离；测试和完整示例见 `tests/test_v2_sdk.py`、`examples/fan_sim/provider_v2.py`。
+`wcb.v2` 与 v1 隔离；当前仅保留 v4 Provider 示例 `examples/v4_demo/provider.py`。
