@@ -27,13 +27,9 @@ WinControlBar 是面向 Windows 11 的控制中心个性化与扩展工具。它
 
 ## 界面截图
 
-| 总览与预览 | 控件组 |
-| --- | --- |
-| ![总览与预览](docs/assets/screenshots/app-overview-zh.png) | ![控件组](docs/assets/screenshots/app-controls-zh.png) |
-
-![关于](docs/assets/screenshots/app-about-zh.png)
-
-![Windows 控制中心](docs/assets/screenshots/control-center-zh.png)
+![总览与预览](docs/assets/screenshots/app-overview-zh.png)
+![控件组](docs/assets/screenshots/app-controls-zh.png)
+![效果](docs/assets/screenshots/control-center-zh.png)
 
 ## 安装与卸载
 
