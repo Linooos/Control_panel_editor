@@ -1,5 +1,9 @@
 # WinControlBar
 
+<p align="center">
+  <img src="docs/assets/wincontrolbar-logo.png" width="320" alt="WinControlBar" />
+</p>
+
 WinControlBar 是面向 Windows 11 的控制中心个性化与扩展工具。它在保留 Windows 原生控制中心操作方式和触控体验的前提下，让你把控制中心改成更符合自己习惯的样子，也可以把常用的设备或服务控制集中到这里。
 
 ## 它能做什么
@@ -20,6 +24,16 @@ WinControlBar 是面向 Windows 11 的控制中心个性化与扩展工具。它
 6. 在 **设置** 中切换语言、控制后台服务的登录自启等选项。
 
 关闭应用窗口后，App 会退出，但已部署的控件和后台服务会继续运行；下次打开应用即可继续管理。按 `Win + A` 打开 Windows 控制中心即可使用已接管或部署的内容。
+
+## 界面截图
+
+| 总览与预览 | 控件组 |
+| --- | --- |
+| ![总览与预览](docs/assets/screenshots/app-overview-zh.png) | ![控件组](docs/assets/screenshots/app-controls-zh.png) |
+
+![关于](docs/assets/screenshots/app-about-zh.png)
+
+![Windows 控制中心](docs/assets/screenshots/control-center-zh.png)
 
 ## 安装与卸载
 

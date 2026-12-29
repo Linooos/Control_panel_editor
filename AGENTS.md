@@ -88,6 +88,12 @@
 - 根 `LICENSE` 是完整 GNU GPLv3；`WinControlBar.App.csproj` 将它作为 `LICENSE.txt` 复制到发布/安装目录。MSI `Package.wxs` 的 Manufacturer/SummaryInformation 为 **Linooos**。
 - 发布物内 README/KNOWN 必须保留作者、仓库 URL、GPLv3 归属；`scripts/verify-release.ps1` 会检查这些和 `app/LICENSE.txt` 与根 LICENSE 一致，并拒绝未知 URL。旧“关于页保持空白/包内无外部信息”的要求已被用户明确取代。
 
+### 3.7 项目图标与 README 截图
+
+- 当前应用图标由用户提供（蓝白开关图）。原图保存在 `docs/assets/wincontrolbar-logo.png`（1030×536 RGBA），README 顶部直接展示它。
+- 为保证 Windows 图标为正方形，裁剪透明画布内实际图形后居中放入透明正方形：`docs/assets/wincontrolbar-icon.png`（1024×1024）；`src/WinControlBar/WinControlBar.ico` 包含 16/20/24/32/40/48/64/128/256 共 9 个帧，41,895 B，SHA-256 `91aee467ebede02017101545e3655b385f3cfe6042d313c1d2aa6c57d7c4f7dd`。App csproj 的 `ApplicationIcon` 与输出 `WinControlBar.ico` 使用该文件；标题栏/任务栏/关于页和 MSI 安装的 exe 图标随重新编译更新。
+- README 截图位于 `docs/assets/screenshots/`：`app-overview-zh.png`、`app-controls-zh.png`、`app-about-zh.png` 为 1026×713 的 App 窗口裁剪；`control-center-zh.png` 为 360×519 的真实 Control Center 面板裁剪。原始大图与裁剪坐标保存在本机 ignored `artifacts/e2e/icon-*`、`artifacts/screenshots/raw/` 和 `local_archive/docs/reviews/v4-icon-readme-vm.md`。若改 UI 后需重拍，保持 Light/中文、无凭据/调试信息、无激活水印。
+
 ## 4. 目录与代码地图
 
 ```text
