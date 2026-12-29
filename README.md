@@ -57,18 +57,33 @@ SHA256SUMS.txt            逐文件 SHA-256（含 manifest）
 
 发布包**不包含** Python Hub、SDK、示例 Provider、旧 M2 控件或启动脚本，也不包含 About 页面内容或外部项目信息。
 
-开发/构建机上提供 `.runtime/dotnet` SDK 后可执行：
+### 从新克隆的仓库从头构建
+
+前置条件（Windows 10 19041+ / Windows 11 x64）：
+
+- Visual Studio 2022 Build Tools：MSVC v143 x64 C++ 工具链 + Windows 11 SDK（`build_hook.bat` 默认查找 `C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\...\VsDevCmd.bat` 或 `C:\BuildTools\...\VsDevCmd.bat`；其他安装位置先设置 `WCB_VSDEV` 指向 `VsDevCmd.bat`）。
+- .NET SDK **10.0.100**（x64）：`scripts/build-release.ps1` 固定使用仓库内 `.runtime\dotnet\dotnet.exe`。把 SDK 安装/解压到 `.runtime\dotnet`（或给已安装的 `C:\Program Files\dotnet` 建目录联接 `.runtime\dotnet`）。
+- Python 3.10+（仅 `scripts/smoke-release.py` 与示例 Provider 使用；编译/运行发布包本身不需要 Python）。
+- 首次 `dotnet restore` 需要 NuGet 访问（Windows App SDK 等包），缓存位于被忽略的 `.runtime\nuget`。
 
 ```powershell
-# 打包（默认使用 artifacts/build/WinControlBar.Hook-v4-p5-1.dll），并执行独立只读校验
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\build-release.ps1 -CreateZip
+# 1) 编译原生 Hook（输出 dist\wincontrolbar-hook-v2\WinControlBar.Hook.dll）
+cd src\renderer-v2\Hook
+.\build_hook.bat x64
+cd ..\..\..
 
-# 只读校验已有包
+# 2) 以新编译的 Hook 打包自包含 App + 原生 C# Hub + catalog，并生成 .runtime\release-v4 与 release-v4.zip
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\build-release.ps1 `
+  -HookDll dist\wincontrolbar-hook-v2\WinControlBar.Hook.dll -OutputDir .runtime\release-v4 -CreateZip
+
+# 3) 只读校验已有包（当前发布包 169 checks PASS）
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\verify-release.ps1 -PackageDir .runtime\release-v4
 
-# 原生 Hub 运行时冒烟（开发/构建机上的 Python 仅作测试驱动；被测包运行时不依赖 Python）
+# 4) 原生 Hub 运行时冒烟（127 checks PASS；被测包运行时不依赖 Python）
 python scripts\smoke-release.py --package-dir .runtime\release-v4
 ```
+
+产物：`.runtime\release-v4\app\` 内为自包含安装内容（`WinControlBar.exe`、`WinControlBar.Hook.dll`、5 个 `WinControlBar.Hub.*` 文件、`renderer\catalog.json` 与共享 .NET 运行时），直接复制到 `C:\Program Files\WinControlBar` 即可安装；`.runtime\release-v4.zip` 为同一包的归档。构建中间产物位于被忽略的 `build\hook-v2\`、`dist\` 与 `.runtime\`。
 
 冒烟脚本在独立临时状态目录以 `--no-hook --no-bridge --no-log-file --port 0 --catalog-file <pkg>/app/renderer/catalog.json` 启动包内 `WinControlBar.Hub.exe`，覆盖发现文件、v4 catalog（4/8/5）、管理状态、Provider 注册、Provider 发布永久 403、App-only 部署与 snapshot 闭集，并用 `CTRL_BREAK_EVENT` 验证优雅退出；全过程不打印任何凭据，且核对包目录字节不变。
 

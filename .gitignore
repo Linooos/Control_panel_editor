@@ -6,6 +6,7 @@
 /artifacts/
 /local_archive/
 /external_tools/
+/build/
 
 # Python bytecode
 __pycache__/
