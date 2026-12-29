@@ -89,7 +89,7 @@ python scripts\smoke-release.py --package-dir .runtime\release-v4
 
 `build-installer.ps1` 的所有路径相对仓库根解析，支持 `-ReleaseVersion`（默认 `4.0.0`）、`-DotnetExe`、`-HookDll`、`-SkipHookBuild`、`-IncludeZip`。它会先调用 `scripts\build-release.ps1` 生成 `.runtime\release-v4\app\`（自包含 App + 原生 C# Hub + Hook + `renderer\catalog.json` + 共享 .NET 运行时），再用 `.runtime\dotnet\dotnet.exe` 以非增量方式构建 `installer\WinControlBar.Installer.wixproj`（WiX Toolset v5，带 `WixUI_InstallDir` 安装界面）。
 
-最终产物：`dist\WinControlBar-Setup-x64.msi` 与 `dist\WinControlBar-Setup-x64.msi.sha256`（本机 4.0.0 实测：56,028,535 B，SHA-256 `8829c3122e733b49b56c1283c839d21bb29743e167c433272cbc5d6dd7af709f`）。构建中间产物位于被忽略的 `build\`、`dist\` 与 `.runtime\`。
+最终产物：`dist\WinControlBar-Setup-x64.msi` 与 `dist\WinControlBar-Setup-x64.msi.sha256`（本机 4.0.0 实测：56,114,637 B，SHA-256 `1ec595014dae937dd4e22337d72863f1372934170734b7f6519128b337f7454e`；安装包内含 `LICENSE.txt`）。构建中间产物位于被忽略的 `build\`、`dist\` 与 `.runtime\`。
 
 ### MSI 安装、升级与卸载
 
@@ -99,7 +99,7 @@ python scripts\smoke-release.py --package-dir .runtime\release-v4
 - **覆盖/升级**：安装前 MSI 会强制结束正在运行的 `WinControlBar.exe`、`WinControlBar.Hub.exe` 并结束 `ShellHost.exe`（Windows 会自动重新拉起 `ShellHost`），因此运行中安装、升级、卸载不会被文件占用卡住。后续版本使用相同 `UpgradeCode` 和更高的 MSI `ProductVersion`（如 `-ReleaseVersion 4.0.1`）即可原位升级并清除旧版本文件。该停止动作只结束这三个进程，不会结束用户自己的 Provider 进程。
 - **卸载**：在“设置 → 应用 → 已安装的应用”卸载 `WinControlBar`，或执行 `msiexec /x dist\WinControlBar-Setup-x64.msi /qn /norestart`。卸载会停止上述进程、移除程序文件、快捷方式、HKCU 自启项与 MSI ARP 项；用户数据（`%LOCALAPPDATA%\WinControlBar`、`%LOCALAPPDATA%\WinControlBarDeck`）默认保留。卸载后 `C:\Program Files\WinControlBar` 可能残留不含文件的空子目录。
 - **从旧版手工复制/旧 Inno 安装迁移**：先退出 App/停止旧 Hub，并运行旧版卸载程序或删除旧安装目录，再安装 MSI。MSI 只会覆盖版本更高的文件；若旧手工目录里留有同版本号但不同构建的二进制，可能出现 `Won't Overwrite; Existing file is of an equal version`。旧 Inno 的 ARP 项不会由 MSI 自动移除。
-- **已验证（Win11 build 26300 实机）**：全新静默安装 exit 0，452 个文件与 `.runtime\release-v4\app` 哈希一致，快捷方式/HKCU 自启/ARP 正确，安装结束 Hub 已从新目录以 `--background` 运行；运行中同版本维护与 4.0.0→4.0.1 升级均 exit 0，旧 App/Hub 被结束并替换文件；卸载 exit 0，程序文件、快捷方式、自启与 MSI ARP 均移除；打开 App 后 `/control/v1/status.runtime=csharp`，已部署 Provider `online:true`。
+- **已验证（Win11 build 26300 实机）**：全新静默安装 exit 0，453 个文件与 `.runtime\release-v4\app` 哈希一致（含 `LICENSE.txt` GPLv3），快捷方式/HKCU 自启/ARP（Publisher Linooos）正确，安装结束 Hub 已从新目录以 `--background` 运行；运行中同版本维护与 4.0.0→4.0.1 升级均 exit 0，旧 App/Hub 被结束并替换文件；卸载 exit 0，程序文件、快捷方式、自启与 MSI ARP 均移除；打开 App 后 `/control/v1/status.runtime=csharp`，已部署 Provider `online:true`。
 
 冒烟脚本在独立临时状态目录以 `--no-hook --no-bridge --no-log-file --port 0 --catalog-file <pkg>/app/renderer/catalog.json` 启动包内 `WinControlBar.Hub.exe`，覆盖发现文件、v4 catalog（4/8/5）、管理状态、Provider 注册、Provider 发布永久 403、App-only 部署与 snapshot 闭集，并用 `CTRL_BREAK_EVENT` 验证优雅退出；全过程不打印任何凭据，且核对包目录字节不变。
 

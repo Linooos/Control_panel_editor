@@ -2,8 +2,8 @@
 
 - 发布标识：`wincontrolbar-v4` / `releaseVersion 4.0.0`
 - 发布形态：**原生 C# 纯运行时 Hub（`WinControlBar.Hub.exe`）+ 薄 WinUI App；App-only 部署；用户侧零 Python 依赖、无需单独安装 .NET**
-- 本文对应最终包构建：`2026-12-29T13:11:52Z`（本地 `2026-12-29 21:11:52+08:00`）
-- 源码状态：`HEAD=462b9de59f436de78934160a7ec64ab6fb4ae37f`，构建时工作树 `dirty=false`（干净提交；本文件与构建日志的最终记录随后作为文档证据提交，不改变已构建包的源码提交标识）
+- 本文对应最终包构建：`2026-12-29T15:30:06Z`（本地 `2026-12-29 23:30:06+08:00`）
+- 源码状态：`HEAD=276c88e2fd0628afa83071bb9100fb3dd0990d16`，构建时工作树 `dirty=false`（干净提交；本文件与构建日志的最终记录随后作为文档证据提交，不改变已构建包的源码提交标识）
 - 脚本：[build-installer.ps1](../scripts/build-installer.ps1)（一键生成 MSI）、[build-release.ps1](../scripts/build-release.ps1)、[verify-release.ps1](../scripts/verify-release.ps1)、[smoke-release.py](../scripts/smoke-release.py)、[包模板](../scripts/templates)
 
 > 大体积发布包与本地构建/验证日志位于被忽略的本地目录（`.runtime/`、`artifacts/`），不入库；仓库保存脚本与项目文档。
@@ -12,14 +12,14 @@
 
 | 项目 | 实测值 |
 |---|---|
-| 构建命令 | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\build-release.ps1 -HookDll artifacts\build\WinControlBar.Hook-v4-p5-1.dll -ExpectedHookSha256 896CFDEF…66746 -OutputDir .runtime\release-v4 -LogFile .runtime\release-v4-build.log -CreateZip`（脚本默认 Hook 已更新为 `v4-p5-1`），随后复制日志到 `artifacts/build/release-v4-*` 与 `release-native-*` |
+| 构建命令 | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -SkipHookBuild -HookDll artifacts\build\WinControlBar.Hook-v4-p5-1.dll -IncludeZip -DotnetExe .runtime\dotnet\dotnet.exe`：调用 `build-release.ps1` 生成 App/Hub 发布目录与 zip，再以 WiX Toolset v5 生成 MSI；日志 `.runtime/about-installer-final.log` 同步到 `artifacts/build/release-v4-build.log` |
 | 构建结果 | exit 0；App `net10.0-windows` win-x64 self-contained publish，Hub `net10.0-windows` win-x64 self-contained publish 到独立临时目录后**只复制 5 个文件**到 `app/`，随后删除 Hub 临时目录与重复运行时/PDB |
 | 包内 Hub 可运行性 | 构建脚本清空 `DOTNET_ROOT*` 后以同步重定向进程执行 `app/WinControlBar.Hub.exe --version` → `WinControlBar.Hub 1.0.0`（exit 0），证明共享 App 自带 .NET 运行时；WinExe GUI 子系统下 `Invoke-Capture` 改用 `ProcessStartInfo` 管道并等待退出，不再被 PowerShell 异步返回误导 |
-| 包目录 | `.runtime/release-v4/`，共 **456 文件** = 454 payload + `RELEASE-MANIFEST.json` + `SHA256SUMS.txt`；目录合计 178,300,313 B，payload 178,126,136 B |
-| 归档 | `.runtime/release-v4.zip` **67,698,665 B**，**456 条目**，SHA-256 `1F6A49D149F5BB59E0BF702E57859ABA43B1C425AB4D6AB4F4FFDA06CD199945` |
-| Manifest | SHA-256 `17769CE5BEDB43B7CB0F178916CB282205A8E2BE1653348F07BC35A54B54B51E`，`manifestSchemaVersion=2`，`fileCount=454`，`totalBytes=178126136` |
-| 只读校验 | 独立 `verify-release.ps1` **PASS**（exit 0）：manifest 闭集字段与组件、Hub 元数据、逐文件 bytes/SHA-256、SHA256SUMS、共享运行时、无 Python payload、GPLv3 文本与作者/仓库归属、无凭据/日志/PDB |
-| 原生 Hub 冒烟 | `python scripts\smoke-release.py --package-dir .runtime\release-v4` **127 checks PASS**（exit 0）：启动 READY、`hub.json`、catalog 4/8/5、status `csharp`、Provider 注册 201、publish 403、Provider 调管理 API 403、`PUT` 部署 201、snapshot 闭集与 `online:true`、Ctrl+Break 退出码 0 且清理发现文件、包目录 456 文件前后 SHA-256 完全一致 |
+| 包目录 | `.runtime/release-v4/`，共 **457 文件** = 455 payload + `RELEASE-MANIFEST.json` + `SHA256SUMS.txt`；目录合计 178,346,071 B，payload 178,171,155 B |
+| 归档 | `.runtime/release-v4.zip` **67,714,646 B**，**457 条目**，SHA-256 `9CD33EC3F6DA0D5B02C411EC5B60260D63C1D555B35FA6F3E2593D4C18EF8A15` |
+| Manifest | SHA-256 `5925C8662BDBC47295BF83F02E13B12799E58BC2854A3109BB8A2A14DA2AB18F`，`manifestSchemaVersion=2`，`fileCount=455`，`totalBytes=178171155` |
+| 只读校验 | 独立 `verify-release.ps1` **172 checks PASS**（exit 0）：manifest 闭集字段与组件、Hub 元数据、逐文件 bytes/SHA-256、SHA256SUMS、共享运行时、无 Python payload、GPLv3 文本与作者/仓库归属、无凭据/日志/PDB |
+| 原生 Hub 冒烟 | `python scripts\smoke-release.py --package-dir .runtime\release-v4` **127 checks PASS**（exit 0）：启动 READY、`hub.json`、catalog 4/8/5、status `csharp`、Provider 注册 201、publish 403、Provider 调管理 API 403、`PUT` 部署 201、snapshot 闭集与 `online:true`、Ctrl+Break 退出码 0 且清理发现文件、包目录 457 文件前后 SHA-256 完全一致 |
 | 内容扫描 | 包内 `.py/.pyc/.pyo/.pdb/.log` 数量 0；顶层旧 `hub/`、`sdk-v4/`、`examples/`、`resources/`、`controls/`、`launcher/`、`sdk/` 均不存在；`app/LICENSE.txt` 为 GNU GPLv3 完整文本；包内 README/KNOWN 含作者 Linooos、源码仓库与 GPLv3 归属，无额外未知 URL；无凭据或 64-hex 文本泄漏 |
 
 > 冒烟脚本由开发/构建机的 Python 驱动，仅用标准库 `http.client` 与进程控制；被测包本身不调用 Python。
@@ -28,19 +28,20 @@
 
 | 组件 | 版本 | 字节 | SHA-256 |
 |---|---|---|---|
-| App `app/WinControlBar.exe` | 11.26300.2612.2503 | 553,472 | `163E1A7AE142915ED6768A05097A09F4A0DABEC787FD7865E60560E8ADA8BEE2` |
-| App `app/WinControlBar.dll` | 11.26300.2612.2503（assembly；MCP server `-appv4`） | 1,069,056 | `9E63774CFFF61466A6C7491546598C2B761607CF05591E0298ACE5EF895D9464` |
+| App `app/WinControlBar.exe` | 11.26300.2612.2503 | 553,472 | `DDC7B18824902C5558AAD4CF3A3A852074A5FA4A02FF9A46EF84AB0C536A0B15` |
+| App `app/WinControlBar.dll` | 11.26300.2612.2503（assembly；含关于页；MCP server `-appv4`） | 1,075,200 | `5C0800B191379D02B241309AF6AFB834DDA7C3DF367A4B368534C9C0EE7FE898` |
 | v4 Hook `app/WinControlBar.Hook.dll` | `WinControlBar.Hook-v4-p5-1` | 1,289,216 | `896CFDEFC609869C2EACCFA99CC3D182F0FAB02E502DE8FF53BA1372EA166746` |
-| Native Hub `app/WinControlBar.Hub.exe` | 1.0.0（WinExe GUI 子系统） | 162,304 | `CF1998B0E3E73EA8948F0FBB2E9D32D431AA3B718F17CFBFD40DB47F680C3F4C` |
-| Native Hub `app/WinControlBar.Hub.dll` | 1.0.0 | 14,848 | `42FFCB26159593103C293BE46A4C8733C52DB4A116288DCB0B4F9D539A6F4878` |
-| Native Hub `app/WinControlBar.Hub.Core.dll` | 1.0.0 | 429,056 | `75AE43B69C08BC64A3671EA18B4297EB2CA5A6F7DCD615C0FB0A6A2E685EDF77` |
+| Native Hub `app/WinControlBar.Hub.exe` | 1.0.0（WinExe GUI 子系统） | 162,304 | `E09FC74DA4E0F95BE736F76D056C6234A37AF533A91F3E2BA5C64AADD9723774` |
+| Native Hub `app/WinControlBar.Hub.dll` | 1.0.0 | 14,848 | `B3BF3AB8899C3FB748303C505DA438547D4DF34020C5E6CAAF5F6971D94E53D5` |
+| Native Hub `app/WinControlBar.Hub.Core.dll` | 1.0.0 | 429,056 | `8B7A1E1E6B05BBBFA77E9DD0561E781EB4796171FF2B80533BFA92DE39731F16` |
 | Native Hub `app/WinControlBar.Hub.deps.json` | 1.0.0 | 28,135 | `CF2550B032B161484F556443FC2350F6A583A3EC4D995084E7051336E59A81C3` |
 | Native Hub `app/WinControlBar.Hub.runtimeconfig.json` | 1.0.0 | 430 | `691EEA4ACC165EFF0FC8F4900D38C7D2091887703F41BC108D301DF24F08469D`（与 App runtimeconfig 相同） |
 | App `app/WinControlBar.deps.json` | 11.26300.2612.2503 | 33,246 | `BA005D51A80D896817677066C76CAFF36509982223F5BB4E11BB982F0B552121` |
 | App `app/WinControlBar.runtimeconfig.json` | net10.0 / included `Microsoft.NETCore.App 10.0.0` | 430 | `691EEA4ACC165EFF0FC8F4900D38C7D2091887703F41BC108D301DF24F08469D` |
 | legacy v2 catalog `app/renderer/catalog.json` | 2026.12.29.1 / schema 2 | 1,386 | `10E5E97057042CA6706AFBF45F61E79136EE1F859A2738BAE24DD68A57CFC08A` |
-| 包内 `README.md` | 4.0.0（原生 Hub 版） | 15,275 | `3C61809A9C84CFB65F44726823EB1E480B8F25B438C5C04B435A197EEC286A95` |
-| 包内 `KNOWN-LIMITATIONS.md` | 4.0.0 | 5,301 | `D878093E2C750C276C25EDB63208F2FB306E133676EDC08924771AE3A7CE2B38` |
+| GPLv3 `app/LICENSE.txt` | GPL-3.0-only | 35,147 | `8CEB4B9EE5ADEDDE47B31E975C1D90C73AD27B6B165A1DCD80C7C545EB65B903` |
+| 包内 `README.md` | 4.0.0（原生 Hub 版） | 15,585 | `9B7D82C7EA6BE32CE3CD993EE4FCB9F942A785F989A535E2E601B65170337898` |
+| 包内 `KNOWN-LIMITATIONS.md` | 4.0.0 | 5,527 | `7E443192B933292B4DA35F3C136EC5869B90A31F2E1542B3AB9123E029B46C77` |
 | v4 model / catalog | schema 4 / `2026.12.27.1`；8 primitives / 5 templates；maxItemsPerGroup 5 / maxSlotsPerTemplate 5 | 编译内置于 `WinControlBar.Hub.Core.dll` | 见 manifest `models.v4` 与 `protocols.v4` |
 
 说明：
@@ -53,6 +54,7 @@
 ```text
 app/                                 自包含 x64 App + 最终 v4 Hook + renderer/catalog.json
   WinControlBar.exe / .dll / .deps.json / .runtimeconfig.json / .ico
+  LICENSE.txt                         GNU GPLv3 完整协议文本（关于页许可信息）
   WinControlBar.Hook.dll             最终 v4 Hook（只读渲染器）
   WinControlBar.Hub.exe             原生 C# Hub 可执行
   WinControlBar.Hub.dll             Hub 入口程序集
@@ -78,11 +80,11 @@ SHA256SUMS.txt
 
 **推荐安装方式：MSI 安装程序**（`installer/WinControlBar.Installer.wixproj` + `installer/Package.wxs`，WiX Toolset v5）：
 
-- 一条命令构建：`powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer.ps1`，流程为原生 Hook（可 `-SkipHookBuild` 复用已有产物）→ `build-release.ps1` 生成 `.runtime\release-v4\app` → WiX 打包；最终产物 `dist\WinControlBar-Setup-x64.msi` 与 `.sha256`（4.0.0 实测 56,028,535 B，SHA-256 `8829c3122e733b49b56c1283c839d21bb29743e167c433272cbc5d6dd7af709f`）。
+- 一条命令构建：`powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer.ps1`，流程为原生 Hook（可 `-SkipHookBuild` 复用已有产物）→ `build-release.ps1` 生成 `.runtime\release-v4\app` → WiX 打包；最终产物 `dist\WinControlBar-Setup-x64.msi` 与 `.sha256`（4.0.0 实测 56,114,637 B，SHA-256 `1ec595014dae937dd4e22337d72863f1372934170734b7f6519128b337f7454e`）。
 - per-machine x64，默认安装到 `C:\Program Files\WinControlBar`，由用户确认 UAC；提供 `WixUI_InstallDir` 向导；安装结束以 `--background` 启动 Hub（交互与静默均启动），交互模式还启动 App；创建开始菜单快捷方式、写入当前用户 HKCU Run 登录自启、注册“应用和功能”ARP。
 - `KillProcesses` 自定义动作在 `InstallValidate` 前结束 `WinControlBar.exe`、`WinControlBar.Hub.exe`、`ShellHost.exe`，解决运行中安装/升级/卸载的文件占用；不结束用户 Provider 进程（`ShellHost.exe` 由 Windows 自动重新拉起）。
 - 支持同 `UpgradeCode` 的原位升级（`MajorUpgrade AllowSameVersionUpgrades`）。卸载移除程序文件、快捷方式、HKCU 自启和 ARP，保留 `%LOCALAPPDATA%` 用户数据；安装目录可能残留空子目录。
-- 实机验证（Win11 build 26300）：全新静默安装 exit 0、452 个文件哈希与 release `app/` 一致；运行中维护安装与 4.0.0→4.0.1 升级 exit 0，旧 App/Hub 被结束并替换文件；卸载 exit 0 且快捷方式/自启/ARP 清理；从安装目录启动 Hub/App 成功，状态 `runtime=csharp`，已部署 Provider `online:true`。旧 Inno Setup ARP 项与旧手工安装目录需先自行卸载/清理。
+- 实机验证（Win11 build 26300）：全新静默安装 exit 0、453 个文件哈希与 release `app/` 一致（含 `LICENSE.txt` 35,147 B）；运行中维护安装与 4.0.0→4.0.1 升级 exit 0，旧 App/Hub 被结束并替换文件；卸载 exit 0 且快捷方式/自启/ARP 清理；从安装目录启动 Hub/App 成功，状态 `runtime=csharp`，已部署 Provider `online:true`。旧 Inno Setup ARP 项与旧手工安装目录需先自行卸载/清理。ARP Publisher/作者为 Linooos。
 
 ## 4. 生命周期、控制面与权限语义
 
@@ -113,7 +115,8 @@ SHA256SUMS.txt
 
 ## 6. 验证摘要
 
-- 发布包由 `scripts/build-release.ps1 -CreateZip` 构建，`scripts/verify-release.ps1` 只读校验 **169 checks PASS**，`scripts/smoke-release.py` 原生 Hub 冒烟 **127 checks PASS**。
-- 发布包共 456 个文件，归档 `release-v4.zip` 为 67,698,665 B（SHA-256 `1F6A49D149F5BB59E0BF702E57859ABA43B1C425AB4D6AB4F4FFDA06CD199945`）；包内 `app/` 为自包含 App + 原生 C# Hub + v4 Hook + legacy catalog，无 Python 文件、无凭据/日志/PDB。
+- 发布包由 `scripts/build-installer.ps1 -IncludeZip`（内部调用 `build-release.ps1 -CreateZip` 与 WiX）构建，`scripts/verify-release.ps1` 只读校验 **172 checks PASS**，`scripts/smoke-release.py` 原生 Hub 冒烟 **127 checks PASS**。
+- 发布包共 457 个文件（455 payload），归档 `release-v4.zip` 为 67,714,646 B（SHA-256 `9CD33EC3F6DA0D5B02C411EC5B60260D63C1D555B35FA6F3E2593D4C18EF8A15`）；包内 `app/` 为自包含 App + 原生 C# Hub + v4 Hook + legacy catalog + GPLv3 `LICENSE.txt`，无 Python 文件、无凭据/日志/PDB。MSI `WinControlBar-Setup-x64.msi` 为 56,114,637 B（SHA-256 `1EC595014DAE937DD4E22337D72863F1372934170734B7F6519128B337F7454E`）。
+- **关于页 VM 实测（Light，中文/English）**：真实点击关于页，43 个 UIA 项全部可见无裁切；应用图标、WinControlBar 名称/版本/说明、作者 Linooos、仓库源地址 URL、GNU GPLv3 许可标题/说明/全文链接、参阅栏源仓库链接均正确。真实点击三个链接均调用系统默认打开外链，目标分别为源仓库 URL（两次）及 `https://github.com/Linooos/Control_panel_editor/blob/main/LICENSE`；UIA 三个 Hyperlink 均启用可 Invoke。VM 默认浏览器关联到 VMware Tools 的 `VMwareHostOpen.exe` 提示，故未在 guest 内实际浏览网页；安装目录 `LICENSE.txt` 35,147 B 与仓库逐字节一致。证据保存在本地 ignored `artifacts/e2e/about-*.png`、`artifacts/build/about-*` 与 `local_archive/docs/reviews/v4-about-page-vm.md`。
 - 构建/冒烟实测：Hub `--version` 输出 `WinControlBar.Hub 1.0.0`；`hub.json.runtime = "wincontrolbar-hub-native"`、`/control/v1/status.runtime = "csharp"`、`GET /v4/catalog` 返回闭集 4/8/5；Provider `register` 返回 201、`publish` 返回 `403 provider_publish_forbidden`、Provider 调 `/control/v1/status` 返回 `403 token_role_forbidden`；App-only `PUT /control/v1/deployments/smoke.deploy` 返回 201 且 snapshot 显示部署组与 `online:true`；`CTRL_BREAK_EVENT` 后退出码 0、清理 `hub.json`、包目录前后 SHA-256 一致。
 - 功能范围与限制见 `KNOWN-LIMITATIONS.md`；运行、安装与故障排查见包内 `README.md`。
