@@ -405,7 +405,7 @@
   - 自启：`WinControlBar.Hub.exe autostart status/install/remove` 幂等；仅 HKCU Run 值 `WinControlBar.Hub` = `"…\WinControlBar.Hub.exe" --background`，无 secrets、不改旧 `WinControlBar`；Overview 开关可安装/删除。注销重登后的实际自动拉起未单独测试。
   - 观察/未测：审批确认框蓝色强调落在右侧“取消”安全默认（Primary/Close 视觉顺序与文档描述略异，不影响功能）；accent 状态按钮 checked 前后同调色板（按设计）；未重测 native-only VM 的 Dark/125%/legacy 混合/完整故障矩阵；DPI 150%、High Contrast 仍 NOT-RUN；legacy v2 provider 写入默认关闭，显式 --legacy-provider-publish 为兼容选项。
 
-## 最终发布验收：UI 精简 / 合并 / 回滚停用 / 无窗口自启（2026-12-29 02:48–03:24）
+## 发布迭代验收：UI 精简 / 合并 / 回滚停用 / 无窗口自启（2026-12-29 02:48–03:24；已被末节 P5 取代）
 
 本节为最终状态；以上候选/初版段保留为过程记录。
 
@@ -419,3 +419,27 @@
 - **WinExe 无窗口自启与 CLI**：`0ff3d89` 将 Hub 改为 GUI 子系统并增加 `NativeConsole`；真实重启后 explorer 自动拉起 Hub，无 `WindowsTerminal/OpenConsole` 或可见窗口；重新打开 CC 显示部署组。VM 中 `--version`（`WinControlBar.Hub 1.0.0`）、`--help`、`autostart status/install/remove` 重定向输出全部 exit 0、不弹窗。最终 `ef42e4d` 修复 `build-release.ps1 Invoke-Capture` 对 GUI exe 的同步捕获后，最终包 clean build 成功。
 - **其余 VM 项**（[v4-native-remaining.md](reviews/v4-native-remaining.md)、[hub-native-runtime-fixes.md](reviews/hub-native-runtime-fixes.md)）：两次真实重启自启与部署恢复 PASS；native 退出/重新接管 PASS（PID 不变、原生/恢复显示）；legacy v2 热态两轮 PASS（publish/lease/retire、legacy 行/磁贴到 v4 恢复）；冷首轮未在 retire 前显示，定位为 Hook 侧首次刷新/latest-only mailbox 消费时序，C# Hub bridge 探针显示 publish 后约 107ms 已推非空帧，未改 Hook，列已知边界。DPI 125% PASS；DPI 150% 因镜像只提供 100/125、强制注册表仍被钳到 125% 而环境不可达；High Contrast/触屏/笔/多指针本轮不做。
 - **最终包与 VM 候选差异**：VM native3 使用 App DLL `E9FB8BA5…C82D`（修复候选，源码 `64869b3`）；之后 `ef42e4d` 只改发布脚本，最终包由干净提交重建，App DLL `A5DEC3B5…1C70`。App 行为源码相同，二进制哈希差来自程序集版本/构建元数据；最终包自身 verify/smoke 已通过。
+
+## 最终 P5 验收：Row 模板高度 / flex-fill / Provider 大组 / 全局活动徽标（2026-12-29）
+
+本节为最新最终状态；以上各节保留为历史迭代记录。实现与证据报告：[v4-legacy-rowframes-flexfill.md](reviews/v4-legacy-rowframes-flexfill.md)、[v4-hook-rowframes-groups-global-activity.md](reviews/v4-hook-rowframes-groups-global-activity.md)、[v4-app-rowframes-providergroups.md](reviews/v4-app-rowframes-providergroups.md)、[v4-p5-vm-verification.md](reviews/v4-p5-vm-verification.md)。
+
+### 1. 最终包
+
+- 源码 `65c0acd434e91713bb9ae358b45705617f3a5a47`，`dirty=false`，`builtAtUtc=2026-12-29T10:38:09Z`；`.runtime/release-v4.zip` **67,697,063 B**、456 条目，SHA-256 `9CF0601AE0746BD81686FEAE94DB0389BA9AA0C60AB6B9FF8AED683B45E3B9EA`；manifest SHA-256 `A18C89361940EB2CF17D661C9ED68C9B0F6C3E01477EE820041954D11F6870EF`，payload `178,122,843 B` / 454 files；verify **169 PASS**、smoke **127 PASS**（exit 均 0），日志 `artifacts/build/release-v4-*.log`、`release-native-*.log`。
+- 组件：App exe `5F4D1A93F0F99F5DFA92E7D6396F8DF95D3620B48ACAF5641CBFC8D553DE2F07`（553,472 B）；App dll `6EC65E0DBE1D24D0A8FCE79FC3AE40B441AE79F9DA1B75432ED3F66443760CA0`（1,069,056 B）；Hub exe `5DD0E9B927C099F1B2C9CD59BE580B4C0B1C419060028368CFE8091655D00E11`（162,304 B）；Hub dll `AA11B71A416E1B64F1B51DDFEB65F6E6D2EA947538E9E8DB88BB10524F16B760`（14,848 B）；Hub Core `EAB69747FD0066FF31BB8555D5786B8DC1A56008A2B8C3F2EB735BABCEB263DE`（429,056 B）；Hook `A28FC6845CF6E39C036B0CE040FB3C90A03008BF7B877CECDE01ECDDF8CC0651`（1,286,656 B，`WinControlBar.Hook-v4-p5`）；legacy catalog `10E5E97057042CA6706AFBF45F61E79136EE1F859A2738BAE24DD68A57CFC08A`（1,386 B，version `2026.12.29.1`）。包内 `.py/.pyc/.pdb/.log`、About 命名条目、外部标识命中均 0。
+
+### 2. 自动测试汇总
+
+- Hub .NET：`hub-native-tests` 227、`hub-v4-tests` 2094、`hub-host-tests` 1044、`hub-hook-tests` 376、`hub-legacy-tests` **2393**，全 PASS；solution/host 0 warnings/errors。日志 `artifacts/build/v5-hub-*.log`。
+- App：`app-v4-live` **21**、`app-v4-deploy` **21**、`app-v4-l10n` **2060**、`app-v4-lifecycle` **370**、`app-v4-draft` **64**、`app-v4-client` **18**、`app-v3-mcp` 55+231，全 PASS；App Release x64 0 warnings/0 errors。日志 `artifacts/build/app-next-*.log`。
+- 原生 C++（guest MSVC）：`v2_catalog` **1336**、`v2_layout` **4291**、`v2_snapshot` **987**、`v2_outbox` **5018**；`v4_model` **437**、`v4_control` **512**、`v4_snapshot` **314**、`v4_primitives` **544**，全 PASS。Host Zig 参考 `v2_outbox` 5898。集成 Hook 构建 exit 0（仅既有 WinRT C4002 warning）。
+
+### 3. 功能与实机结果（最终集成候选）
+
+- **P2 固定 Row 高度**：v4 模板元数据/App 预览/Hook 统一为 `slider_row`42、`slider_with_state`42、`info_row`60、`action_tile`48、`split_tile`48 DIP。高度不入 blueprint/snapshot/props。App UIA 草稿帧高度与元数据一致；CC 像素实测 42/42/48/48/60，控件中心相对行中心偏差 ≤1.5 px（包含字体墨迹）。未来自由 Canvas 框架只保留扩展边界，未实现。
+- **P1 legacy Row frame / `flex-fill`**：catalog `2026.12.29.1`，三模板 frame row/42；`flex-left` justify start，`flex-fill` space-between；未知 frame mode/非法高度/非法 justify 原子拒绝；flex 严格 `>=` 拒绝与 fill-slider 诊断。VM Light 像素：三行 42px stride 42；fill-4 单元 24/160/36/36、三 gap 均 34.0px、首尾贴边；fill-1 左右各 161px；fixed 24+8+254+8+64=358；真实 click/commit 到 Provider，retire 后 v4 恢复。
+- **P3 Provider 大组**：v4 Hook 每非空 Provider 一个顶层 section，同 Provider group gap 4px 无分割线，跨 Provider 1px 主题线上下各 8px，单 Provider 无多余线，离线保持大组和 dim；挂载/卸载/回滚行数按 section 计数。App 已部署按 Provider 大组，Provider 在线行/回滚/停用每个一次，跨大组 1px 线无尾线；草稿预览不变。VM 实测两处 Provider 管理动作（回滚 rev3→rev4、停用 offline）成功。
+- **P4 全局活动徽标**：五个交互原语无控件内等待标记/列；唯一 24×24 DIP 徽标由 renderer 挂在顶层 overlay/固定槽，不参与行流测量；只有 busy/pending 汇总与最后一枚清零控制显隐。**未强制单飞行**：延迟 ack Provider 实测 Power toggle 与 Fan slider commit 两 pending 重叠，两个 worker 重叠 1.385s 后各自 ack；Hook snapshot `pending=2→1→0`，徽标在最后才隐藏；控件位置/尺寸全程不变，仅 disabled 颜色与滑块本地预览按原语义变化，1/2/3 点周期 9/18/27 accent px。`active=2` 未单独打印日志为轻量观察项。
+- **VM 覆盖/限制**：最终 P5 UI/模板/全局徽标/legacy flex-fill 实测为 Light、100% DPI；CC 注入窗口 UIA 子元素不可读，CC 指标用真实截图像素+Provider/Hub/Hook 日志，App 用 UIA+截图。Dark/125% 新几何仅主题资源/自动测试覆盖，未逐项实机。此轮之前已通过的 WinExe 无窗口登录自启、App 薄生命周期、合并/回滚/停用等仍有效。
+- **候选与最终包**：VM native4 候选 App DLL `4FE3EB73…F8484`、Hub Core `48B5D6EF…24EC6`、Hook `A28FC684…0651`、catalog `10E5E970…FC08A`；最终提交 `65c0acd` 仅追加发布模板/脚本默认文件名并干净重建，App/Hub 因程序集版本元数据变为表中哈希，Hook/catalog 不变；最终包自身 verify/smoke 已通过。
