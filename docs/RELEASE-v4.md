@@ -18,9 +18,9 @@
 | 包目录 | `.runtime/release-v4/`，共 **456 文件** = 454 payload + `RELEASE-MANIFEST.json` + `SHA256SUMS.txt`；目录合计 178,300,313 B，payload 178,126,136 B |
 | 归档 | `.runtime/release-v4.zip` **67,698,665 B**，**456 条目**，SHA-256 `1F6A49D149F5BB59E0BF702E57859ABA43B1C425AB4D6AB4F4FFDA06CD199945` |
 | Manifest | SHA-256 `17769CE5BEDB43B7CB0F178916CB282205A8E2BE1653348F07BC35A54B54B51E`，`manifestSchemaVersion=2`，`fileCount=454`，`totalBytes=178126136` |
-| 只读校验 | 独立 `verify-release.ps1` **169 checks PASS**（exit 0）：manifest 闭集字段与组件、Hub 元数据、逐文件 bytes/SHA-256、SHA256SUMS、共享运行时、无 Python payload、无 About/外部信息、无凭据/日志/PDB |
+| 只读校验 | 独立 `verify-release.ps1` **PASS**（exit 0）：manifest 闭集字段与组件、Hub 元数据、逐文件 bytes/SHA-256、SHA256SUMS、共享运行时、无 Python payload、GPLv3 文本与作者/仓库归属、无凭据/日志/PDB |
 | 原生 Hub 冒烟 | `python scripts\smoke-release.py --package-dir .runtime\release-v4` **127 checks PASS**（exit 0）：启动 READY、`hub.json`、catalog 4/8/5、status `csharp`、Provider 注册 201、publish 403、Provider 调管理 API 403、`PUT` 部署 201、snapshot 闭集与 `online:true`、Ctrl+Break 退出码 0 且清理发现文件、包目录 456 文件前后 SHA-256 完全一致 |
-| 内容扫描 | 包内 `.py/.pyc/.pyo/.pdb/.log` 数量 0；About 命名条目 0；顶层旧 `hub/`、`sdk-v4/`、`examples/`、`resources/`、`controls/`、`launcher/`、`sdk/` 均不存在；无外部 URL/项目/许可/归属信息；无凭据或 64-hex 文本泄漏 |
+| 内容扫描 | 包内 `.py/.pyc/.pyo/.pdb/.log` 数量 0；顶层旧 `hub/`、`sdk-v4/`、`examples/`、`resources/`、`controls/`、`launcher/`、`sdk/` 均不存在；`app/LICENSE.txt` 为 GNU GPLv3 完整文本；包内 README/KNOWN 含作者 Linooos、源码仓库与 GPLv3 归属，无额外未知 URL；无凭据或 64-hex 文本泄漏 |
 
 > 冒烟脚本由开发/构建机的 Python 驱动，仅用标准库 `http.client` 与进程控制；被测包本身不调用 Python。
 
@@ -106,10 +106,10 @@ SHA256SUMS.txt
 - MCP 默认关闭；开启后默认只读（3 个只读工具）；显式草稿权限只增加待审草稿工具，无批准、部署、安装、运行、停止或设备工具；关闭/重启回到只读/关闭。
 - legacy v2 只读与桥接保持兼容，legacy provider 写入默认关闭；Windows 11 上热态混合与最终 `flex-fill` 实机已有记录。C# Hub 冷启动首轮如 legacy Provider 在自然 retire 前未显示，定位为 Hook 首次刷新/latest-only mailbox 消费时序（C# Hub 经 bridge 在 publish 后约 107ms 已发出非空帧；恢复 v4 正常）；不阻塞 v4 主路径，后续需在 Hook 侧处理。旧 provider 被强杀且未 retire 时可能残留陈旧 legacy 行，属既有边界。
 - High Contrast（测试镜像缺主题包）、触屏/笔/多指针按用户决定本轮不做；DPI 125% 与 Light/Dark 已有实机记录，DPI 150% 在测试镜像 Settings 中不可选、写注册表仍被系统钳制在 125%，故未取得 150% 实测结论。最终行高/Provider 分组/全局徽标/legacy flex-fill 的 VM 实测为 Light/100%；Dark/高 DPI 新几何仅有主题资源与自动测试覆盖。详见包内 `KNOWN-LIMITATIONS.md`。
-- App“关于”页保持空白，包与文档无外部项目/许可/归属信息。
+- App“关于”页已实现：参照其他页面卡片样式，显示应用图标、WinControlBar 名称/版本/说明、作者 Linooos；“仓库源地址”栏含 `https://github.com/Linooos/Control_panel_editor`；GNU GPLv3 许可说明与全文链接；底部“参阅”栏含源仓库 GitHub 链接。链接由系统默认浏览器打开；`app/LICENSE.txt` 随包提供完整 GPLv3 文本，MSI 同步安装。
 - **VM 实机 E2E 已完成**：原生 Hub 启动、Hook 注入、控件模板预览、App-only 审批部署、Provider 状态 ack、真实拖拽/点击、关闭 App 后 Hub/Provider/Hook 继续、重开 App、每用户自启开关，以及 App 总览“启动后台服务”按钮首次真实拉起与 Hub 重启后部署恢复均已实测。
 - **取消 App 窗口后的真实重启自启与接管**：两次真实重启验证 HKCU Run 自动拉起 Hub、部署恢复、Hook 注入；WinExe 修复后再次真实重启，Hub 由 explorer 启动、无任何 Windows Terminal/控制台窗口、App 未自启；native 模式退出接管还原原生磁贴、重新接管恢复 v4 行，Hub/ShellHost/App PID 不变。
-- **新 UI、多组合同部署与回滚/停用实机回归**：真实 App UI 验证两分区/卡片/无技术模板代码、About 空白；第二张草稿并入已有 Provider 部署形成 rev2 两组且 CC 两行、滑块 commit ack 70%；回滚生成 rev3 `rollbackOf=1` 仅保留一组；停用后 Hub active=0、snapshot 无 Provider、CC 与 App 已部署区移除、草稿保留；加载项回归确认回滚对话框显示“当前：第 N 版”、回滚/停用后旧审批提示被清除、空态与精简审批文案正确。
+- **新 UI、多组合同部署与回滚/停用实机回归**：真实 App UI 验证两分区/卡片/无技术模板代码；第二张草稿并入已有 Provider 部署形成 rev2 两组且 CC 两行、滑块 commit ack 70%；回滚生成 rev3 `rollbackOf=1` 仅保留一组；停用后 Hub active=0、snapshot 无 Provider、CC 与 App 已部署区移除、草稿保留；加载项回归确认回滚对话框显示“当前：第 N 版”、回滚/停用后旧审批提示被清除、空态与精简审批文案正确。
 
 ## 6. 验证摘要
 

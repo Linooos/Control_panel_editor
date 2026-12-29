@@ -415,6 +415,18 @@ public static class Loc
         "st_exit" => "退出程序",
         "st_about_title" => "关于 WinControlBar",
         "st_about_ver" => "版本 11.26300.2612.2503 · 适用于 Windows 11 24H2-26H2",
+        "about_title" => "关于",
+        "about_app_name" => "WinControlBar",
+        "about_tagline" => "Windows 11 控制中心自定义与控件扩展工具",
+        "about_version" => "版本 11.26300.2612.2503 · 适用于 Windows 11 24H2-26H2",
+        "about_author" => "作者：Linooos",
+        "about_source_title" => "仓库源地址",
+        "about_source_desc" => "在 GitHub 查看项目源代码、版本与问题反馈。",
+        "about_license_title" => "GNU 通用公共许可证第 3 版（GNU GPLv3）",
+        "about_license_body" => "本软件是自由软件：你可以依据自由软件基金会发布的 GNU 通用公共许可证第 3 版条款，重新分发和/或修改本软件。\n\n本软件按“现状”提供，不附带任何明示或暗示的担保。完整协议文本随应用和源码仓库的 LICENSE 文件提供。",
+        "about_license_link" => "查看 GNU GPLv3 协议全文",
+        "about_references_title" => "参阅",
+        "about_references_repo" => "源代码仓库（GitHub）",
 
         _ => k
     };
@@ -787,6 +799,18 @@ public static class Loc
         "st_exit" => "Exit",
         "st_about_title" => "About WinControlBar",
         "st_about_ver" => "Version 11.26300.2612.2503 · For Windows 11 24H2–26H2",
+        "about_title" => "About",
+        "about_app_name" => "WinControlBar",
+        "about_tagline" => "Control Center customization and control extensions for Windows 11",
+        "about_version" => "Version 11.26300.2612.2503 · For Windows 11 24H2–26H2",
+        "about_author" => "Author: Linooos",
+        "about_source_title" => "Source repository",
+        "about_source_desc" => "View the project source code, releases and issue tracker on GitHub.",
+        "about_license_title" => "GNU General Public License v3.0 (GNU GPLv3)",
+        "about_license_body" => "This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 3 of the License.\n\nThis program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. The full license text is provided in the application's LICENSE file and in the source repository.",
+        "about_license_link" => "View the full GNU GPLv3 license",
+        "about_references_title" => "References",
+        "about_references_repo" => "Source repository (GitHub)",
 
         _ => k
     };

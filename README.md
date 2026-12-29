@@ -2,6 +2,12 @@
 
 WinControlDeck 是控制中心的可定制控件层：**原生 C# 常驻后台服务（Hub） + 薄 WinUI App + 只读 Hook 渲染器 + 用户态 Provider**。用户侧发布包不依赖 Python，也不要求单独安装 .NET 运行时；Hub、App 与 Hook 均随包提供。
 
+## 作者与许可
+
+- **作者 / Author**：Linooos
+- **源码仓库**：[Linooos/Control_panel_editor](https://github.com/Linooos/Control_panel_editor)
+- **开源许可**：GNU General Public License v3.0（GNU GPLv3），完整协议见 [LICENSE](LICENSE)；App“关于”页也提供仓库、许可与作者信息。
+
 ## 架构
 
 ```text
@@ -56,7 +62,7 @@ RELEASE-MANIFEST.json     组件版本、Hub/模型/协议元数据、source 状
 SHA256SUMS.txt            逐文件 SHA-256（含 manifest）
 ```
 
-发布包**不包含** Python Hub、SDK、示例 Provider、旧 M2 控件或启动脚本，也不包含 About 页面内容或外部项目信息。
+发布包**不包含** Python Hub、SDK、示例 Provider、旧 M2 控件或启动脚本。App“关于”页与 `app/LICENSE.txt` 随包提供作者 Linooos、源码仓库、GPLv3 许可说明与参阅链接。
 
 ### 从新克隆的仓库从头构建（MSI）
 

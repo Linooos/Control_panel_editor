@@ -233,7 +233,7 @@ foreach ($comp in $components) {
     Check (($declaredBytes -eq [int64]$fi.Length) -and ($declaredSha -eq $sha)) ("component '" + $cid + "' bytes/SHA-256 match (" + $rel + ")") ("declared=" + $declaredBytes + "/" + $declaredSha + " actual=" + $fi.Length + "/" + $sha)
 }
 $requiredComponentIds = @('app-exe', 'app-assembly', 'hook', 'app-deps', 'app-runtimeconfig',
-                          'app-catalog-v2', 'native-hub-exe', 'native-hub-assembly', 'native-hub-core',
+                          'app-catalog-v2', 'license', 'native-hub-exe', 'native-hub-assembly', 'native-hub-core',
                           'native-hub-deps', 'native-hub-runtimeconfig', 'release-readme', 'known-limitations')
 foreach ($needId in $requiredComponentIds) {
     Check ($compMap.ContainsKey($needId)) ("manifest declares required component '" + $needId + "'")
@@ -438,6 +438,7 @@ $requiredFiles = @(
     'app/WinControlBar.Hub.runtimeconfig.json',
     'app/WinControlBar.ico',
     'app/renderer/catalog.json',
+    'app/LICENSE.txt',
     'app/coreclr.dll',
     'app/hostfxr.dll',
     'app/hostpolicy.dll',
@@ -602,33 +603,38 @@ foreach ($rel in $docRelSet) {
 Check ($legacyRefHits.Count -eq 0) 'package docs/catalog contain no Python Hub / legacy SDK payload references' (($legacyRefHits | Select-Object -First 10) -join '; ')
 
 # ---------------------------------------------------------------------------
-# About / external-information scan
+# About / attribution metadata scan
 # ---------------------------------------------------------------------------
-Write-Host '-- About / external-information scan --'
-$aboutNameHits = New-Object System.Collections.ArrayList
-foreach ($rel in ($fileMap.Keys | Sort-Object)) {
-    foreach ($seg in $rel.Split('/')) {
-        if ($seg -match '(?i)about') { [void]$aboutNameHits.Add($rel); break }
+Write-Host '-- About / license attribution scan --'
+$projectUrl = 'https://github.com/Linooos/Control_panel_editor'
+$licenseRel = 'app/LICENSE.txt'
+if ($fileMap.ContainsKey($licenseRel)) {
+    $licenseText = [IO.File]::ReadAllText($fileMap[$licenseRel].FullName, [Text.Encoding]::UTF8)
+    Check ($licenseText -match 'GNU GENERAL PUBLIC LICENSE' -and $licenseText -match 'Version 3, 29 June 2007') 'bundled app/LICENSE.txt is the GNU GPL version 3 text'
+    $repoLicense = Join-Path $RepoRoot 'LICENSE'
+    if (Test-Path -LiteralPath $repoLicense -PathType Leaf) {
+        Check ((Get-Sha256 $fileMap[$licenseRel].FullName) -eq (Get-Sha256 $repoLicense)) 'bundled GPLv3 license matches repository LICENSE'
     }
 }
-Check ($aboutNameHits.Count -eq 0) 'no About-named files or resources in package' (($aboutNameHits | Select-Object -First 10) -join '; ')
-
-$externalHits = New-Object System.Collections.ArrayList
-$externalFiles = @('README.md', 'KNOWN-LIMITATIONS.md', 'RELEASE-MANIFEST.json')
-$externalPatterns = @(
-    @{ name = 'url'; rx = '(?i)https?://' },
-    @{ name = 'code-host'; rx = '(?i)github\.com|gitlab\.com|bitbucket\.org' },
-    @{ name = 'license/copyright'; rx = '(?i)MIT License|Apache License|Copyright|\u7248\u6743\u6240\u6709|\u9879\u76ee\u4e3b\u9875|\u539f\u4f5c\u8005' },
-    @{ name = 'about-page'; rx = '(?i)\bAbout(Page)?\b' }
-)
-foreach ($rel in $externalFiles) {
+$attributionErrors = New-Object System.Collections.ArrayList
+foreach ($rel in @('README.md', 'KNOWN-LIMITATIONS.md')) {
     if (-not $fileMap.ContainsKey($rel)) { continue }
     $text = [IO.File]::ReadAllText($fileMap[$rel].FullName, [Text.Encoding]::UTF8)
-    foreach ($p in $externalPatterns) {
-        if ([regex]::IsMatch($text, $p.rx)) { [void]$externalHits.Add($rel + ' [' + $p.name + ']') }
+    if ($text -match '(?i)About page.*(blank|empty)|\u5173\u4e8e.*\u7a7a\u767d|\u4e0d\u5305\u542b About|no external (URLs|project|license|About)') {
+        [void]$attributionErrors.Add($rel + ' [stale blank/forbidden-about statement]')
+    }
+    if ($text -notmatch [regex]::Escape($projectUrl)) { [void]$attributionErrors.Add($rel + ' [missing repository URL]') }
+    if ($text -notmatch 'Linooos') { [void]$attributionErrors.Add($rel + ' [missing author Linooos]') }
+    if ($text -notmatch '(?i)GPLv3|GPL-3\.0|GNU General Public License') { [void]$attributionErrors.Add($rel + ' [missing GPLv3 attribution]') }
+    $urlMatches = [regex]::Matches($text, 'https?://[A-Za-z0-9._~:/?#\[\]@!$&()*+,;=%-]+')
+    foreach ($um in $urlMatches) {
+        $u = [regex]::Replace($um.Value, '[.,;\u3002\uFF0C]+$', '')
+        if ($u -ne $projectUrl -and $u -ne 'https://www.gnu.org/licenses/gpl-3.0.html') {
+            [void]$attributionErrors.Add($rel + ' [unexpected URL ' + $u + ']')
+        }
     }
 }
-Check ($externalHits.Count -eq 0) 'package docs/manifest contain no external URLs, project, license or About-page info' (($externalHits | Select-Object -First 10) -join '; ')
+Check ($attributionErrors.Count -eq 0) 'package docs carry GPLv3/Linooos/repository attribution with no unexpected URLs' (($attributionErrors | Select-Object -First 10) -join '; ')
 
 # ---------------------------------------------------------------------------
 # Secret / credential scan

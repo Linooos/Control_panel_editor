@@ -3,7 +3,7 @@
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
 
   <Package Name="WinControlBar"
-           Manufacturer="WinControlBar"
+           Manufacturer="Linooos"
            Version="$(var.ProductVersion)"
            UpgradeCode="B6D8F3A2-5C7E-4B9F-8A1D-2E4C6F8A0B13"
            Language="2052"
@@ -11,7 +11,7 @@
            Scope="perMachine"
            InstallerVersion="500"
            Compressed="yes">
-    <SummaryInformation Description="WinControlBar v4 Setup" Manufacturer="WinControlBar" />
+    <SummaryInformation Description="WinControlBar v4 Setup" Manufacturer="Linooos" />
     <MajorUpgrade DowngradeErrorMessage="A newer version of WinControlBar is already installed." AllowSameVersionUpgrades="yes" />
     <MediaTemplate EmbedCab="yes" />
     <StandardDirectory Id="ProgramFiles64Folder">

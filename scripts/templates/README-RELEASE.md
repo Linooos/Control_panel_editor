@@ -9,6 +9,7 @@
   - `WinControlBar.Hook.dll`：最终 v4 Hook（只读渲染器）；
   - `WinControlBar.Hub.exe`、`WinControlBar.Hub.dll`、`WinControlBar.Hub.Core.dll`、`WinControlBar.Hub.deps.json`、`WinControlBar.Hub.runtimeconfig.json`：原生 C# 后台服务（Hub），与 App 位于同一目录并**共享 App 自带的 .NET 运行时**；
   - `renderer/catalog.json`：legacy v2 只读兼容 catalog（v4 catalog 编译内置于 Hub）；
+  - `LICENSE.txt`：GNU 通用公共许可证第 3 版（GNU GPLv3）完整文本；
   - App 自带的 .NET / Windows App SDK 运行时与资源文件。
 - `README.md`、`KNOWN-LIMITATIONS.md`：本说明与已知限制；
 - `RELEASE-MANIFEST.json`、`SHA256SUMS.txt`：组件版本、逐文件字节数与 SHA-256 校验。
@@ -113,7 +114,7 @@ App 启动后台服务时固定使用 `--background`。以下命令仅用于排�
 - Hook 仅渲染受限原语与模板，不执行脚本/XAML/任意代码，不持有管理或 Provider 写凭据。
 - MCP 默认关闭；开启后默认只读（3 个只读工具）。显式允许 Agent 写草稿后只增加待审草稿工具，没有批准、安装、运行、停止、部署、设备或命令工具；关闭或重启 App 回到只读/关闭。
 - 兼容开关 `--legacy-provider-publish` 默认关闭；即便开启也不会放宽 v4 Provider 发布禁令或管理 API 权限。
-- App“关于”页保持空白，不包含外部项目信息、链接或归属声明。
+- App“关于”页显示应用图标、名称/版本、作者 **Linooos**、仓库源地址 `https://github.com/Linooos/Control_panel_editor`、GPLv3 开源许可说明与参阅链接；点击链接由系统默认浏览器打开。完整 GNU GPLv3 文本随本包 `app/LICENSE.txt` 提供，源码仓库同上。
 
 ## 8. 故障排查
 

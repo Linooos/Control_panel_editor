@@ -39,6 +39,11 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </None>
+    <None Include="..\..\LICENSE">
+      <Link>LICENSE.txt</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
     <!-- App v3 is a replacement deployment and must never pick up the frozen
          v1 Hook from build\native. Use only the isolated v2 distribution. -->
     <None Include="..\..\dist\wincontrolbar-hook-v2\WinControlBar.Hook.dll" Condition="'$(HookArch)'=='x64' And Exists('..\..\dist\wincontrolbar-hook-v2\WinControlBar.Hook.dll')">

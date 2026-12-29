@@ -2,7 +2,7 @@
 
 本包是 WinControlDeck v4 的原生 C# Hub + 薄 App 发布包。逐项测试证据见仓库 `docs/TEST-REPORT-v4.md`、`docs/RELEASE-v4.md` 与 `docs/reviews/v4-release-native-hub.md`。
 
-1. **关于页为空白占位**：独立的“关于”导航页保留为空页面，不附带外部项目信息、链接、许可或归属声明。
+1. **关于页与开源许可**：关于页显示 WinControlBar 图标、名称/版本、作者 Linooos、仓库源地址、GNU GPLv3 许可说明和参阅链接；链接由系统默认浏览器打开，离线时文字与许可说明仍显示。完整 GPLv3 协议文本随应用 `app/LICENSE.txt` 提供；源码仓库：`https://github.com/Linooos/Control_panel_editor`。
 2. **原生主题与 DPI**：Light、Dark 运行时切换及 125% DPI 已有实机记录；最终布局回归在 Light/100% 取得像素实测，Dark/高 DPI 的最终行高与分割线对比度由主题资源和自动测试覆盖但未逐项实机；High Contrast 在测试镜像缺少主题包，仍为未验证（NOT-RUN）；DPI 150%、触屏/笔/多指针以及完整 hover/pressed/focus 视觉矩阵未验证或覆盖有限。
 3. **后台服务与 Hook 看护**：Hub 是 Windows GUI 子系统程序，由 App 总览按钮或当前用户 `HKCU\...\Run\WinControlBar.Hub` 以 `--background` 无窗口启动，不使用系统服务、计划任务或提权。App 不提供独立的“停止后台服务”按钮；需要停止时请在任务管理器中结束 `WinControlBar.Hub.exe` 或注销登录。强制结束可能暂时留下旧的 `hub.json`/`bridge.json`，下次成功启动新实例会覆盖。
 4. **App 关闭后的语义**：关闭 App 后 Hub、Hook、Provider 与已批准部署继续运行；MCP/Agent 接入、草稿、预览与审批随 App 退出而停止，重新打开 App 后 MCP 回到默认关闭/只读状态（不保留草稿写权限）。后台常驻的独立 Agent Gateway 不在本版本范围内。
