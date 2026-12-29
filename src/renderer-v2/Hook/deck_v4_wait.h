@@ -3,12 +3,13 @@
 // and the native tests. Header-only, no WinRT, no allocation of XAML objects.
 //
 // v4 no longer draws a waiting marker inside any control. The host renderer
-// owns one fixed-size global activity badge and only updates its Text through
-// this 300 ms one/two/three-bullet phase helper. Per-item pending state stays
-// fully concurrent: the helpers below aggregate how many visible interactive
-// items are currently busy or waiting for display, so the single badge is
-// shown while at least one item is active and hidden only after the last one
-// clears.
+// owns one quiet footer indicator next to the Task Manager button and shows a
+// fixed black three-dot mark ("...") while any item is busy or waiting for
+// acknowledgement. There is no per-control wait mark and no 1/2/3 phase
+// animation. Per-item pending state stays fully concurrent: the helpers below
+// aggregate how many visible interactive items are currently busy or waiting
+// for display, so the single footer indicator is shown while at least one item
+// is active and hidden only after the last one clears.
 
 #include <cstdint>
 #include <string>
@@ -16,20 +17,12 @@
 
 namespace wcbv4 {
 
-inline constexpr std::uint64_t kWaitPhaseMsV4 = 300;
+// Fixed three-bullet activity mark (U+2022 U+2022 U+2022). It never changes
+// phase while an operation is pending and is rendered as plain foreground text
+// without a circle, border, or badge background.
+inline constexpr const char* kActivityDotsV4 = "\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2";
 
-inline unsigned WaitPhaseForTickV4(std::uint64_t tick_ms) {
-    return static_cast<unsigned>((tick_ms / kWaitPhaseMsV4) % 3ULL);
-}
-
-inline std::string WaitMarkTextForPhaseV4(unsigned phase) {
-    static const char* const kMarks[3] = {
-        "\xE2\x80\xA2",                         // U+2022 bullet
-        "\xE2\x80\xA2\xE2\x80\xA2",             // two bullets
-        "\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2", // three bullets
-    };
-    return kMarks[phase % 3U];
-}
+inline std::string ActivityDotsTextV4() { return std::string(kActivityDotsV4); }
 
 struct ActivityItemV4 {
     bool online = false;

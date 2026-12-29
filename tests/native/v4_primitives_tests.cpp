@@ -26,6 +26,7 @@
 
 #include "../../src/renderer-v2/Hook/deck_v4_theme.h"
 #include "../../src/renderer-v2/Hook/deck_custom_tile_theme.h"
+#include "../../src/renderer-v2/Hook/deck_v4_wait.h"
 
 namespace wcbv4::detail {
 
@@ -66,8 +67,7 @@ bool ValidPlainTextForTest(std::string_view s, std::size_t max_scalars, bool all
                            bool allow_lf);
 std::string BuiltinOpIdForTest();
 std::string BuiltinGestureIdForTest();
-unsigned WaitPhaseForTickForTest(std::uint64_t tick_ms);
-std::string WaitMarkTextForPhaseForTest(unsigned phase);
+std::string ActivityDotsForTest();
 int CaptureLostDecisionForTest(bool dragging, bool pointer_down, bool still_in_contact,
                                bool dirty, bool interactive);
 double SliderKeyboardStepForTest(double step);
@@ -420,33 +420,14 @@ static void TestIds() {
 
 static void TestPendingAnimationHelpers() {
     using wcbv4::detail::CaptureLostDecisionForTest;
-    using wcbv4::detail::WaitMarkTextForPhaseForTest;
-    using wcbv4::detail::WaitPhaseForTickForTest;
+    using wcbv4::detail::ActivityDotsForTest;
 
-    // These pure helpers now drive the single host-owned global activity
-    // badge; controls render no waiting marker of their own.
-    // Phase advances every 300 ms and cycles 0,1,2,0.
-    CHECK(WaitPhaseForTickForTest(0) == 0);
-    CHECK(WaitPhaseForTickForTest(299) == 0);
-    CHECK(WaitPhaseForTickForTest(300) == 1);
-    CHECK(WaitPhaseForTickForTest(599) == 1);
-    CHECK(WaitPhaseForTickForTest(600) == 2);
-    CHECK(WaitPhaseForTickForTest(900) == 0);
-    CHECK(WaitPhaseForTickForTest(1234567) ==
-          static_cast<unsigned>((1234567ULL / 300ULL) % 3ULL));
-
-    // Wait mark text cycles through 1, 2, 3 bullets (UTF-8 U+2022) and wraps;
-    // every phase differs from the next so each tick produces visible motion.
-    const std::string one = WaitMarkTextForPhaseForTest(0);
-    const std::string two = WaitMarkTextForPhaseForTest(1);
-    const std::string three = WaitMarkTextForPhaseForTest(2);
-    CHECK(one == "\xE2\x80\xA2");
-    CHECK(two == "\xE2\x80\xA2\xE2\x80\xA2");
-    CHECK(three == "\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2");
-    CHECK(one != two && two != three && three != one);
-    CHECK(WaitMarkTextForPhaseForTest(3) == one);
-    CHECK(WaitMarkTextForPhaseForTest(4) == two);
-    CHECK(WaitMarkTextForPhaseForTest(999999) == WaitMarkTextForPhaseForTest(999999 % 3));
+    // Fixed three-dot mark (UTF-8 U+2022 x3) for the quiet footer indicator:
+    // no 1/2/3 phase animation, no per-control waiting marker.
+    CHECK(wcbv4::kActivityDotsV4 == std::string("\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2"));
+    CHECK(ActivityDotsForTest() == "\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2");
+    CHECK(ActivityDotsForTest().size() == 9);
+    CHECK(wcbv4::ActivityDotsTextV4() == ActivityDotsForTest());
 
     // Capture-lost decision table (0 = Ignore, 1 = Commit, 2 = Restore).
     // Capture ownership is only taken by a pointer on this Slider; pure
@@ -659,12 +640,27 @@ static void TestNoPerControlWaitMarkers() {
         ReadRepoSourceNear("src/renderer-v2/Hook/deck_v4_renderer.cpp");
     if (!renderer.empty()) {
         CHECK(renderer.find("set_wait_phase") == std::string::npos);
+        CHECK(renderer.find("WaitPhaseForTickV4") == std::string::npos);
+        CHECK(renderer.find("WaitMarkTextForPhaseV4") == std::string::npos);
+        CHECK(renderer.find("WinControlBar_V4ActivityOverlay") == std::string::npos);
         CHECK(renderer.find("WinControlBar_V4GlobalActivity") != std::string::npos);
-        CHECK(renderer.find("WinControlBar_V4ActivityOverlay") != std::string::npos);
+        CHECK(renderer.find("WinControlBar_FooterHost") != std::string::npos);
+        CHECK(renderer.find("ActivityDotsTextV4") != std::string::npos);
+        CHECK(renderer.find("v4_activity_mount mode=footer_host") != std::string::npos);
+        CHECK(renderer.find("v4_activity_mount mode=footer_left") != std::string::npos);
         // Row transaction height is counted by provider sections (top-level rows).
         CHECK(renderer.find("sections.size()") != std::string::npos);
         CHECK(renderer.find("TemplateFrameForV4") != std::string::npos);
     }
+    // Pending must only guard logic: the native controls stay visually
+    // enabled (no WinUI disabled gray/lightening while waiting for ack).
+    CHECK(src.find("IsEnabled(CanClick())") == std::string::npos);
+    CHECK(src.find("IsEnabled(CanMainClick())") == std::string::npos);
+    CHECK(src.find("IsEnabled(CanMoreClick())") == std::string::npos);
+    CHECK(src.find("m_button.IsEnabled(PendingAllowed())") != std::string::npos);
+    CHECK(src.find("m_mainButton.IsEnabled(PendingAllowed())") != std::string::npos);
+    CHECK(src.find("m_moreButton.IsEnabled(MorePendingAllowed())") != std::string::npos);
+    CHECK(src.find("return PendingAllowed();") != std::string::npos);
 }
 
 int main() {

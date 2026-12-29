@@ -60,7 +60,7 @@ SHA256SUMS.txt            逐文件 SHA-256（含 manifest）
 开发/构建机上提供 `.runtime/dotnet` SDK 后可执行：
 
 ```powershell
-# 打包（默认使用 artifacts/build/WinControlBar.Hook-v4-p5.dll），并执行独立只读校验
+# 打包（默认使用 artifacts/build/WinControlBar.Hook-v4-p5-1.dll），并执行独立只读校验
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\build-release.ps1 -CreateZip
 
 # 只读校验已有包

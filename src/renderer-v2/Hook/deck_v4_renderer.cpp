@@ -319,17 +319,16 @@ struct V4HookRenderer::Impl {
     std::wstring last_host_warn_reason;
     std::uint64_t last_ignore_log_ms = 0;
 
-    // Single host-owned global activity indicator. It lives in an overlay
-    // Grid layered over L1Grid in the native parent (or the FooterGrid fixed
-    // slot as fallback), never inside an L1Grid row definition or a template
-    // row. Only its own Text/Opacity changes; showing/hiding never reflows
-    // templates or native command rows.
+    // Single host-owned global activity indicator: plain three-dot text
+    // appended to the footer host right after the Task Manager button (or the
+    // FooterGrid's left edge as fallback). It is never inside L1Grid or a
+    // template row and only Opacity toggles, so showing/hiding never reflows
+    // the footer or any template. No circle, border, or background.
     xc::Panel activity_parent{ nullptr };
-    xc::Grid activity_overlay{ nullptr };
-    xc::Border activity_badge{ nullptr };
     xc::TextBlock activity_text{ nullptr };
+    bool activity_in_footer_host = false;
     bool activity_visible = false;
-    unsigned activity_phase = 0xFFFFFFFFu;
+    unsigned activity_active_count = 0;
     x::ElementTheme activity_theme = x::ElementTheme::Default;
     bool activity_have_theme = false;
     std::uint64_t last_activity_warn_ms = 0;
@@ -596,34 +595,33 @@ struct V4HookRenderer::Impl {
 
     void ResetActivityRefs() {
         activity_parent = nullptr;
-        activity_overlay = nullptr;
-        activity_badge = nullptr;
         activity_text = nullptr;
+        activity_in_footer_host = false;
         activity_visible = false;
-        activity_phase = 0xFFFFFFFFu;
+        activity_active_count = 0;
         activity_have_theme = false;
     }
 
     bool ActivityAttached() {
-        if (!activity_parent) return false;
-        x::UIElement rootEl{ nullptr };
-        if (activity_overlay) rootEl = activity_overlay;
-        else if (activity_badge) rootEl = activity_badge;
-        if (!rootEl) return false;
-        return ParentIsPanel(rootEl, activity_parent);
+        if (!activity_parent || !activity_text) return false;
+        if (!ParentIsPanel(activity_text, activity_parent)) return false;
+        if (activity_in_footer_host) {
+            // The legacy footer builder recreates WinControlBar_FooterHost on
+            // configuration/theme refresh; re-mount when the host object is
+            // replaced instead of keeping a detached indicator.
+            auto current = find_named ? find_named(L"WinControlBar_FooterHost") : nullptr;
+            auto host = current ? current.try_as<xc::Panel>() : nullptr;
+            if (!host || host != activity_parent) return false;
+        }
+        return true;
     }
 
     void DisposeActivityIndicator() {
         try {
-            if (activity_parent) {
-                x::UIElement rootEl{ nullptr };
-                if (activity_overlay) rootEl = activity_overlay;
-                else if (activity_badge) rootEl = activity_badge;
-                if (rootEl && ParentIsPanel(rootEl, activity_parent)) {
-                    uint32_t idx = 0;
-                    if (activity_parent.Children().IndexOf(rootEl, idx)) {
-                        activity_parent.Children().RemoveAt(idx);
-                    }
+            if (activity_parent && activity_text && ParentIsPanel(activity_text, activity_parent)) {
+                uint32_t idx = 0;
+                if (activity_parent.Children().IndexOf(activity_text, idx)) {
+                    activity_parent.Children().RemoveAt(idx);
                 }
             }
         } catch (...) {}
@@ -631,134 +629,96 @@ struct V4HookRenderer::Impl {
     }
 
     void ApplyActivityTheme(x::ElementTheme theme) {
-        if (!activity_badge) return;
+        if (!activity_text) return;
         try {
             const bool light = theme != x::ElementTheme::Dark;
-            const wcbv4::ThemePaletteV4 p =
-                light ? wcbv4::LightPaletteV4() : wcbv4::DarkPaletteV4();
-            const wcbv4::ThemeColorV4 backdrop =
-                light ? wcbv4::LightCardBackdropV4() : wcbv4::DarkCardBackdropV4();
-            const wcbv4::ThemeColorV4 bg = wcbv4::EffectiveBackgroundV4(p.bg_normal, backdrop);
-            activity_badge.Background(MakeBrush(bg.a, bg.r, bg.g, bg.b));
-            activity_badge.BorderBrush(MakeBrush(p.border_checked.a, p.border_checked.r,
-                                                 p.border_checked.g, p.border_checked.b));
-            if (activity_text) {
-                activity_text.Foreground(MakeBrush(p.accent.a, p.accent.r, p.accent.g, p.accent.b));
-            }
+            // Light: plain black dots as requested. Dark: a near-white neutral
+            // so the same text stays legible on the dark footer surface.
+            if (light) activity_text.Foreground(MakeBrush(0xFF, 0x00, 0x00, 0x00));
+            else activity_text.Foreground(MakeBrush(0xFF, 0xF3, 0xF3, 0xF3));
         } catch (...) {
-            // Safe neutral fallback if any brush construction fails.
             try {
                 const bool light = theme != x::ElementTheme::Dark;
-                activity_badge.Background(MakeBrush(0xFF, light ? 0xFF : 0x2B,
-                                                    light ? 0xFF : 0x2B, light ? 0xFF : 0x2B));
-                activity_badge.BorderBrush(MakeBrush(0x66, light ? 0x00 : 0xFF,
-                                                     light ? 0x00 : 0xFF, light ? 0x00 : 0xFF));
-                if (activity_text) {
-                    activity_text.Foreground(MakeBrush(0xFF, light ? 0x00 : 0x60,
-                                                       light ? 0x5F : 0xCD, light ? 0xB8 : 0xFF));
-                }
+                if (light) activity_text.Foreground(MakeBrush(0xFF, 0x00, 0x00, 0x00));
+                else activity_text.Foreground(MakeBrush(0xFF, 0xF3, 0xF3, 0xF3));
             } catch (...) {}
         }
         activity_theme = theme;
         activity_have_theme = true;
     }
 
-    // Mount one fixed-size indicator outside the L1Grid row flow. Preferred
-    // host is a transparent overlay Grid in the native parent Grid sharing
-    // L1Grid's cell; if that is unavailable, fall back to the FooterGrid's
-    // fixed slot. Mount failure never touches rows or the L1 transaction.
+    // Mount one plain text indicator outside the L1Grid row flow. Preferred
+    // host is the Hook's own footer StackPanel so the dots sit immediately to
+    // the right of the Task Manager button; fallback is FooterGrid's left
+    // edge. There is no circle, Border, background, or reserved badge chrome.
+    // Mount failure never touches rows or the L1 transaction.
     bool EnsureActivityIndicator() {
-        if (activity_badge && activity_parent && ActivityAttached()) return true;
+        if (activity_text && activity_parent && ActivityAttached()) return true;
         DisposeActivityIndicator();
         try {
-            if (!l1_host) return false;
-            xc::Border badge;
-            badge.Name(L"WinControlBar_V4GlobalActivity");
-            badge.Width(24.0);
-            badge.Height(24.0);
-            badge.CornerRadius(x::CornerRadiusHelper::FromUniformRadius(12.0));
-            badge.BorderThickness(x::ThicknessHelper::FromUniformLength(1.0));
-            badge.IsHitTestVisible(false);
-            // Keep the fixed slot measurable; visibility is toggled via Opacity
-            // only, so showing/hiding can never reflow any host layout.
-            badge.Visibility(x::Visibility::Visible);
-            badge.Opacity(0.0);
-            xa::AutomationProperties::SetAutomationId(
-                badge, winrt::hstring(L"WinControlBar.V4.GlobalActivity"));
-            xa::AutomationProperties::SetName(badge, winrt::hstring(L"Activity"));
-
             xc::TextBlock text;
+            text.Name(L"WinControlBar_V4GlobalActivity");
+            text.Width(24.0);
+            text.Height(24.0);
             text.FontFamily(xm::FontFamily(L"Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"));
-            text.FontSize(10.0);
+            text.FontSize(12.0);
             text.TextAlignment(x::TextAlignment::Center);
             text.HorizontalAlignment(x::HorizontalAlignment::Center);
             text.VerticalAlignment(x::VerticalAlignment::Center);
             text.IsHitTestVisible(false);
-            text.Text(HStr(wcbv4::WaitMarkTextForPhaseV4(0)));
-            badge.Child(text);
+            // Fixed slot: opacity-only toggle keeps footer layout stable.
+            text.Visibility(x::Visibility::Visible);
+            text.Opacity(0.0);
+            text.Text(HStr(wcbv4::ActivityDotsTextV4()));
+            xa::AutomationProperties::SetAutomationId(
+                text, winrt::hstring(L"WinControlBar.V4.GlobalActivity"));
+            xa::AutomationProperties::SetName(text, winrt::hstring(L"Activity"));
 
             bool mounted = false;
-            xc::Grid overlay{ nullptr };
-            auto parent = xm::VisualTreeHelper::GetParent(l1_host);
-            auto parentGrid = parent ? parent.try_as<xc::Grid>() : nullptr;
-            if (parentGrid && parentGrid != l1_host) {
-                overlay = xc::Grid();
-                overlay.Name(L"WinControlBar_V4ActivityOverlay");
-                overlay.HorizontalAlignment(x::HorizontalAlignment::Stretch);
-                overlay.VerticalAlignment(x::VerticalAlignment::Stretch);
-                overlay.IsHitTestVisible(false);
-                xc::Grid::SetRow(overlay, xc::Grid::GetRow(l1_host));
-                xc::Grid::SetColumn(overlay, xc::Grid::GetColumn(l1_host));
-                xc::Grid::SetRowSpan(overlay, (std::max)(1, xc::Grid::GetRowSpan(l1_host)));
-                xc::Grid::SetColumnSpan(overlay, (std::max)(1, xc::Grid::GetColumnSpan(l1_host)));
-                badge.HorizontalAlignment(x::HorizontalAlignment::Right);
-                badge.VerticalAlignment(x::VerticalAlignment::Top);
-                badge.Margin(x::ThicknessHelper::FromLengths(0.0, 8.0, 10.0, 0.0));
-                overlay.Children().Append(badge);
-                parentGrid.Children().Append(overlay);
-                if (ParentIsPanel(overlay, parentGrid)) {
-                    activity_parent = parentGrid.try_as<xc::Panel>();
-                    activity_overlay = overlay;
+            bool in_footer_host = false;
+            // Primary: append after the Task Manager footer button in the
+            // Hook-owned horizontal StackPanel (Spacing=4 + margin left 4).
+            auto footerHostNode = find_named ? find_named(L"WinControlBar_FooterHost") : nullptr;
+            auto footerHost = footerHostNode ? footerHostNode.try_as<xc::Panel>() : nullptr;
+            if (footerHost) {
+                text.HorizontalAlignment(x::HorizontalAlignment::Left);
+                text.VerticalAlignment(x::VerticalAlignment::Center);
+                text.Margin(x::ThicknessHelper::FromLengths(4.0, 0.0, 0.0, 0.0));
+                footerHost.Children().Append(text);
+                if (ParentIsPanel(text, footerHost)) {
+                    activity_parent = footerHost;
+                    in_footer_host = true;
                     mounted = true;
-                    Log("v4_activity_mount mode=overlay");
+                    Log("v4_activity_mount mode=footer_host");
                 } else {
-                    try {
-                        uint32_t idx = 0;
-                        if (parentGrid.Children().IndexOf(overlay, idx)) {
-                            parentGrid.Children().RemoveAt(idx);
-                        }
-                    } catch (...) {}
-                    overlay = nullptr;
+                    try { uint32_t idx = 0; if (footerHost.Children().IndexOf(text, idx)) footerHost.Children().RemoveAt(idx); } catch (...) {}
                 }
             }
             if (!mounted) {
                 auto footerNode = find_named ? find_named(L"FooterGrid") : nullptr;
                 auto footer = footerNode ? footerNode.try_as<xc::Grid>() : nullptr;
                 if (footer) {
-                    badge.HorizontalAlignment(x::HorizontalAlignment::Right);
-                    badge.VerticalAlignment(x::VerticalAlignment::Center);
-                    badge.Margin(x::ThicknessHelper::FromLengths(0.0, 0.0, 10.0, 0.0));
-                    const int cols = static_cast<int>(footer.ColumnDefinitions().Size());
-                    xc::Grid::SetColumn(badge, cols > 0 ? cols - 1 : 0);
-                    xc::Grid::SetRow(badge, 0);
-                    footer.Children().Append(badge);
-                    if (ParentIsPanel(badge, footer)) {
+                    text.HorizontalAlignment(x::HorizontalAlignment::Left);
+                    text.VerticalAlignment(x::VerticalAlignment::Center);
+                    text.Margin(x::ThicknessHelper::FromLengths(8.0, 0.0, 0.0, 0.0));
+                    xc::Grid::SetColumn(text, 0);
+                    xc::Grid::SetRow(text, 0);
+                    footer.Children().Append(text);
+                    if (ParentIsPanel(text, footer)) {
                         activity_parent = footer.try_as<xc::Panel>();
+                        in_footer_host = false;
                         mounted = true;
-                        Log("v4_activity_mount mode=footer_slot");
+                        Log("v4_activity_mount mode=footer_left");
                     } else {
-                        try {
-                            uint32_t idx = 0;
-                            if (footer.Children().IndexOf(badge, idx)) footer.Children().RemoveAt(idx);
-                        } catch (...) {}
+                        try { uint32_t idx = 0; if (footer.Children().IndexOf(text, idx)) footer.Children().RemoveAt(idx); } catch (...) {}
                     }
                 }
             }
             if (!mounted) return false;
-            activity_badge = badge;
             activity_text = text;
+            activity_in_footer_host = in_footer_host;
             activity_visible = false;
-            activity_phase = 0xFFFFFFFFu;
+            activity_active_count = 0;
             activity_have_theme = false;
             ApplyActivityTheme(have_theme ? current_theme : EffectiveTheme());
             return true;
@@ -770,10 +730,10 @@ struct V4HookRenderer::Impl {
 
     void UpdateActivityIndicator(std::uint64_t now) {
         if (groups.empty() || !l1_host) {
-            if (activity_badge || activity_parent) DisposeActivityIndicator();
+            if (activity_text || activity_parent) DisposeActivityIndicator();
             return;
         }
-        if (!activity_badge || !activity_parent || !ActivityAttached()) {
+        if (!activity_text || !activity_parent || !ActivityAttached()) {
             DisposeActivityIndicator();
             if (!EnsureActivityIndicator()) {
                 if (now - last_activity_warn_ms > 2000) {
@@ -783,7 +743,7 @@ struct V4HookRenderer::Impl {
                 return;
             }
         }
-        if (activity_badge && (!activity_have_theme || activity_theme != current_theme)) {
+        if (activity_text && (!activity_have_theme || activity_theme != current_theme)) {
             ApplyActivityTheme(current_theme);
         }
         unsigned active = 0;
@@ -802,22 +762,18 @@ struct V4HookRenderer::Impl {
         }
         const bool show = wcbv4::ActivityIndicatorVisibleV4(active);
         if (show) {
-            if (!activity_visible) {
+            // Fixed three dots: no phase animation. Log the count when the
+            // indicator becomes visible or the active item count changes.
+            if (!activity_visible || active != activity_active_count) {
                 activity_visible = true;
-                activity_badge.Opacity(1.0);
+                activity_active_count = active;
+                try { activity_text.Opacity(1.0); } catch (...) {}
                 Log("v4_activity_show active=" + std::to_string(active));
-            }
-            const unsigned phase = wcbv4::WaitPhaseForTickV4(now);
-            if (phase != activity_phase) {
-                activity_phase = phase;
-                if (activity_text) {
-                    try { activity_text.Text(HStr(wcbv4::WaitMarkTextForPhaseV4(phase))); } catch (...) {}
-                }
             }
         } else if (activity_visible) {
             activity_visible = false;
-            activity_phase = 0xFFFFFFFFu;
-            try { activity_badge.Opacity(0.0); } catch (...) {}
+            activity_active_count = 0;
+            try { activity_text.Opacity(0.0); } catch (...) {}
             Log("v4_activity_hide");
         }
     }
@@ -1393,6 +1349,9 @@ struct V4HookRenderer::Impl {
                     if (!it) continue;
                     const bool was_commit = it->state.local_pending && it->state.local_kind == PendingKindV4::Commit;
                     it->state.ApplySnapshot(im, prov.online, now, linkGen);
+                    // An ack/reject-free snapshot may have freed the pending
+                    // slot for a newer queued slider value: send it at once.
+                    FlushQueuedCommit(*it, prov.id, grp.id, now);
                     const bool now_commit = it->state.local_pending && it->state.local_kind == PendingKindV4::Commit;
                     if (was_commit && !now_commit) it->needs_force_sync = true;
                 }
@@ -1409,6 +1368,7 @@ struct V4HookRenderer::Impl {
                 const bool was_main = it->state.local_pending;
                 const bool was_more = it->state.more_inflight;
                 if (it->state.Tick(now)) {
+                    FlushQueuedCommit(*it, gu->provider_id, gu->group_id, now);
                     const bool now_commit = it->state.local_pending && it->state.local_kind == PendingKindV4::Commit;
                     if (was_commit && !now_commit) it->needs_force_sync = true;
                     if (was_main && !it->state.local_pending) {
@@ -1604,6 +1564,24 @@ struct V4HookRenderer::Impl {
         return ok;
     }
 
+    // Latest-wins successor: once the in-flight commit cleared, promote the
+    // queued newest value to a real pending commit and send it in order. A
+    // failure to enqueue is treated like a rejected event (never retried).
+    bool FlushQueuedCommit(V4ItemUi& it, const std::string& provider_id,
+                           const std::string& group_id, std::uint64_t now) {
+        if (!it.state.HasQueuedCommit()) return false;
+        wcbv4::EventV4 ev;
+        if (!it.state.PromoteQueuedCommit(now, &ev)) return false;
+        ev.group_id = group_id;
+        Log("v4_commit_promoted item=" + group_id + "." + it.state.item.id +
+            " desired=" + std::to_string(ev.number_value));
+        if (!EnqueueEvent(provider_id, group_id, it.state.item.id, ev)) {
+            it.state.OnEventResult(ev.op_id, false, now);
+            it.needs_force_sync = true;
+        }
+        return true;
+    }
+
     bool IsLiveGroup(const std::shared_ptr<V4GroupUi>& group) const {
         if (!group) return false;
         for (const auto& g : groups) {
@@ -1652,7 +1630,20 @@ struct V4HookRenderer::Impl {
                     break;
                 case wcbv4::PrimitiveEventType::Commit:
                     if (ev.op_id && ev.gesture_id && ev.number_value) {
-                        ok = item->state.AdoptCommit(now, *ev.op_id, *ev.gesture_id, *ev.number_value, &out, &err);
+                        bool queued = false;
+                        ok = item->state.AdoptCommitLatest(now, *ev.op_id, *ev.gesture_id, *ev.number_value,
+                                                           &out, &queued, &err);
+                        if (ok && queued) {
+                            // A commit is already in flight (or waiting for the
+                            // Hub slot): keep only this newest value in the
+                            // queue and keep showing it as the live preview.
+                            Log("v4_commit_queued item=" + group->group_id + "." + item->state.item.id +
+                                " desired=" + std::to_string(*ev.number_value) +
+                                " opId=" + *ev.op_id);
+                            FlushQueuedCommit(*item, group->provider_id, group->group_id, now);
+                            UpdateItemVisual(*item);
+                            return;
+                        }
                     } else {
                         err = "incomplete_commit_event";
                     }
@@ -1696,6 +1687,9 @@ struct V4HookRenderer::Impl {
                     " opId=" + res.op_id);
             }
             if (changed) {
+                // Rejection/timeout of the in-flight commit frees the slot for
+                // the newest queued value before visuals are refreshed.
+                FlushQueuedCommit(*it, gu->provider_id, gu->group_id, now);
                 const bool now_commit = it->state.local_pending && it->state.local_kind == PendingKindV4::Commit;
                 if (was_commit && !now_commit) it->needs_force_sync = true;
                 UpdateItemVisual(*it);

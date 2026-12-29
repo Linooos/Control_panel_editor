@@ -1,0 +1,16 @@
+backup=A28FC6845CF6E39C036B0CE040FB3C90A03008BF7B877CECDE01ECDDF8CC0651
+remaining before copy: ShellHost.exe:5776
+installed Hook: 896CFDEFC609869C2EACCFA99CC3D182F0FAB02E502DE8FF53BA1372EA166746 bytes=1289216
+--- start normal hub ---
+wmi hub rv=0 pid=624
+hub fresh=True pid=624 port=63547
+status: legacy=False hook.injected=True targetPid=5776 hookConnected=True deployments={"active":1,"retired":3,"revisionsRetained":10}
+--- start delayed provider (pythonw) ---
+provider rv=0 pid=7024
+providers=s1s2.demo:online=True:registered=True
+--- procs ---
+5776 ShellHost.exe ppid=3768 start=20:38:17 cmd="C:\Windows\System32\ShellHost.exe"
+624 WinControlBar.Hub.exe ppid=3300 start=20:38:19 cmd="C:\Program Files\WinControlBar\WinControlBar.Hub.exe" --background
+7024 pythonw.exe ppid=3300 start=20:38:23 cmd="C:\WCB\python\pythonw.exe" C:\WCB\e2e_provider_delayed.py
+
+--- guest exit=0 dur=11179ms timedout=False truncated=False ---

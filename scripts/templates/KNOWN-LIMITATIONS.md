@@ -13,5 +13,5 @@
 9. **平台**：仅支持 Windows 11 x64；ARM64 App/Hub/Hook 未支持（构建显式拒绝）。
 10. **MCP 客户端兼容范围**：已用官方 MCP SDK 验证 Streamable HTTP JSON-response 的只读与草稿流程；未验证 stdio 传输以及 GET SSE/DELETE 会话终止。
 11. **安全模型**：仅本机同用户信任边界；回环 HTTP 明文，不防同用户恶意软件或管理员级攻击；发现文件与日志不应外发。
-12. **控件组布局与活动提示边界**：v4 固定模板使用 Row 框架：`slider_row`/`slider_with_state` 42 DIP、`info_row` 60 DIP、`action_tile`/`split_tile` 48 DIP，内容在框架内垂直居中；高度不进入 blueprint/snapshot。已部署控件按 Provider 分为大组，不同大组间显示分割线。提交活动点使用 Control Center 唯一的全局徽标（24×24 DIP），不占模板布局；**不强制全局单飞行**，多个控件可同时 pending，指示器汇总显示到最后一个操作完成，期间目标控件可能按 disabled 状态变色但不改变位置/尺寸。未来自由放置的 Canvas 模板（仅约束整体画布宽高）只保留扩展边界，本版未实现。
+12. **控件组布局与活动提示边界**：v4 固定模板使用 Row 框架：`slider_row`/`slider_with_state` 42 DIP、`info_row` 60 DIP、`action_tile`/`split_tile` 48 DIP，内容在框架内垂直居中；高度不进入 blueprint/snapshot。已部署控件按 Provider 分为大组，不同大组间显示分割线。等待指示为底部「任务管理器」右侧唯一的无底色静态 `•••`（Light 黑色、Dark 近白；不轮换、不占控件布局）；**不强制全局单飞行**，多个控件可同时 pending，指示器显示到最后一个操作完成。v4 控件仅在真实 offline/disabled/busy 时降淡；pending 不改变颜色或几何，仍以逻辑守卫防按钮重复提交。滑块在 commit pending 期间可继续拖动，Hook 只保留最新期望值排队，旧 commit ack/失败/超时释放槽位后立即发送最新值；provider 可能先收到之前已发出的旧值，最终以最新 commit 的权威 ack（含钳制/取整）为准，最新值自身失败/超时不无限重试。未来自由放置的 Canvas 模板（仅约束整体画布宽高）只保留扩展边界，本版未实现。
 13. **长期计划项**：统一控件管理器、系统服务形态的后台宿主、真实硬件适配器、自由 Canvas 模板与 Agent 自定义布局 DSL 留待后续 ADR；本包不包含 64 位以外的二进制或任何脚本运行时 payload。

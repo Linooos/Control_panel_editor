@@ -1,0 +1,10 @@
+stopping old provider pid=7024
+new provider pid=1524
+providers=s1s2.demo:online=True
+provider_log_lines=29
+{"ts":"2026-12-29T12:41:16.318604+00:00","kind":"snapshot_after_patch","seq":1,"groupId":"power_preview","itemId":"power","item":{"stateRev":2,"checked":false,"value":null,"enabled":true,"pending":null}}
+{"ts":"2026-12-29T12:43:23.025879+00:00","kind":"register","httpStatus":200,"ok":true,"created":false,"online":true,"leaseEpoch":1,"hasTitle":false,"hasOrder":false,"code":null}
+hook_log_lines=1035
+guest provider ACK_DELAY line=ACK_DELAY = 4.5
+
+--- guest exit=0 dur=3118ms timedout=False truncated=False ---

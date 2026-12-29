@@ -144,6 +144,8 @@ Spacer（空白透明布局原语）：
 
 **模板 Row 框架（v4 渲染元数据，不属于 wire/blueprint/props）**：五个内置模板均为固定单行 Row 框架，根高度固定，子控件在框架内垂直居中。`v4.slider_row`=42 DIP、`v4.slider_with_state`=42 DIP、`v4.info_row`=60 DIP（容纳既有多行信息）、`v4.action_tile`=48 DIP、`v4.split_tile`=48 DIP。高度不可由 Provider、草稿或 snapshot 状态覆盖。未来自由放置的 Canvas 模板仅固定整体画布宽高，由独立模板规则布局，不继承本 Row 高度/居中约定；本版未实现 Canvas 模板，未知模板继续 fail-closed。
 
+**v4 提交与显示契约（Hook 渲染层）**：pending 不改变控件颜色、透明度或几何，仅逻辑上拦截同一 item 的重复按钮/切换/更多提交；真实 offline、静态 disabled 或 `busy` 仍按原规则禁用变淡。滑块 commit pending 期间允许新手势，Hook 在本机维护一个“最新待发 commit”，只保留最后松手值；在途旧 commit 的 ack/reject/timeout 释放 pending 槽后按序补发最新值。Provider 可能先观察到已发出的旧值，最终以最新 commit 的权威 ack 值为准（Provider 钳制/取整生效）；最新值自身失败或超时不无限重试。整个等待期间由宿主底部唯一静态 `•••` 汇总显示，不改变任何模板/原生行布局；多个 item 可独立并发 pending。该队列属于 Hook 本地交互状态，不写入 Hub/blueprint/snapshot 协议。
+
 ## 5. 标准事件与权威确认
 
 事件（Renderer→Hub→Provider）：

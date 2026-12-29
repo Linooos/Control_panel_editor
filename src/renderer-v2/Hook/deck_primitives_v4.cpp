@@ -723,13 +723,9 @@ winrt::hstring H(const std::string& s) {
     return winrt::to_hstring(s);
 }
 
-// ---- safe waiting animation helpers (pure, shared with the unit tests) ----
-unsigned WaitPhaseForTickMs(std::uint64_t tick_ms) {
-    return WaitPhaseForTickV4(tick_ms);
-}
-
-std::string WaitMarkTextForPhase(unsigned phase) {
-    return WaitMarkTextForPhaseV4(phase);
+// ---- fixed activity-dot helper (pure, shared with the unit tests) ----
+std::string ActivityDotsForTestImpl() {
+    return wcbv4::ActivityDotsTextV4();
 }
 
 wuxm::FontFamily UiFont() {
@@ -1081,7 +1077,10 @@ private:
                 m_label.Visibility(wux::Visibility::Collapsed);
             }
 
-            m_button.IsEnabled(CanClick());
+            // Pending is a logical re-entry guard only. Keep the native
+            // button enabled while waiting so WinUI's disabled visual state
+            // never dims it (which users read as the control going offline).
+            m_button.IsEnabled(PendingAllowed());
 
             std::string autoName = m_props.automation_name;
             if (autoName.empty()) autoName = m_props.has_label ? m_props.label : m_item_id;
@@ -1386,8 +1385,10 @@ private:
 
             // Main and more are deliberately independent: model `busy` and a
             // main pending state never disable an enabled secondary region.
-            m_mainButton.IsEnabled(CanMainClick());
-            m_moreButton.IsEnabled(CanMoreClick());
+            // Logical pending guards live in OnMainClick/OnMoreClick. Visual
+            // enabled state follows real offline/disabled/busy only.
+            m_mainButton.IsEnabled(PendingAllowed());
+            m_moreButton.IsEnabled(MorePendingAllowed());
 
             std::string autoName = m_props.automation_name;
             if (autoName.empty()) autoName = m_props.has_label ? m_props.label : m_item_id;
@@ -1580,7 +1581,8 @@ private:
             // layout never gains or loses a waiting column.
             m_glyph.Glyph(H(m_props.glyph));
             m_glyph.Visibility(wux::Visibility::Visible);
-            m_button.IsEnabled(CanClick());
+            // Pending only gates OnClick; keep normal enabled appearance.
+            m_button.IsEnabled(PendingAllowed());
 
             std::string autoName = m_props.automation_name;
             if (autoName.empty()) autoName = m_item_id;
@@ -2154,11 +2156,12 @@ private:
     }
 
     bool IsInteractive() const {
-        // A commit that is waiting for its ack pins the local preview; keep
-        // accepting change/commit events from a second gesture would make the
-        // slider look draggable while the model drops the events. Temporarily
-        // disable it until ack/rejection/timeout clears m_pending.
-        return PendingAllowed() && !m_pending.has_value();
+        // Latest-wins: a pending commit does NOT lock the slider. The user may
+        // keep dragging while the previous commit waits for ack; the renderer
+        // queues only the newest desired value and sends it as soon as the
+        // in-flight operation clears. The native slider therefore stays
+        // enabled (normal accent colors) during pending.
+        return PendingAllowed();
     }
 
     bool HasPendingCommit() const {
@@ -2674,12 +2677,8 @@ std::string BuiltinGestureIdForTest() {
     return BuiltinGestureId();
 }
 
-unsigned WaitPhaseForTickForTest(std::uint64_t tick_ms) {
-    return WaitPhaseForTickMs(tick_ms);
-}
-
-std::string WaitMarkTextForPhaseForTest(unsigned phase) {
-    return WaitMarkTextForPhase(phase);
+std::string ActivityDotsForTest() {
+    return ActivityDotsForTestImpl();
 }
 
 int CaptureLostDecisionForTest(bool dragging, bool pointer_down, bool still_in_contact,

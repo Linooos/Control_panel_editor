@@ -8,8 +8,10 @@
 //   * toggle/commit pending clears only on a matching ackOpId at a newer
 //     stateRev, on explicit invalidation, or at the 10s local timeout;
 //   * rejected outgoing events clear pending/preview and are never retried;
-//   * slider `change` belongs to the current gesture; `commit` is pinned as a
-//     pending operation and nothing supersedes it;
+//   * slider `change` belongs to the current gesture; a second drag while a
+//     `commit` is in flight is accepted locally and only the newest desired
+//     value is kept queued; it is sent as a fresh commit once the in-flight
+//     operation clears (latest-wins; older commits are not retried);
 //   * split main and `more` carry independent in-flight state.
 //
 // All timestamps are milliseconds. Tests use a synthetic clock; the Hook uses
@@ -270,6 +272,16 @@ struct ItemStateV4 {
     double pending_desired_number = 0.0;
     std::uint64_t pending_since_ms = 0;
     std::uint64_t pending_deadline_ms = 0;
+    // Latest-wins successor for a slider commit. While a commit is in flight
+    // (or a snapshot pending occupies the item), a newer drag release is kept
+    // here instead of being sent immediately (Hub has one pending slot per
+    // item and would reject it with "pending"). Only the newest value is kept;
+    // PromoteQueuedCommit turns it into the next local pending once the slot
+    // is free. Never used by toggle/click/more.
+    bool has_queued_commit = false;
+    double queued_commit_value = 0.0;
+    std::string queued_commit_op_id;
+    std::string queued_commit_gesture_id;
     // Set when our own pending times out/rejects while the last snapshot still
     // echoed the same Hub pending; that echo is ignored until it changes.
     std::string stale_pending_op;
@@ -296,7 +308,8 @@ struct ItemStateV4 {
 
     bool IsInteractive() const;
     bool HasMainPending() const;    // local pending or live snapshot pending
-    bool PendingForDisplay() const; // main pending or split more in flight
+    bool HasQueuedCommit() const { return has_queued_commit; }
+    bool PendingForDisplay() const; // main pending, queued commit, or split more in flight
     bool LocalMainPending() const { return local_pending; }
     bool MorePending() const { return more_inflight; }
 
@@ -329,7 +342,20 @@ struct ItemStateV4 {
     bool AdoptCommit(std::uint64_t now_ms, const std::string& op_id,
                      const std::string& gesture_id, double value,
                      EventV4* out_commit, std::string* err = nullptr);
-    bool CanSendChange() const { return IsInteractive() && !HasMainPending(); }
+    // Latest-wins commit adapter used by the renderer: when the item already
+    // has a main pending operation or a queued value, the newest value simply
+    // replaces the queue and the preview follows it (*out_queued = true, no
+    // event is ready to send yet). Otherwise behaves like AdoptCommit and
+    // fills *out_commit for immediate sending.
+    bool AdoptCommitLatest(std::uint64_t now_ms, const std::string& op_id,
+                           const std::string& gesture_id, double value,
+                           EventV4* out_commit, bool* out_queued,
+                           std::string* err = nullptr);
+    // Promote the queued newest commit into the local pending slot once no
+    // main pending operation and no active gesture remain. Fills *out_commit
+    // (with the queued opId/gestureId) when true. Does not send anything.
+    bool PromoteQueuedCommit(std::uint64_t now_ms, EventV4* out_commit);
+    bool CanSendChange() const { return IsInteractive() && !HasMainPending() && !has_queued_commit; }
 
     // Slider gesture lifecycle.
     bool BeginSliderGesture(std::uint64_t now_ms, const std::string& gesture_id,

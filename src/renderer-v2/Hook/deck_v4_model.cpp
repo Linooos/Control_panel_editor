@@ -357,6 +357,13 @@ void ClearMainPending(ItemStateV4& st) {
     st.pending_deadline_ms = 0;
 }
 
+void ClearQueuedCommit(ItemStateV4& st) {
+    st.has_queued_commit = false;
+    st.queued_commit_value = 0.0;
+    st.queued_commit_op_id.clear();
+    st.queued_commit_gesture_id.clear();
+}
+
 void ClearGesture(ItemStateV4& st) {
     st.dragging = false;
     st.pointer_down = false;
@@ -574,6 +581,7 @@ std::vector<ProviderSectionPlanV4> PlanProviderSectionsV4(
 
 void ItemStateV4::ResetLocal() {
     ClearMainPending(*this);
+    ClearQueuedCommit(*this);
     stale_pending_op.clear();
     more_inflight = false;
     more_op_id.clear();
@@ -594,12 +602,12 @@ bool ItemStateV4::HasMainPending() const {
 }
 
 bool ItemStateV4::PendingForDisplay() const {
-    return HasMainPending() || more_inflight;
+    return HasMainPending() || has_queued_commit || more_inflight;
 }
 
 double ItemStateV4::DisplaySliderValue() const {
-    if (local_pending && local_kind == PendingKindV4::Commit) return pending_desired_number;
     if (has_preview) return preview_value;
+    if (local_pending && local_kind == PendingKindV4::Commit) return pending_desired_number;
     if (IsInteractive() && item.has_pending && item.pending.is_commit() &&
         (stale_pending_op.empty() || item.pending.op_id != stale_pending_op)) {
         return item.pending.desired_number;
@@ -625,10 +633,18 @@ void ItemStateV4::ApplySnapshot(const ItemModelV4& incoming, bool provider_onlin
             const bool was_commit = local_kind == PendingKindV4::Commit;
             ClearMainPending(*this);
             if (was_commit) {
-                has_preview = false;
-                preview_value = 0.0;
+                if (dragging) {
+                    // A newer gesture is in progress: its live preview wins
+                    // over the older authoritative value.
+                } else if (has_queued_commit) {
+                    has_preview = true;
+                    preview_value = queued_commit_value;
+                } else {
+                    has_preview = false;
+                    preview_value = 0.0;
+                }
             }
-            ClearGesture(*this);
+            if (!dragging) ClearGesture(*this);
         }
     }
 
@@ -659,11 +675,19 @@ bool ItemStateV4::Tick(std::uint64_t now_ms) {
         if (local_kind == PendingKindV4::Toggle || local_kind == PendingKindV4::Commit) {
             stale_pending_op = local_op_id;
         }
+        const bool was_dragging = dragging;
         ClearMainPending(*this);
-        ClearGesture(*this);
+        if (!was_dragging) ClearGesture(*this);
         if (was_commit) {
-            has_preview = false;
-            preview_value = 0.0;
+            if (was_dragging) {
+                // Keep the active newer gesture untouched.
+            } else if (has_queued_commit) {
+                has_preview = true;
+                preview_value = queued_commit_value;
+            } else {
+                has_preview = false;
+                preview_value = 0.0;
+            }
         }
         changed = true;
     }
@@ -939,6 +963,107 @@ bool ItemStateV4::AdoptCommit(std::uint64_t now_ms, const std::string& op_id,
     return true;
 }
 
+bool ItemStateV4::AdoptCommitLatest(std::uint64_t now_ms, const std::string& op_id,
+                                    const std::string& gesture_id_in, double value,
+                                    EventV4* out_commit, bool* out_queued,
+                                    std::string* err) {
+    if (err) err->clear();
+    if (out_queued) *out_queued = false;
+    if (!out_commit) return Fail(err, "invalid_argument");
+    if (!IsInteractive()) return Fail(err, "disabled");
+    if (item.kind != "v4.slider") return Fail(err, "unsupported_event");
+    if (op_id.empty() || gesture_id_in.empty()) return Fail(err, "invalid_id");
+    if (!std::isfinite(value)) return Fail(err, "invalid_number");
+    const double q = QuantizeSliderV4(item.props.slider.min, item.props.slider.max,
+                                      item.props.slider.step, value);
+    const double tol = 1e-6 * (std::max)(1.0, std::fabs(item.props.slider.step));
+    if (std::fabs(q - value) > tol) return Fail(err, "not_quantized");
+
+    *out_commit = EventV4{};
+    if (HasMainPending() || has_queued_commit) {
+        // Latest-wins: keep only the newest desired value; the in-flight
+        // commit (or the live Hub pending slot) keeps its own opId. The
+        // renderer promotes this queued value once the slot is free.
+        has_queued_commit = true;
+        queued_commit_value = q;
+        queued_commit_op_id = op_id;
+        queued_commit_gesture_id = gesture_id_in;
+        dragging = false;
+        pointer_down = false;
+        gesture_id = gesture_id_in;
+        commit_dirty = false;
+        has_preview = true;
+        preview_value = q;
+        if (out_queued) *out_queued = true;
+        return true;
+    }
+
+    out_commit->type = "commit";
+    out_commit->item_id = item.id;
+    out_commit->op_id = op_id;
+    out_commit->gesture_id = gesture_id_in;
+    out_commit->has_value = true;
+    out_commit->number_value = q;
+    local_pending = true;
+    local_kind = PendingKindV4::Commit;
+    local_op_id = op_id;
+    pending_base_rev = item.state_rev;
+    pending_desired_bool = false;
+    pending_desired_number = q;
+    pending_since_ms = now_ms;
+    pending_deadline_ms = now_ms + kPendingTimeoutMs;
+    dragging = false;
+    pointer_down = false;
+    gesture_id = gesture_id_in;
+    commit_dirty = false;
+    has_preview = true;
+    preview_value = q;
+    return true;
+}
+
+bool ItemStateV4::PromoteQueuedCommit(std::uint64_t now_ms, EventV4* out_commit) {
+    if (!out_commit) return false;
+    if (!has_queued_commit || local_pending || dragging) return false;
+    if (!IsInteractive()) return false;
+    // A live snapshot pending from the Hub still occupies the single pending
+    // slot; wait until it clears or is known stale from our own timeout/reject.
+    if (item.has_pending &&
+        (stale_pending_op.empty() || item.pending.op_id != stale_pending_op)) {
+        return false;
+    }
+    if (queued_commit_op_id.empty() || queued_commit_gesture_id.empty() ||
+        !std::isfinite(queued_commit_value)) {
+        ClearQueuedCommit(*this);
+        return false;
+    }
+
+    const double q = queued_commit_value;
+    *out_commit = EventV4{};
+    out_commit->type = "commit";
+    out_commit->item_id = item.id;
+    out_commit->op_id = queued_commit_op_id;
+    out_commit->gesture_id = queued_commit_gesture_id;
+    out_commit->has_value = true;
+    out_commit->number_value = q;
+
+    local_pending = true;
+    local_kind = PendingKindV4::Commit;
+    local_op_id = queued_commit_op_id;
+    pending_base_rev = item.state_rev;
+    pending_desired_bool = false;
+    pending_desired_number = q;
+    pending_since_ms = now_ms;
+    pending_deadline_ms = now_ms + kPendingTimeoutMs;
+    dragging = false;
+    pointer_down = false;
+    gesture_id = queued_commit_gesture_id;
+    commit_dirty = false;
+    has_preview = true;
+    preview_value = q;
+    ClearQueuedCommit(*this);
+    return true;
+}
+
 bool ItemStateV4::OnSliderPointerReleased(std::uint64_t now_ms, const std::string& op_id,
                                           EventV4* out_commit, bool* committed,
                                           std::string* err) {
@@ -983,12 +1108,20 @@ bool ItemStateV4::OnEventResult(const std::string& op_id, bool accepted,
         if (local_kind == PendingKindV4::Toggle || local_kind == PendingKindV4::Commit) {
             if (!accepted) {
                 const bool was_commit = local_kind == PendingKindV4::Commit;
+                const bool was_dragging = dragging;
                 stale_pending_op = local_op_id;
                 ClearMainPending(*this);
-                ClearGesture(*this);
+                if (!was_dragging) ClearGesture(*this);
                 if (was_commit) {
-                    has_preview = false;
-                    preview_value = 0.0;
+                    if (was_dragging) {
+                        // Preserve the newer gesture's live preview.
+                    } else if (has_queued_commit) {
+                        has_preview = true;
+                        preview_value = queued_commit_value;
+                    } else {
+                        has_preview = false;
+                        preview_value = 0.0;
+                    }
                 }
                 return true;
             }

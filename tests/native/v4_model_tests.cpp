@@ -758,6 +758,124 @@ void TestPrimitiveAdapters() {
     }
 }
 
+void TestSliderLatestWinsPending() {
+    using namespace wcbv4;
+    // --- queued newest value replaces intermediate releases, then is sent
+    // after the in-flight commit's ack frees the single pending slot. ---
+    {
+        ItemStateV4 st(MakeModel("v4.slider", SliderProps(40.0)));
+        st.ApplySnapshot(st.item, true, 1000, 1);
+        EventV4 ev; bool queued = true; std::string err;
+        CHECK(st.AdoptCommitLatest(1000, "op:1", "g:1", 60.0, &ev, &queued, &err));
+        CHECK(!queued && ev.type == "commit" && ev.op_id == "op:1" &&
+              ev.gesture_id == "g:1" && ev.number_value == 60.0);
+        CHECK(st.local_pending && !st.has_queued_commit && st.DisplaySliderValue() == 60.0);
+        // While op:1 waits for ack the user may keep dragging: newest wins.
+        CHECK(st.AdoptCommitLatest(1100, "op:2", "g:2", 80.0, &ev, &queued, &err));
+        CHECK(queued && st.has_queued_commit && st.queued_commit_value == 80.0 &&
+              st.queued_commit_op_id == "op:2" && st.queued_commit_gesture_id == "g:2");
+        CHECK(st.local_pending && st.local_op_id == "op:1");
+        CHECK(st.DisplaySliderValue() == 80.0 && st.PendingForDisplay());
+        CHECK(!st.CanSendChange());
+        CHECK(st.AdoptCommitLatest(1200, "op:3", "g:3", 50.0, &ev, &queued, &err));
+        CHECK(queued && st.queued_commit_value == 50.0 && st.queued_commit_op_id == "op:3" &&
+              st.queued_commit_gesture_id == "g:3");
+        CHECK(st.DisplaySliderValue() == 50.0);
+        EventV4 promoted;
+        CHECK(!st.PromoteQueuedCommit(1250, &promoted)); // in-flight op:1 still owns the slot
+        CHECK(st.local_pending && st.has_queued_commit && promoted.type.empty());
+
+        // Old ack (value 60) arrives: display must NOT bounce back to 60.
+        ItemModelV4 ack1 = MakeModel("v4.slider", SliderProps(60.0), 2);
+        ack1.has_ack = true; ack1.ack_op_id = "op:1";
+        st.ApplySnapshot(ack1, true, 1300, 1);
+        CHECK(!st.local_pending && st.has_queued_commit);
+        CHECK(st.DisplaySliderValue() == 50.0 && st.PendingForDisplay());
+        CHECK(st.PromoteQueuedCommit(1400, &promoted));
+        CHECK(promoted.type == "commit" && promoted.op_id == "op:3" &&
+              promoted.gesture_id == "g:3" && promoted.number_value == 50.0);
+        CHECK(st.local_pending && st.local_op_id == "op:3" && !st.has_queued_commit);
+        CHECK(st.pending_base_rev == 2 && st.pending_deadline_ms == 1400 + kPendingTimeoutMs);
+        CHECK(st.DisplaySliderValue() == 50.0 && st.CanSendChange() == false);
+        // Nothing else to promote while the newest commit is in flight.
+        CHECK(!st.PromoteQueuedCommit(1500, &promoted));
+
+        // Matching ack for the newest value settles on authority (50).
+        ItemModelV4 ack3 = MakeModel("v4.slider", SliderProps(50.0), 3);
+        ack3.has_ack = true; ack3.ack_op_id = "op:3";
+        st.ApplySnapshot(ack3, true, 1600, 1);
+        CHECK(!st.local_pending && !st.has_queued_commit && !st.has_preview);
+        CHECK(st.DisplaySliderValue() == 50.0 && st.CanSendChange());
+    }
+    // --- old ack arriving while a newer gesture is being dragged must keep
+    // the live preview/gesture; release then commits immediately. ---
+    {
+        ItemStateV4 st(MakeModel("v4.slider", SliderProps(40.0)));
+        st.ApplySnapshot(st.item, true, 2000, 1);
+        EventV4 ev; bool queued = true; std::string err;
+        CHECK(st.AdoptCommitLatest(2000, "op:a", "g:a", 60.0, &ev, &queued, &err));
+        CHECK(!queued && st.local_pending);
+        // Primitive is mid-way through a second drag (live preview 55).
+        st.dragging = true; st.pointer_down = true; st.gesture_id = "g:b";
+        st.commit_dirty = true; st.has_preview = true; st.preview_value = 55.0;
+        ItemModelV4 ackA = MakeModel("v4.slider", SliderProps(60.0), 2);
+        ackA.has_ack = true; ackA.ack_op_id = "op:a";
+        st.ApplySnapshot(ackA, true, 2100, 1);
+        CHECK(!st.local_pending && st.dragging && st.pointer_down && st.gesture_id == "g:b");
+        CHECK(st.has_preview && st.DisplaySliderValue() == 55.0);
+        // Release emits the newest commit immediately because the slot is free.
+        CHECK(st.AdoptCommitLatest(2200, "op:b", "g:b", 55.0, &ev, &queued, &err));
+        CHECK(!queued && ev.op_id == "op:b" && ev.number_value == 55.0);
+        CHECK(st.local_pending && st.local_op_id == "op:b" && !st.dragging);
+        CHECK(st.DisplaySliderValue() == 55.0);
+        ItemModelV4 ackB = MakeModel("v4.slider", SliderProps(55.0), 3);
+        ackB.has_ack = true; ackB.ack_op_id = "op:b";
+        st.ApplySnapshot(ackB, true, 2300, 1);
+        CHECK(!st.local_pending && !st.has_preview && st.DisplaySliderValue() == 55.0);
+    }
+    // --- rejection of the old commit promotes the newest queued value once;
+    // a rejection/timeout of the newest value returns to authority. ---
+    {
+        ItemStateV4 st(MakeModel("v4.slider", SliderProps(40.0)));
+        st.ApplySnapshot(st.item, true, 3000, 1);
+        EventV4 ev; bool queued = true; std::string err;
+        CHECK(st.AdoptCommitLatest(3000, "op:r1", "g:r1", 60.0, &ev, &queued, &err));
+        CHECK(!queued);
+        CHECK(st.AdoptCommitLatest(3100, "op:r2", "g:r2", 75.0, &ev, &queued, &err));
+        CHECK(queued && st.DisplaySliderValue() == 75.0);
+        CHECK(st.OnEventResult("op:r1", false, 3200));
+        CHECK(!st.local_pending && st.has_queued_commit && st.has_preview);
+        CHECK(st.DisplaySliderValue() == 75.0 && st.PendingForDisplay());
+        EventV4 promoted;
+        CHECK(st.PromoteQueuedCommit(3300, &promoted));
+        CHECK(promoted.op_id == "op:r2" && promoted.number_value == 75.0);
+        CHECK(st.local_pending && st.local_op_id == "op:r2");
+        // The newest commit itself is rejected: no further retry, authority.
+        CHECK(st.OnEventResult("op:r2", false, 3400));
+        CHECK(!st.local_pending && !st.has_queued_commit && !st.has_preview);
+        CHECK(st.DisplaySliderValue() == 40.0);
+
+        // Timeout of the old commit with a queued newest value also promotes.
+        CHECK(st.AdoptCommitLatest(4000, "op:t1", "g:t1", 65.0, &ev, &queued, &err));
+        CHECK(st.AdoptCommitLatest(4100, "op:t2", "g:t2", 85.0, &ev, &queued, &err));
+        CHECK(queued && st.DisplaySliderValue() == 85.0);
+        CHECK(!st.Tick(4000 + kPendingTimeoutMs - 1));
+        CHECK(st.local_pending && st.has_queued_commit);
+        CHECK(st.Tick(4000 + kPendingTimeoutMs));
+        CHECK(!st.local_pending && st.has_queued_commit && st.DisplaySliderValue() == 85.0);
+        CHECK(st.PromoteQueuedCommit(4000 + kPendingTimeoutMs + 1, &promoted));
+        CHECK(promoted.op_id == "op:t2" && promoted.number_value == 85.0);
+        const std::uint64_t t2_promoted = 4000 + kPendingTimeoutMs + 1;
+        CHECK(st.local_pending && !st.has_queued_commit && st.DisplaySliderValue() == 85.0);
+        CHECK(st.pending_deadline_ms == t2_promoted + kPendingTimeoutMs);
+        CHECK(!st.Tick(t2_promoted + kPendingTimeoutMs - 1));
+        CHECK(st.local_pending && st.DisplaySliderValue() == 85.0);
+        CHECK(st.Tick(t2_promoted + kPendingTimeoutMs));
+        CHECK(!st.local_pending && !st.has_queued_commit && !st.has_preview);
+        CHECK(st.DisplaySliderValue() == 40.0); // newest itself timed out: no endless retry
+    }
+}
+
 void TestSpacerLayoutPlan() {
     using wcbv4::PlanSpacerLayoutV4;
     using wcbv4::SpacerLayoutPlanV4;
@@ -1088,6 +1206,7 @@ int main() {
     TestSliderCancelAndKeyboard();
     TestSliderRejectAndRemotePending();
     TestPrimitiveAdapters();
+    TestSliderLatestWinsPending();
     TestSpacerLayoutPlan();
     TestOfflineRecoveryAndTimeout();
     TestTemplateFrameContract();
