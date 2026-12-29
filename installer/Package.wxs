@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+  <Package Name="WinControlBar"
+           Manufacturer="WinControlBar"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="B6D8F3A2-5C7E-4B9F-8A1D-2E4C6F8A0B13"
+           Language="2052"
+           Codepage="65001"
+           Scope="perMachine"
+           InstallerVersion="500"
+           Compressed="yes">
+    <SummaryInformation Description="WinControlBar v4 Setup" Manufacturer="WinControlBar" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of WinControlBar is already installed." AllowSameVersionUpgrades="yes" />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="WinControlBar" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="WinControlBar" />
+    </StandardDirectory>
+
+    <Feature Id="MainFeature" Title="WinControlBar" Level="1">
+      <ComponentRef Id="AppExeComponent" />
+      <ComponentRef Id="HubExeComponent" />
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="AutostartRegistry" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+
+    <UI>
+      <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    </UI>
+
+    <CustomAction Id="LaunchApp" FileRef="AppExeFile" ExeCommand="" Impersonate="yes" Return="asyncNoWait" />
+    <CustomAction Id="LaunchHub" FileRef="HubExeFile" ExeCommand="--background" Impersonate="yes" Return="asyncNoWait" />
+    <!-- Stop App, Hub and the injected ShellHost before file validation / replacement
+         so upgrades, repairs and uninstall can replace or remove locked binaries. -->
+    <CustomAction Id="KillProcesses" Directory="System64Folder"
+                  ExeCommand="cmd.exe /c taskkill /F /IM WinControlBar.exe /T &amp; taskkill /F /IM WinControlBar.Hub.exe /T &amp; taskkill /F /IM ShellHost.exe /T &amp; exit /b 0"
+                  Execute="immediate" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="KillProcesses" Before="InstallValidate" />
+      <Custom Action="LaunchHub" After="InstallFinalize" Condition="NOT Installed AND NOT REMOVE" />
+      <Custom Action="LaunchApp" After="LaunchHub" Condition="NOT Installed AND NOT REMOVE AND UILevel &gt;= 3" />
+    </InstallExecuteSequence>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="AppFiles">
+      <Files Include="$(var.ReleaseDir)\**" Directory="INSTALLFOLDER">
+        <Exclude Files="$(var.ReleaseDir)\WinControlBar.exe" />
+        <Exclude Files="$(var.ReleaseDir)\WinControlBar.Hub.exe" />
+      </Files>
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="AppExeComponent" Guid="*">
+        <File Id="AppExeFile" Source="$(var.ReleaseDir)\WinControlBar.exe" KeyPath="yes" />
+        <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+      </Component>
+
+      <Component Id="HubExeComponent" Guid="*">
+        <File Id="HubExeFile" Source="$(var.ReleaseDir)\WinControlBar.Hub.exe" KeyPath="yes" />
+      </Component>
+
+      <!-- Per-user logon autostart for the current user; removed by MSI uninstall. -->
+      <Component Id="AutostartRegistry" Guid="*">
+        <RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="WinControlBar.Hub"
+                       Type="string" Value="&quot;[INSTALLFOLDER]WinControlBar.Hub.exe&quot; --background" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+
+  <Fragment>
+    <DirectoryRef Id="ApplicationProgramsFolder">
+      <Component Id="StartMenuShortcut" Guid="*">
+        <Shortcut Id="StartMenuShortcut" Name="WinControlBar" Description="WinControlBar"
+                  Target="[INSTALLFOLDER]WinControlBar.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RemoveFolder Id="RemoveApplicationProgramsFolder" Directory="ApplicationProgramsFolder" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\WinControlBar\Installer" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>

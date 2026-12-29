@@ -3,6 +3,7 @@ param(
     [string]$HookDll = '',
     [string]$ExpectedHookSha256 = '',
     [string]$OutputDir = '',
+    [string]$DotnetExe = '',
     [string]$Configuration = 'Release',
     [string]$ReleaseVersion = '4.0.0',
     [switch]$CreateZip,
@@ -209,7 +210,11 @@ try {
         Write-Log ('WARNING: OutputDir is outside the repository: ' + $outputFull)
     }
 
-    $dotnetExe = Join-Path $RepoRoot '.runtime\dotnet\dotnet.exe'
+    if ([string]::IsNullOrWhiteSpace($DotnetExe)) {
+        $dotnetExe = Join-Path $RepoRoot '.runtime\dotnet\dotnet.exe'
+    } else {
+        $dotnetExe = Resolve-RepoPath $DotnetExe
+    }
     $appCsproj = Join-Path $RepoRoot 'src\app-v3\WinControlBar.App.csproj'
     $hubCsproj = Join-Path $RepoRoot 'src\hub-native\WinControlBar.Hub\WinControlBar.Hub.csproj'
     $hubCoreDir = Join-Path $RepoRoot 'src\hub-native\WinControlBar.Hub.Core'
@@ -250,7 +255,7 @@ try {
 
     # -----------------------------------------------------------------------
     Write-Section 'Step 2/10 - Configure isolated .NET environment'
-    $env:DOTNET_ROOT = Join-Path $RepoRoot '.runtime\dotnet'
+    $env:DOTNET_ROOT = Split-Path -Parent $dotnetExe
     $env:DOTNET_CLI_HOME = Join-Path $RepoRoot '.runtime\dotnet-home'
     $env:NUGET_PACKAGES = Join-Path $RepoRoot '.runtime\nuget'
     $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'

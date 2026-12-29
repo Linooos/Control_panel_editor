@@ -68,3 +68,4 @@ tests/hub-*/bin/
 tests/hub-*/obj/
 tests/app-v4-draft/bin/
 tests/app-v4-draft/obj/
+/installer/obj/

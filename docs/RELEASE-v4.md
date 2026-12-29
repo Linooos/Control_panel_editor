@@ -1,10 +1,10 @@
-﻿# WinControlDeck v4 发布说明（原生 C# Hub + 薄 App）
+# WinControlDeck v4 发布说明（原生 C# Hub + 薄 App）
 
 - 发布标识：`wincontrolbar-v4` / `releaseVersion 4.0.0`
 - 发布形态：**原生 C# 纯运行时 Hub（`WinControlBar.Hub.exe`）+ 薄 WinUI App；App-only 部署；用户侧零 Python 依赖、无需单独安装 .NET**
 - 本文对应最终包构建：`2026-12-29T13:11:52Z`（本地 `2026-12-29 21:11:52+08:00`）
 - 源码状态：`HEAD=462b9de59f436de78934160a7ec64ab6fb4ae37f`，构建时工作树 `dirty=false`（干净提交；本文件与构建日志的最终记录随后作为文档证据提交，不改变已构建包的源码提交标识）
-- 脚本：[build-release.ps1](../scripts/build-release.ps1)、[verify-release.ps1](../scripts/verify-release.ps1)、[smoke-release.py](../scripts/smoke-release.py)、[包模板](../scripts/templates)
+- 脚本：[build-installer.ps1](../scripts/build-installer.ps1)（一键生成 MSI）、[build-release.ps1](../scripts/build-release.ps1)、[verify-release.ps1](../scripts/verify-release.ps1)、[smoke-release.py](../scripts/smoke-release.py)、[包模板](../scripts/templates)
 
 > 大体积发布包与本地构建/验证日志位于被忽略的本地目录（`.runtime/`、`artifacts/`），不入库；仓库保存脚本与项目文档。
 
@@ -75,6 +75,14 @@ SHA256SUMS.txt
 2. 备份旧安装目录（默认 `C:\Program Files\WinControlBar`）；将本包 `app\` 内容覆盖复制到安装目录，确认 5 个 `WinControlBar.Hub.*` 文件与 `WinControlBar.exe` 位于同一目录（不建子目录）。
 3. 按 `RELEASE-MANIFEST.json` 核对 Hook、Hub、App 与 `renderer\catalog.json` 的 SHA-256。
 4. 启动 `WinControlBar.exe` → **总览 → 后台服务 → 启动后台服务**。App 以 `WinControlBar.Hub.exe --background` 启动 Hub；成功后默认执行 `WinControlBar.Hub.exe autostart install`，仅写当前用户 `HKCU\...\Run\WinControlBar.Hub`。
+
+**推荐安装方式：MSI 安装程序**（`installer/WinControlBar.Installer.wixproj` + `installer/Package.wxs`，WiX Toolset v5）：
+
+- 一条命令构建：`powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer.ps1`，流程为原生 Hook（可 `-SkipHookBuild` 复用已有产物）→ `build-release.ps1` 生成 `.runtime\release-v4\app` → WiX 打包；最终产物 `dist\WinControlBar-Setup-x64.msi` 与 `.sha256`（4.0.0 实测 56,028,535 B，SHA-256 `8829c3122e733b49b56c1283c839d21bb29743e167c433272cbc5d6dd7af709f`）。
+- per-machine x64，默认安装到 `C:\Program Files\WinControlBar`，由用户确认 UAC；提供 `WixUI_InstallDir` 向导；安装结束以 `--background` 启动 Hub（交互与静默均启动），交互模式还启动 App；创建开始菜单快捷方式、写入当前用户 HKCU Run 登录自启、注册“应用和功能”ARP。
+- `KillProcesses` 自定义动作在 `InstallValidate` 前结束 `WinControlBar.exe`、`WinControlBar.Hub.exe`、`ShellHost.exe`，解决运行中安装/升级/卸载的文件占用；不结束用户 Provider 进程（`ShellHost.exe` 由 Windows 自动重新拉起）。
+- 支持同 `UpgradeCode` 的原位升级（`MajorUpgrade AllowSameVersionUpgrades`）。卸载移除程序文件、快捷方式、HKCU 自启和 ARP，保留 `%LOCALAPPDATA%` 用户数据；安装目录可能残留空子目录。
+- 实机验证（Win11 build 26300）：全新静默安装 exit 0、452 个文件哈希与 release `app/` 一致；运行中维护安装与 4.0.0→4.0.1 升级 exit 0，旧 App/Hub 被结束并替换文件；卸载 exit 0 且快捷方式/自启/ARP 清理；从安装目录启动 Hub/App 成功，状态 `runtime=csharp`，已部署 Provider `online:true`。旧 Inno Setup ARP 项与旧手工安装目录需先自行卸载/清理。
 
 ## 4. 生命周期、控制面与权限语义
 

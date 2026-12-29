@@ -1,0 +1,17 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+    <OutputName>WinControlBar-Setup-x64</OutputName>
+    <OutputPath>..\dist\</OutputPath>
+    <IntermediateOutputPath>..\build\installer\obj\</IntermediateOutputPath>
+    <Platform>x64</Platform>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">4.0.0</ProductVersion>
+    <ReleaseDir Condition="'$(ReleaseDir)' == ''">$(MSBuildProjectDirectory)\..\.runtime\release-v4\app</ReleaseDir>
+    <DefineConstants>ReleaseDir=$(ReleaseDir);ProductVersion=$(ProductVersion)</DefineConstants>
+    <SuppressIces>ICE03;ICE38;ICE61;ICE64</SuppressIces>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+  </ItemGroup>
+</Project>
