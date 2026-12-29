@@ -1,0 +1,28 @@
+=== driver log after ===
+start 2026-12-29 18:11:12.413
+   101 power hover
+   177 power click done
+   284 cursor neutral after power
+  1542 move to fan thumb
+  1681 fan hover
+  1713 fan down
+  2168 fan release
+  2231 cursor neutral end
+=== provider log tail ===
+{"ts":"2026-12-29T09:56:50.089957+00:00","kind":"register","httpStatus":201,"ok":true,"created":true,"online":true,"leaseEpoch":1,"hasTitle":false,"hasOrder":false,"code":null}
+{"ts":"2026-12-29T09:58:10.876219+00:00","kind":"register","httpStatus":200,"ok":true,"created":false,"online":true,"leaseEpoch":1,"hasTitle":false,"hasOrder":false,"code":null}
+{"ts":"2026-12-29T10:11:12.701434+00:00","kind":"event_received","seq":1,"event":{"schemaVersion":4,"type":"toggle","groupId":"power_preview","itemId":"power","opId":"oa00x78628a:1","value":false}}
+{"ts":"2026-12-29T10:11:12.702155+00:00","kind":"ack_thread_started","seq":1,"type":"toggle","groupId":"power_preview","itemId":"power","delaySec":3.0,"opId":"oa00x78628a:1","value":false}
+{"ts":"2026-12-29T10:11:15.763435+00:00","kind":"patch_result","seq":1,"type":"toggle","groupId":"power_preview","itemId":"power","httpStatus":200,"result":"acked","applied":true,"acked":true,"stateRev":2,"snapshotSeq":7,"errorCode":null,"delayActualMs":3061,"opId":"oa00x78628a:1","valueIn":false}
+{"ts":"2026-12-29T10:11:15.790477+00:00","kind":"snapshot_after_patch","seq":1,"groupId":"power_preview","itemId":"power","item":{"stateRev":2,"checked":false,"value":null,"enabled":true,"pending":null}}
+=== hook.log new lines after 776 ===
+hook total lines=783
+[18:11:12.607] v4_event_queued type=toggle provider=s1s2.demo group=power_preview item=power opId=oa00x78628a:1
+[18:11:12.609] v4_pending_begin item=power_preview.power type=toggle opId=oa00x78628a:1
+[18:11:12.653] v4_activity_show active=1
+[18:11:12.669] v4_snapshot_seq seq=6 groups=5 items=16 pending=1 truncated=0
+[18:11:15.774] v4_snapshot_seq seq=7 groups=5 items=16 pending=0 truncated=0
+[18:11:15.930] v4_pending_end item=power_preview.power
+[18:11:15.930] v4_activity_hide
+
+--- guest exit=0 dur=154ms timedout=False truncated=False ---

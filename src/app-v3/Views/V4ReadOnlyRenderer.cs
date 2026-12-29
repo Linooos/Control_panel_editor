@@ -29,8 +29,14 @@ internal static class V4ReadOnlyRenderer
     private const double RowTitleMaxWidth = 88;
     private const double RowSpacerMaxWidth = 64;
     private const double TileSpacerMaxWidth = 32;
-    private const double RowHeight = 36;
-    private const double TileHeight = 48;
+    private const double SliderRowHeight = ControlPreviewTemplates.SliderRowHeight;
+    private const double SliderWithStateHeight = ControlPreviewTemplates.SliderWithStateHeight;
+    private const double InfoRowHeight = ControlPreviewTemplates.InfoRowHeight;
+    private const double ActionTileHeight = ControlPreviewTemplates.ActionTileHeight;
+    private const double SplitTileHeight = ControlPreviewTemplates.SplitTileHeight;
+    // Intrinsic control height for inline row actions (state button / info
+    // action); the template frame itself is taller and centers the controls.
+    private const double RowActionHeight = 36;
 
     private static string L(string key) => Loc.T(key);
 
@@ -148,9 +154,86 @@ internal static class V4ReadOnlyRenderer
         card.Child = root;
         string status = entry.Source == ControlPreviewSource.ReviewDraft
             ? " " + DraftStatusText(entry.DraftStatus)
-            : " " + (entry.ProviderOnline ? L("cg_online") : L("cg_offline"));
+            : "";
         AutomationProperties.SetName(card, DisplayTitle(entry) + status);
         return card;
+    }
+
+    /// <summary>
+    /// One visual bucket for all deployed groups of the same provider. The
+    /// provider status line and the single management action host live in the
+    /// bucket header; each published group card below stays the shared card
+    /// preview without repeating the provider line.
+    /// </summary>
+    public static FrameworkElement BuildProviderGroup(DeployedProviderGroup group, FrameworkElement? actions = null)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        var container = new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(CardCornerRadius),
+            Padding = new Thickness(CardSpacing),
+        };
+        SetBackground(container, ThemeBrush("LayerFillColorDefaultBrush")
+            ?? ThemeBrush("CardBackgroundFillColorSecondaryBrush"));
+        SetBorderBrush(container, ThemeBrush("CardStrokeColorDefaultBrush")
+            ?? ThemeBrush("ControlStrokeColorDefaultBrush"));
+
+        var root = new StackPanel
+        {
+            Spacing = CardSpacing,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        root.Children.Add(BuildProviderGroupHeader(group, actions));
+        if (group.Entries.Count == 0)
+        {
+            root.Children.Add(BuildProviderEmptyCard(group.Provider));
+        }
+        else
+        {
+            foreach (ControlPreviewEntry entry in group.Entries)
+                root.Children.Add(BuildPreviewEntry(entry, null));
+        }
+        container.Child = root;
+
+        string title = string.IsNullOrWhiteSpace(group.ProviderTitle) ? L("cg_unnamed") : group.ProviderTitle;
+        string status = group.ProviderOnline ? L("cg_online") : L("cg_offline");
+        AutomationProperties.SetName(container, title + " " + status);
+        return container;
+    }
+
+    /// <summary>Thin theme-resource divider rendered only between provider buckets.</summary>
+    public static FrameworkElement BuildProviderDivider()
+    {
+        Border divider = new Border
+        {
+            Height = 1,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            IsHitTestVisible = false,
+        };
+        SetBackground(divider, ThemeBrush("DividerStrokeColorDefaultBrush")
+            ?? ThemeBrush("CardStrokeColorDefaultBrush")
+            ?? ThemeBrush("ControlStrokeColorDefaultBrush"));
+        return divider;
+    }
+
+    private static FrameworkElement BuildProviderGroupHeader(DeployedProviderGroup group, FrameworkElement? actions)
+    {
+        var grid = new Grid { ColumnSpacing = 12, HorizontalAlignment = HorizontalAlignment.Stretch };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        FrameworkElement providerLine = BuildProviderLine(group.ProviderTitle, group.ProviderOnline);
+        providerLine.VerticalAlignment = VerticalAlignment.Center;
+        grid.Children.Add(providerLine);
+        if (actions != null)
+        {
+            actions.VerticalAlignment = VerticalAlignment.Center;
+            actions.HorizontalAlignment = HorizontalAlignment.Right;
+            Grid.SetColumn(actions, 1);
+            grid.Children.Add(actions);
+        }
+        return grid;
     }
 
     /// <summary>Outer card for a live provider that currently has zero groups.</summary>
@@ -160,17 +243,12 @@ internal static class V4ReadOnlyRenderer
         var root = NewStack();
         root.Spacing = 8;
         root.HorizontalAlignment = HorizontalAlignment.Stretch;
-        string status = provider.Online ? L("cg_online") : L("cg_offline");
         string title = string.IsNullOrWhiteSpace(provider.Title) ? L("cg_unnamed") : provider.Title;
-        root.Children.Add(BuildProviderLine(provider.Title, provider.Online));
-        TextBlock titleBlock = NewText(title, CardTitleFontSize, PrimaryBrush(), maxLines: 2);
-        ApplyStrong(titleBlock);
-        root.Children.Add(titleBlock);
         TextBlock empty = NewText(L("cg_group_empty"), 12, SecondaryBrush());
         empty.Opacity = 0.8;
         root.Children.Add(empty);
         card.Child = root;
-        AutomationProperties.SetName(card, title + " " + status);
+        AutomationProperties.SetName(card, title + " " + L("cg_group_empty"));
         return card;
     }
 
@@ -204,8 +282,6 @@ internal static class V4ReadOnlyRenderer
         info.Spacing = 3;
         info.HorizontalAlignment = HorizontalAlignment.Stretch;
         info.VerticalAlignment = VerticalAlignment.Center;
-        if (entry.Source == ControlPreviewSource.Published)
-            info.Children.Add(BuildProviderLine(entry.ProviderTitle, entry.ProviderOnline));
 
         var titleRow = NewGrid();
         titleRow.ColumnSpacing = 8;
@@ -244,7 +320,7 @@ internal static class V4ReadOnlyRenderer
         return grid;
     }
 
-    private static FrameworkElement BuildProviderLine(string? providerTitle, bool online)
+    public static FrameworkElement BuildProviderLine(string? providerTitle, bool online)
     {
         var grid = NewGrid();
         grid.ColumnSpacing = 5;
@@ -368,7 +444,7 @@ internal static class V4ReadOnlyRenderer
     {
         var grid = NewGrid();
         grid.ColumnSpacing = 6;
-        grid.MinHeight = RowHeight;
+        grid.Height = withState ? SliderWithStateHeight : SliderRowHeight;
         grid.MaxWidth = PreviewContentWidth;
         grid.HorizontalAlignment = HorizontalAlignment.Stretch;
         grid.VerticalAlignment = VerticalAlignment.Center;
@@ -396,7 +472,7 @@ internal static class V4ReadOnlyRenderer
         if (state != null)
         {
             AddSlot(grid, ref column, GridLength.Auto,
-                BuildItem(state, labelMaxWidth: 84, actionHeight: RowHeight, actionMinWidth: 56, actionMinHeight: RowHeight));
+                BuildItem(state, labelMaxWidth: 84, actionHeight: RowActionHeight, actionMinWidth: 56, actionMinHeight: RowActionHeight));
         }
         if (value != null)
         {
@@ -414,7 +490,7 @@ internal static class V4ReadOnlyRenderer
     {
         var grid = NewGrid();
         grid.ColumnSpacing = 6;
-        grid.MinHeight = RowHeight;
+        grid.Height = InfoRowHeight;
         grid.MaxWidth = PreviewContentWidth;
         grid.HorizontalAlignment = HorizontalAlignment.Stretch;
         grid.VerticalAlignment = VerticalAlignment.Center;
@@ -443,7 +519,7 @@ internal static class V4ReadOnlyRenderer
         if (action != null)
         {
             AddSlot(grid, ref column, GridLength.Auto,
-                BuildItem(action, labelMaxWidth: 120, actionHeight: RowHeight, actionMinWidth: 64, actionMinHeight: RowHeight));
+                BuildItem(action, labelMaxWidth: 120, actionHeight: RowActionHeight, actionMinWidth: 64, actionMinHeight: RowActionHeight));
         }
         return grid.Children.Count == 0 ? null : grid;
     }
@@ -452,7 +528,8 @@ internal static class V4ReadOnlyRenderer
     {
         var row = NewGrid();
         row.ColumnSpacing = 6;
-        row.MinHeight = TileHeight;
+        double tileHeight = split ? SplitTileHeight : ActionTileHeight;
+        row.Height = tileHeight;
         row.Width = TileSurfaceWidth;
         row.MaxWidth = TileSurfaceWidth;
         row.HorizontalAlignment = HorizontalAlignment.Left;
@@ -477,8 +554,8 @@ internal static class V4ReadOnlyRenderer
             double actionWidth = split ? 144 : 128;
             AddSlot(row, ref column, GridLength.Auto,
                 BuildItem(action, labelMaxWidth: split ? 96 : 84,
-                    actionWidth: actionWidth, actionHeight: TileHeight,
-                    actionMinWidth: actionWidth, actionMinHeight: TileHeight));
+                    actionWidth: actionWidth, actionHeight: tileHeight,
+                    actionMinWidth: actionWidth, actionMinHeight: tileHeight));
         }
         if (badge != null)
         {

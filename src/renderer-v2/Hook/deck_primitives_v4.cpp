@@ -787,26 +787,6 @@ wuxc::TextBlock MakeButtonLabel(double size) {
     return label;
 }
 
-wuxc::TextBlock MakeWaitMark() {
-    // ShellHost-safe waiting marker: the v2-proven TextBlock/FontIcon set only.
-    // ProgressRing/Storyboard were avoided after a native ShellHost crash
-    // during first primitive construction. The renderer tick updates only the
-    // Text of this fixed-width mark (bullet, two, three, repeat), which gives a
-    // lightweight pulse without touching templates, visual states or layout.
-    wuxc::TextBlock mark;
-    mark.Text(H(WaitMarkTextForPhase(0)));
-    mark.FontFamily(UiFont());
-    mark.FontSize(12.0);
-    mark.TextAlignment(wux::TextAlignment::Center);
-    mark.Width(16.0);
-    mark.MinWidth(16.0);
-    mark.IsHitTestVisible(false);
-    mark.HorizontalAlignment(wux::HorizontalAlignment::Center);
-    mark.VerticalAlignment(wux::VerticalAlignment::Center);
-    mark.Visibility(wux::Visibility::Collapsed);
-    return mark;
-}
-
 void SetAutomation(const wux::DependencyObject& element, const std::string& id,
                    const std::string& name, const std::string& help) {
     (void)help;
@@ -937,10 +917,8 @@ public:
         m_content.Spacing(6.0);
         m_content.HorizontalAlignment(wux::HorizontalAlignment::Center);
         m_content.VerticalAlignment(wux::VerticalAlignment::Center);
-        m_ring = MakeWaitMark();
         m_glyph = MakeGlyphIcon(16.0);
         m_label = MakeButtonLabel(13.0);
-        m_content.Children().Append(m_ring);
         m_content.Children().Append(m_glyph);
         m_content.Children().Append(m_label);
         m_button.Content(m_content);
@@ -1004,23 +982,11 @@ public:
         Refresh();
     }
 
-    void set_wait_phase(unsigned phase) override {
-        if (m_disposed || !m_valid) return;
-        if (!(m_props.busy || m_pending.has_value())) return;
-        if (m_wait_phase == phase) return;
-        m_wait_phase = phase;
-        try {
-            m_ring.Text(H(WaitMarkTextForPhase(phase)));
-        } catch (...) {
-        }
-    }
-
     void dispose() override {
         if (m_disposed) return;
         m_pending.reset();
         try {
             if (m_button) m_button.IsEnabled(false);
-            if (m_ring) m_ring.Visibility(wux::Visibility::Collapsed);
         } catch (...) {
         }
         dispose_common();
@@ -1047,7 +1013,6 @@ private:
         try {
             if (m_root) m_root.Visibility(wux::Visibility::Collapsed);
             if (m_button) m_button.IsEnabled(false);
-            if (m_ring) m_ring.Visibility(wux::Visibility::Collapsed);
         } catch (...) {
         }
     }
@@ -1075,7 +1040,6 @@ private:
         if (!m_valid) {
             m_root.Visibility(wux::Visibility::Collapsed);
             m_button.IsEnabled(false);
-            m_ring.Visibility(wux::Visibility::Collapsed);
             return;
         }
         try {
@@ -1099,13 +1063,12 @@ private:
             m_button.Foreground(Brush(fg));
             m_glyph.Foreground(Brush(fg));
             m_label.Foreground(Brush(fg));
-            m_ring.Foreground(Brush(fg));
 
-            const bool waiting = m_props.busy || m_pending.has_value();
+            // Pending/busy only gates input; glyph, label and centering stay
+            // identical so the control geometry never shifts while waiting.
             if (m_props.has_glyph) {
                 m_glyph.Glyph(H(m_props.glyph));
-                m_glyph.Visibility((!waiting) ? wux::Visibility::Visible
-                                              : wux::Visibility::Collapsed);
+                m_glyph.Visibility(wux::Visibility::Visible);
             } else {
                 m_glyph.Glyph(winrt::hstring());
                 m_glyph.Visibility(wux::Visibility::Collapsed);
@@ -1116,13 +1079,6 @@ private:
             } else {
                 m_label.Text(winrt::hstring());
                 m_label.Visibility(wux::Visibility::Collapsed);
-            }
-            m_ring.Visibility(waiting ? wux::Visibility::Visible
-                                      : wux::Visibility::Collapsed);
-            if (!waiting) {
-                m_wait_phase = 0xFFFFFFFFu;
-            } else if (m_wait_phase == 0xFFFFFFFFu) {
-                m_ring.Text(H(WaitMarkTextForPhase(0)));
             }
 
             m_button.IsEnabled(CanClick());
@@ -1143,8 +1099,6 @@ private:
     wuxc::StackPanel m_content;
     wuxc::FontIcon m_glyph;
     wuxc::TextBlock m_label;
-    wuxc::TextBlock m_ring;
-    unsigned m_wait_phase = 0xFFFFFFFFu;
 };
 
 // ===========================================================================
@@ -1190,10 +1144,8 @@ public:
         m_mainContent.Spacing(6.0);
         m_mainContent.HorizontalAlignment(wux::HorizontalAlignment::Center);
         m_mainContent.VerticalAlignment(wux::VerticalAlignment::Center);
-        m_mainRing = MakeWaitMark();
         m_mainGlyph = MakeGlyphIcon(16.0);
         m_mainLabel = MakeButtonLabel(13.0);
-        m_mainContent.Children().Append(m_mainRing);
         m_mainContent.Children().Append(m_mainGlyph);
         m_mainContent.Children().Append(m_mainLabel);
         m_mainButton.Content(m_mainContent);
@@ -1208,9 +1160,7 @@ public:
         m_moreContent.Orientation(wuxc::Orientation::Horizontal);
         m_moreContent.HorizontalAlignment(wux::HorizontalAlignment::Center);
         m_moreContent.VerticalAlignment(wux::VerticalAlignment::Center);
-        m_moreRing = MakeWaitMark();
         m_moreGlyph = MakeGlyphIcon(12.0);
-        m_moreContent.Children().Append(m_moreRing);
         m_moreContent.Children().Append(m_moreGlyph);
         m_moreButton.Content(m_moreContent);
         wuxc::Grid::SetColumn(m_moreButton, 1);
@@ -1303,23 +1253,6 @@ public:
         Refresh();
     }
 
-    void set_wait_phase(unsigned phase) override {
-        if (m_disposed || !m_valid) return;
-        try {
-            if (m_props.busy || PendingMainActive()) {
-                if (m_main_wait_phase != phase) {
-                    m_main_wait_phase = phase;
-                    m_mainRing.Text(H(WaitMarkTextForPhase(phase)));
-                }
-            }
-            if (PendingMoreActive() && m_props.more_enabled && m_more_wait_phase != phase) {
-                m_more_wait_phase = phase;
-                m_moreRing.Text(H(WaitMarkTextForPhase(phase)));
-            }
-        } catch (...) {
-        }
-    }
-
     void dispose() override {
         if (m_disposed) return;
         m_pending.reset();
@@ -1327,8 +1260,6 @@ public:
         try {
             if (m_mainButton) m_mainButton.IsEnabled(false);
             if (m_moreButton) m_moreButton.IsEnabled(false);
-            if (m_mainRing) m_mainRing.Visibility(wux::Visibility::Collapsed);
-            if (m_moreRing) m_moreRing.Visibility(wux::Visibility::Collapsed);
         } catch (...) {
         }
         dispose_common();
@@ -1375,8 +1306,6 @@ private:
             if (m_root) m_root.Visibility(wux::Visibility::Collapsed);
             if (m_mainButton) m_mainButton.IsEnabled(false);
             if (m_moreButton) m_moreButton.IsEnabled(false);
-            if (m_mainRing) m_mainRing.Visibility(wux::Visibility::Collapsed);
-            if (m_moreRing) m_moreRing.Visibility(wux::Visibility::Collapsed);
         } catch (...) {
         }
     }
@@ -1406,8 +1335,6 @@ private:
             m_root.Visibility(wux::Visibility::Collapsed);
             m_mainButton.IsEnabled(false);
             m_moreButton.IsEnabled(false);
-            m_mainRing.Visibility(wux::Visibility::Collapsed);
-            m_moreRing.Visibility(wux::Visibility::Collapsed);
             return;
         }
         try {
@@ -1435,16 +1362,11 @@ private:
             m_moreButton.Foreground(Brush(fg));
             m_mainGlyph.Foreground(Brush(fg));
             m_mainLabel.Foreground(Brush(fg));
-            m_mainRing.Foreground(Brush(fg));
             m_moreGlyph.Foreground(Brush(fg));
-            m_moreRing.Foreground(Brush(fg));
 
-            const bool mainWaiting = m_props.busy || PendingMainActive();
-            const bool moreWaiting = PendingMoreActive() && m_props.more_enabled;
             if (m_props.has_glyph) {
                 m_mainGlyph.Glyph(H(m_props.glyph));
-                m_mainGlyph.Visibility((!mainWaiting) ? wux::Visibility::Visible
-                                                      : wux::Visibility::Collapsed);
+                m_mainGlyph.Visibility(wux::Visibility::Visible);
             } else {
                 m_mainGlyph.Glyph(winrt::hstring());
                 m_mainGlyph.Visibility(wux::Visibility::Collapsed);
@@ -1456,27 +1378,11 @@ private:
                 m_mainLabel.Text(winrt::hstring());
                 m_mainLabel.Visibility(wux::Visibility::Collapsed);
             }
-            m_mainRing.Visibility(mainWaiting ? wux::Visibility::Visible
-                                              : wux::Visibility::Collapsed);
 
             m_moreGlyph.Glyph(H(m_props.more_glyph));
-            m_moreGlyph.Visibility((!moreWaiting) ? wux::Visibility::Visible
-                                                  : wux::Visibility::Collapsed);
-            m_moreRing.Visibility(moreWaiting ? wux::Visibility::Visible
-                                              : wux::Visibility::Collapsed);
+            m_moreGlyph.Visibility(wux::Visibility::Visible);
             const double moreChromeOpacity = m_props.more_enabled ? 1.0 : 0.5;
             m_moreGlyph.Opacity(moreChromeOpacity);
-            m_moreRing.Opacity(moreChromeOpacity);
-            if (!mainWaiting) {
-                m_main_wait_phase = 0xFFFFFFFFu;
-            } else if (m_main_wait_phase == 0xFFFFFFFFu) {
-                m_mainRing.Text(H(WaitMarkTextForPhase(0)));
-            }
-            if (!moreWaiting) {
-                m_more_wait_phase = 0xFFFFFFFFu;
-            } else if (m_more_wait_phase == 0xFFFFFFFFu) {
-                m_moreRing.Text(H(WaitMarkTextForPhase(0)));
-            }
 
             // Main and more are deliberately independent: model `busy` and a
             // main pending state never disable an enabled secondary region.
@@ -1504,12 +1410,8 @@ private:
     wuxc::StackPanel m_moreContent;
     wuxc::FontIcon m_mainGlyph;
     wuxc::TextBlock m_mainLabel;
-    wuxc::TextBlock m_mainRing;
     wuxc::FontIcon m_moreGlyph;
-    wuxc::TextBlock m_moreRing;
     std::optional<PendingV4> m_morePending;
-    unsigned m_main_wait_phase = 0xFFFFFFFFu;
-    unsigned m_more_wait_phase = 0xFFFFFFFFu;
 };
 
 // ===========================================================================
@@ -1536,9 +1438,7 @@ public:
 
         m_content.HorizontalAlignment(wux::HorizontalAlignment::Center);
         m_content.VerticalAlignment(wux::VerticalAlignment::Center);
-        m_ring = MakeWaitMark();
         m_glyph = MakeGlyphIcon(16.0);
-        m_content.Children().Append(m_ring);
         m_content.Children().Append(m_glyph);
         m_button.Content(m_content);
         m_grid.Children().Append(m_button);
@@ -1599,22 +1499,11 @@ public:
         Refresh();
     }
 
-    void set_wait_phase(unsigned phase) override {
-        if (m_disposed || !m_valid || !m_pending.has_value()) return;
-        if (m_wait_phase == phase) return;
-        m_wait_phase = phase;
-        try {
-            m_ring.Text(H(WaitMarkTextForPhase(phase)));
-        } catch (...) {
-        }
-    }
-
     void dispose() override {
         if (m_disposed) return;
         m_pending.reset();
         try {
             if (m_button) m_button.IsEnabled(false);
-            if (m_ring) m_ring.Visibility(wux::Visibility::Collapsed);
         } catch (...) {
         }
         dispose_common();
@@ -1641,7 +1530,6 @@ private:
         try {
             if (m_root) m_root.Visibility(wux::Visibility::Collapsed);
             if (m_button) m_button.IsEnabled(false);
-            if (m_ring) m_ring.Visibility(wux::Visibility::Collapsed);
         } catch (...) {
         }
     }
@@ -1665,7 +1553,6 @@ private:
         if (!m_valid) {
             m_root.Visibility(wux::Visibility::Collapsed);
             m_button.IsEnabled(false);
-            m_ring.Visibility(wux::Visibility::Collapsed);
             return;
         }
         try {
@@ -1688,19 +1575,11 @@ private:
             m_button.Background(Brush(tokens.transparent));
             m_button.Foreground(Brush(fg));
             m_glyph.Foreground(Brush(fg));
-            m_ring.Foreground(Brush(fg));
 
-            const bool waiting = m_pending.has_value();
+            // Pending only gates the click; the glyph stays visible and the
+            // layout never gains or loses a waiting column.
             m_glyph.Glyph(H(m_props.glyph));
-            m_glyph.Visibility((!waiting) ? wux::Visibility::Visible
-                                          : wux::Visibility::Collapsed);
-            m_ring.Visibility(waiting ? wux::Visibility::Visible
-                                      : wux::Visibility::Collapsed);
-            if (!waiting) {
-                m_wait_phase = 0xFFFFFFFFu;
-            } else if (m_wait_phase == 0xFFFFFFFFu) {
-                m_ring.Text(H(WaitMarkTextForPhase(0)));
-            }
+            m_glyph.Visibility(wux::Visibility::Visible);
             m_button.IsEnabled(CanClick());
 
             std::string autoName = m_props.automation_name;
@@ -1717,8 +1596,6 @@ private:
     wuxc::Button m_button;
     wuxc::Grid m_content;
     wuxc::FontIcon m_glyph;
-    wuxc::TextBlock m_ring;
-    unsigned m_wait_phase = 0xFFFFFFFFu;
 };
 
 // ===========================================================================
@@ -2038,11 +1915,8 @@ public:
         sliderCol.Width(wux::GridLengthHelper::FromValueAndType(1.0, wux::GridUnitType::Star));
         wuxc::ColumnDefinition valueCol;
         valueCol.Width(wux::GridLengthHelper::Auto());
-        wuxc::ColumnDefinition ringCol;
-        ringCol.Width(wux::GridLengthHelper::Auto());
         m_grid.ColumnDefinitions().Append(sliderCol);
         m_grid.ColumnDefinitions().Append(valueCol);
-        m_grid.ColumnDefinitions().Append(ringCol);
 
         m_slider.Minimum(0.0);
         m_slider.Maximum(100.0);
@@ -2064,11 +1938,6 @@ public:
         m_valueText.MinWidth(32.0);
         wuxc::Grid::SetColumn(m_valueText, 1);
         m_grid.Children().Append(m_valueText);
-
-        m_ring = MakeWaitMark();
-        m_ring.Margin(wux::ThicknessHelper::FromLengths(6.0, 0.0, 0.0, 0.0));
-        wuxc::Grid::SetColumn(m_ring, 2);
-        m_grid.Children().Append(m_ring);
 
         set_root(m_grid);
     }
@@ -2232,17 +2101,6 @@ public:
         Refresh();
     }
 
-    void set_wait_phase(unsigned phase) override {
-        if (m_disposed || !m_valid) return;
-        if (!(m_props.busy || HasPendingCommit())) return;
-        if (m_wait_phase == phase) return;
-        m_wait_phase = phase;
-        try {
-            m_ring.Text(H(WaitMarkTextForPhase(phase)));
-        } catch (...) {
-        }
-    }
-
     void reset_preview() override {
         if (m_disposed) return;
         ClearGestureState();
@@ -2276,7 +2134,6 @@ public:
         m_has_preview = false;
         try {
             if (m_slider) m_slider.IsEnabled(false);
-            if (m_ring) m_ring.Visibility(wux::Visibility::Collapsed);
         } catch (...) {
         }
         dispose_common();
@@ -2330,7 +2187,6 @@ private:
         try {
             if (m_root) m_root.Visibility(wux::Visibility::Collapsed);
             if (m_slider) m_slider.IsEnabled(false);
-            if (m_ring) m_ring.Visibility(wux::Visibility::Collapsed);
         } catch (...) {
         }
     }
@@ -2397,11 +2253,10 @@ private:
     }
 
     void Refresh() {
-        if (!m_grid || !m_slider || !m_valueText || !m_ring) return;
+        if (!m_grid || !m_slider || !m_valueText) return;
         if (!m_valid) {
             m_grid.Visibility(wux::Visibility::Collapsed);
             m_slider.IsEnabled(false);
-            m_ring.Visibility(wux::Visibility::Collapsed);
             return;
         }
         try {
@@ -2411,16 +2266,7 @@ private:
             m_grid.Opacity((m_offline || !m_props.enabled) ? 0.5 : 1.0);
             m_slider.Foreground(Brush(tokens.accent));
             m_valueText.Foreground(Brush(tokens.fg_secondary));
-            m_ring.Foreground(Brush(tokens.accent));
 
-            const bool waiting = m_props.busy || HasPendingCommit();
-            m_ring.Visibility(waiting ? wux::Visibility::Visible
-                                      : wux::Visibility::Collapsed);
-            if (!waiting) {
-                m_wait_phase = 0xFFFFFFFFu;
-            } else if (m_wait_phase == 0xFFFFFFFFu) {
-                m_ring.Text(H(WaitMarkTextForPhase(0)));
-            }
             m_valueText.Visibility(m_props.show_value ? wux::Visibility::Visible
                                                       : wux::Visibility::Collapsed);
             if (m_props.show_value) {
@@ -2589,7 +2435,6 @@ private:
     wuxc::Grid m_grid;
     wuxc::Slider m_slider;
     wuxc::TextBlock m_valueText;
-    wuxc::TextBlock m_ring;
 
     bool m_syncing = false;
     bool m_dragging = false;
@@ -2599,7 +2444,6 @@ private:
     double m_preview_value = 0.0;
     double m_gesture_start = 0.0;
     std::string m_gesture_id;
-    unsigned m_wait_phase = 0xFFFFFFFFu;
 };
 
 // ===========================================================================

@@ -475,6 +475,7 @@ internal static class Fx
                 "inline-slider",
                 new LObject()
                     .Add("kind", "fixed")
+                    .Add("frame", new LObject().Add("mode", "row").Add("heightDip", 42))
                     .Add(
                         "row",
                         new LArray()
@@ -485,6 +486,22 @@ internal static class Fx
                 "flex-left",
                 new LObject()
                     .Add("kind", "flex")
+                    .Add("justify", "start")
+                    .Add("frame", new LObject().Add("mode", "row").Add("heightDip", 42))
+                    .Add("allowed", new LArray().Add("icon.lead").Add("slider.main").Add("button.icon").Add("text.detail"))
+                    .Add(
+                        "limits",
+                        new LObject()
+                            .Add("minItems", 1)
+                            .Add("maxItems", 4)
+                            .Add("maxSlider", 1)
+                            .Add("maxButtons", 2)))
+            .Add(
+                "flex-fill",
+                new LObject()
+                    .Add("kind", "flex")
+                    .Add("justify", "space-between")
+                    .Add("frame", new LObject().Add("mode", "row").Add("heightDip", 42))
                     .Add("allowed", new LArray().Add("icon.lead").Add("slider.main").Add("button.icon").Add("text.detail"))
                     .Add(
                         "limits",
@@ -495,7 +512,7 @@ internal static class Fx
                             .Add("maxButtons", 2)));
         return new LObject()
             .Add("schemaVersion", 2)
-            .Add("catalogVersion", "2026.12.26.2")
+            .Add("catalogVersion", "2026.12.29.1")
             .Add("primitives", primitives)
             .Add("templates", templates);
     }

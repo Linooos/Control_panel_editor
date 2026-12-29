@@ -1,0 +1,23 @@
+﻿{
+  "isError": false,
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"ok\":true,\"exit_code\":0,\"signal\":null,\"stdout\":\"hook.log total lines=762\\r\\n[17:56:15.427] WinControlBar.Hook v2 (renderer-v2/proto2) attached! PID=2560 epoch=1\\r\\n[17:56:15.427] v2_catalog_loaded schemaVersion=2 catalogVersion=2026.12.29.1 catalogHash=10e5e97057042ca6706afbf45f61e79136ee1f859a2738bae24dd68a57cfc08a file=C:\\\\Program Files\\\\WinControlBar\\\\renderer\\\\catalog.json\\r\\n[17:56:15.427] AdviseVisualTreeChange OK\\r\\n[17:56:15.427] Subclassed ControlCenterWindow (rcMonitor mode, topInset=0, y=0->0)\\r\\n[17:56:15.431] v2_bridge_starting proto=2 schemaVersion=2 catalogVersion=2026.12.29.1 catalogHash=10e5e97057042ca6706afbf45f61e79136ee1f859a2738bae24dd68a57cfc08a bridgeConfig=C:\\\\Users\\\\pc\\\\AppData\\\\Local\\\\WinControlBarDeck\\\\v2\\\\bridge.json epoch=1\\r\\n[17:56:15.431] v2_bridge_started\\r\\n[17:56:15.431] v4_poller_started bridgeConfig=C:\\\\Users\\\\pc\\\\AppData\\\\Local\\\\WinControlBarDeck\\\\v2\\\\bridge.json\\r\\n[17:56:15.431] v4_renderer_started\\r\\n[17:56:16.422] v2_bridge_authenticated\\r\\n[17:56:17.466] v4_poll_error code=winhttp_send\\r\\n[17:56:17.553] v4_poll_connected seq=0 providers=0 groups=0 items=0 pending=0 linkGen=1 truncated=0\\r\\n[17:56:50.263] v4_snapshot_seq seq=1 groups=0 items=0 pending=0 truncated=0\\r\\n[17:57:17.431] v4_snapshot_seq seq=5 groups=5 items=16 pending=0 truncated=0\\r\\n--- proc ---\\r\\npython pid=4584 title=C:\\\\WCB\\\\python\\\\python.exe hwnd=262320 responding=True\\r\\nShellHost pid=2560 title= hwnd=0 responding=True\\r\\nWinControlBar.Hub pid=2668 title= hwnd=0 responding=True\\r\\n\",\"stderr\":\"\",\"timed_out\":false,\"duration_ms\":161,\"truncated\":false,\"output_limit_chars\":480000,\"powershell_version\":\"5.1.26100.9168\",\"powershell_edition\":\"Desktop\"}"
+    }
+  ],
+  "structuredContent": {
+    "ok": true,
+    "exit_code": 0,
+    "signal": null,
+    "stdout": "hook.log total lines=762\r\n[17:56:15.427] WinControlBar.Hook v2 (renderer-v2/proto2) attached! PID=2560 epoch=1\r\n[17:56:15.427] v2_catalog_loaded schemaVersion=2 catalogVersion=2026.12.29.1 catalogHash=10e5e97057042ca6706afbf45f61e79136ee1f859a2738bae24dd68a57cfc08a file=C:\\Program Files\\WinControlBar\\renderer\\catalog.json\r\n[17:56:15.427] AdviseVisualTreeChange OK\r\n[17:56:15.427] Subclassed ControlCenterWindow (rcMonitor mode, topInset=0, y=0->0)\r\n[17:56:15.431] v2_bridge_starting proto=2 schemaVersion=2 catalogVersion=2026.12.29.1 catalogHash=10e5e97057042ca6706afbf45f61e79136ee1f859a2738bae24dd68a57cfc08a bridgeConfig=C:\\Users\\pc\\AppData\\Local\\WinControlBarDeck\\v2\\bridge.json epoch=1\r\n[17:56:15.431] v2_bridge_started\r\n[17:56:15.431] v4_poller_started bridgeConfig=C:\\Users\\pc\\AppData\\Local\\WinControlBarDeck\\v2\\bridge.json\r\n[17:56:15.431] v4_renderer_started\r\n[17:56:16.422] v2_bridge_authenticated\r\n[17:56:17.466] v4_poll_error code=winhttp_send\r\n[17:56:17.553] v4_poll_connected seq=0 providers=0 groups=0 items=0 pending=0 linkGen=1 truncated=0\r\n[17:56:50.263] v4_snapshot_seq seq=1 groups=0 items=0 pending=0 truncated=0\r\n[17:57:17.431] v4_snapshot_seq seq=5 groups=5 items=16 pending=0 truncated=0\r\n--- proc ---\r\npython pid=4584 title=C:\\WCB\\python\\python.exe hwnd=262320 responding=True\r\nShellHost pid=2560 title= hwnd=0 responding=True\r\nWinControlBar.Hub pid=2668 title= hwnd=0 responding=True\r\n",
+    "stderr": "",
+    "timed_out": false,
+    "duration_ms": 161,
+    "truncated": false,
+    "output_limit_chars": 480000,
+    "powershell_version": "5.1.26100.9168",
+    "powershell_edition": "Desktop"
+  }
+}
+

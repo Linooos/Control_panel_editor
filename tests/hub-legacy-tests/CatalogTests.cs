@@ -38,6 +38,8 @@ internal static class CatalogTests
         Primitives();
         FixedTemplates();
         FlexTemplates();
+        FrameAndJustify();
+        RepoCatalogOnDisk();
     }
 
     private static void ValidIdentityAndNormalization()
@@ -47,7 +49,7 @@ internal static class CatalogTests
         LegacyCatalogSnapshot snap = LegacyCatalogLoader.LoadBytes(raw);
         string expected = Convert.ToHexString(SHA256.HashData(raw)).ToLowerInvariant();
         Check.Eq(snap.CatalogHash, expected, "hash equals sha256(raw)");
-        Check.Eq(snap.CatalogVersion, "2026.12.26.2", "catalogVersion");
+        Check.Eq(snap.CatalogVersion, "2026.12.29.1", "catalogVersion");
         Check.Eq(snap.SchemaVersion, 2, "schemaVersion");
 
         LObject doc = snap.ToDocument();
@@ -138,7 +140,7 @@ internal static class CatalogTests
         BadRaw(big, "catalog_too_large", "$", "oversize bytes");
         byte[] padded = [.. raw, .. Enumerable.Repeat((byte)' ', 131072 - raw.Length)];
         Check.Eq(padded.Length, 131072, "padded exact limit length");
-        Check.Eq(LegacyCatalogLoader.LoadBytes(padded).CatalogVersion, "2026.12.26.2", "exact byte limit accepted");
+        Check.Eq(LegacyCatalogLoader.LoadBytes(padded).CatalogVersion, "2026.12.29.1", "exact byte limit accepted");
 
         BadRaw([0xEF, 0xBB, 0xBF, .. raw], "catalog_bom", "$", "BOM rejected");
         BadRaw([.. Encoding.ASCII.GetBytes("{\"schemaVersion\":2,\"catalogVersion\":\""), 0xFF, (byte)'"', (byte)'}'], "catalog_invalid_utf8", "$", "invalid utf8");
@@ -153,7 +155,7 @@ internal static class CatalogTests
         BadRaw(Encoding.ASCII.GetBytes("{\"schemaVersion\":2,\"schemaVersion\":2}"), "catalog_duplicate_key", "$", "top duplicate key");
         string dupNested = Encoding.UTF8.GetString(raw).Replace("\"kernel\":\"icon\"", "\"kernel\":\"icon\",\"kernel\":\"icon\"", StringComparison.Ordinal);
         BadRaw(Encoding.UTF8.GetBytes(dupNested), "catalog_duplicate_key", "$", "nested duplicate key");
-        string ctl = Encoding.UTF8.GetString(raw).Replace("2026.12.26.2", "2026.12.26.2\u0000", StringComparison.Ordinal);
+        string ctl = Encoding.UTF8.GetString(raw).Replace("2026.12.29.1", "2026.12.29.1\u0000", StringComparison.Ordinal);
         BadRaw(Encoding.UTF8.GetBytes(ctl), "catalog_invalid_json", null, "raw control char rejected");
     }
 
@@ -194,7 +196,7 @@ internal static class CatalogTests
             d.Add("catalogVersion", badLabel);
             BadDoc(d, "catalog_invalid_version", "$.catalogVersion", "bad catalogVersion label");
         }
-        foreach (string goodLabel in new[] { "a", "0", "A.b-c_0", new string('x', 32), "2026.12.26.2" })
+        foreach (string goodLabel in new[] { "a", "0", "A.b-c_0", new string('x', 32), "2026.12.29.1" })
         {
             d = Fx.BaseCatalog();
             d.Add("catalogVersion", goodLabel);
@@ -204,8 +206,8 @@ internal static class CatalogTests
         d.Add("catalogVersion", 5);
         BadDoc(d, "catalog_invalid_type", "$.catalogVersion", "catalogVersion number");
 
-        string escaped = Encoding.UTF8.GetString(Fx.CatalogBytes()).Replace("\"2026.12.26.2\"", "\"\\u0032026.12.26.2\"", StringComparison.Ordinal);
-        Check.Eq(LegacyCatalogLoader.LoadBytes(Encoding.UTF8.GetBytes(escaped)).CatalogVersion, "2026.12.26.2", "unicode escape decoded in label");
+        string escaped = Encoding.UTF8.GetString(Fx.CatalogBytes()).Replace("\"2026.12.29.1\"", "\"\\u0032026.12.29.1\"", StringComparison.Ordinal);
+        Check.Eq(LegacyCatalogLoader.LoadBytes(Encoding.UTF8.GetBytes(escaped)).CatalogVersion, "2026.12.29.1", "unicode escape decoded in label");
     }
 
     private static void Primitives()
@@ -285,10 +287,10 @@ internal static class CatalogTests
             BadDoc(badIdDoc, "catalog_invalid_id", "$.templates", "bad template id " + bad);
         }
         LObject d64 = Fx.BaseCatalog();
-        for (int i = 0; i < 62; i++)
+        for (int i = 0; i < 61; i++)
             Tpls(d64).Add($"extra-{i}", J.AsObj(Tpls(Fx.BaseCatalog())["flex-left"], "flex").DeepClone());
         Check.Eq(Tpls(LegacyCatalogLoader.LoadBytes(Fx.CatalogBytes(d64)).ToDocument()).Count, 64, "64 templates accepted");
-        Tpls(d64).Add("extra-62", J.AsObj(Tpls(Fx.BaseCatalog())["flex-left"], "flex").DeepClone());
+        Tpls(d64).Add("extra-61", J.AsObj(Tpls(Fx.BaseCatalog())["flex-left"], "flex").DeepClone());
         BadDoc(d64, "catalog_limit_exceeded", "$.templates", "65 templates rejected");
 
         LObject d = Fx.BaseCatalog();
@@ -361,7 +363,7 @@ internal static class CatalogTests
         J.AsObj(J.AsArr(J.AsObj(Tpls(noFixed)["inline-slider"], "inline-slider")["row"], "row")[1], "slot").Add("length", 120);
         BadDoc(noFixed, "catalog_invalid_length", fixedBase + "[1].length", "allowFixed false forbids pin 120");
         J.AsObj(J.AsArr(J.AsObj(Tpls(noFixed)["inline-slider"], "inline-slider")["row"], "row")[1], "slot").Add("length", "fill");
-        Check.Eq(LegacyCatalogLoader.LoadBytes(Fx.CatalogBytes(noFixed)).CatalogVersion, "2026.12.26.2", "allowFixed false accepts fill pin");
+        Check.Eq(LegacyCatalogLoader.LoadBytes(Fx.CatalogBytes(noFixed)).CatalogVersion, "2026.12.29.1", "allowFixed false accepts fill pin");
 
         // Flex strict validation.
         const string flexBase = "$.templates['flex-left']";
@@ -448,5 +450,148 @@ internal static class CatalogTests
     {
         // Kept as a separate hook for readability; assertions live in FixedTemplates above.
         _ = nameof(FlexTemplates);
+    }
+
+    private static void FrameAndJustify()
+    {
+        Check.Section("catalog: template frame and flex justify");
+        const string fixedPath = "$.templates['inline-slider']";
+        const string flexPath = "$.templates['flex-left']";
+
+        void FixedBad(Action<LObject> mutate, string code, string path, string name)
+        {
+            LObject d = Fx.BaseCatalog();
+            mutate(J.AsObj(Tpls(d)["inline-slider"], "inline-slider"));
+            BadDoc(d, code, path, name);
+        }
+
+        void FlexBad(Action<LObject> mutate, string code, string path, string name)
+        {
+            LObject d = Fx.BaseCatalog();
+            mutate(J.AsObj(Tpls(d)["flex-left"], "flex-left"));
+            BadDoc(d, code, path, name);
+        }
+
+        FixedBad(t => t.Remove("frame"), "catalog_missing_field", fixedPath + ".frame", "fixed missing frame");
+        FixedBad(t => t.Add("justify", "start"), "catalog_unknown_field", fixedPath + ".justify", "fixed justify unknown");
+        FixedBad(t => t.Add("frame", 5), "catalog_invalid_type", fixedPath + ".frame", "fixed frame number");
+        FixedBad(t => t.Add("frame", new LArray()), "catalog_invalid_type", fixedPath + ".frame", "fixed frame array");
+        FixedBad(t => J.AsObj(t["frame"], "frame").Remove("mode"), "catalog_missing_field",
+            fixedPath + ".frame.mode", "frame missing mode");
+        FixedBad(t => J.AsObj(t["frame"], "frame").Add("mode", 5), "catalog_invalid_type",
+            fixedPath + ".frame.mode", "frame mode number");
+        foreach (string badMode in new[] { "canvas", "Row", "column", "row ", "ROW", "grid", "" })
+            FixedBad(t => J.AsObj(t["frame"], "frame").Add("mode", badMode), "catalog_invalid_frame",
+                fixedPath + ".frame.mode", "frame unknown mode " + badMode);
+        FixedBad(t => J.AsObj(t["frame"], "frame").Add("widthDip", 100), "catalog_unknown_field",
+            fixedPath + ".frame.widthDip", "row frame widthDip unknown");
+        FixedBad(t => J.AsObj(t["frame"], "frame").Remove("heightDip"), "catalog_missing_field",
+            fixedPath + ".frame.heightDip", "frame missing heightDip");
+        foreach (LJson badHeight in new LJson[]
+                 {
+                     new LString("42"), LBool.True, LNull.Instance, new LArray(),
+                     LNumber.FromRaw("42.0", false), LNumber.FromRaw("4e1", false),
+                 })
+        {
+            FixedBad(t => J.AsObj(t["frame"], "frame").Add("heightDip", badHeight), "catalog_invalid_type",
+                fixedPath + ".frame.heightDip", "frame height bad type " + badHeight.ToJsonString());
+        }
+        foreach (LJson badHeight in new LJson[]
+                 {
+                     LNumber.FromLong(0), LNumber.FromLong(-1), LNumber.FromLong(513),
+                     LNumber.FromRaw("1000000000000000000000000000000", true),
+                 })
+        {
+            FixedBad(t => J.AsObj(t["frame"], "frame").Add("heightDip", badHeight), "catalog_invalid_frame",
+                fixedPath + ".frame.heightDip", "frame height out of range " + badHeight.ToJsonString());
+        }
+        foreach (long okHeight in new[] { 1L, 42L, 512L })
+        {
+            LObject d = Fx.BaseCatalog();
+            J.AsObj(J.AsObj(Tpls(d)["inline-slider"], "inline-slider")["frame"], "frame").Add("heightDip", okHeight);
+            Check.JsonEq(
+                J.AsObj(Tpls(LegacyCatalogLoader.LoadBytes(Fx.CatalogBytes(d)).ToDocument())["inline-slider"], "inline-slider")["frame"],
+                new LObject().Add("mode", "row").Add("heightDip", okHeight),
+                "frame height boundary accepted " + okHeight);
+        }
+
+        FlexBad(t => t.Remove("justify"), "catalog_missing_field", flexPath + ".justify", "flex missing justify");
+        FlexBad(t => t.Add("justify", 5), "catalog_invalid_type", flexPath + ".justify", "justify number");
+        foreach (string badJustify in new[] { "end", "center", "Space-Between", " start", "space_between", "" })
+            FlexBad(t => t.Add("justify", badJustify), "catalog_invalid_justify", flexPath + ".justify",
+                "justify invalid " + badJustify);
+        FlexBad(t => t.Remove("frame"), "catalog_missing_field", flexPath + ".frame", "flex missing frame");
+        FlexBad(t => J.AsObj(t["frame"], "frame").Add("mode", "canvas"), "catalog_invalid_frame",
+            flexPath + ".frame.mode", "flex canvas mode fail-closed");
+        foreach (string okJustify in new[] { "start", "space-between" })
+        {
+            LObject d = Fx.BaseCatalog();
+            LObject flex = J.AsObj(Tpls(d)["flex-left"], "flex-left");
+            flex.Add("justify", okJustify);
+            LObject outFlex = J.AsObj(Tpls(LegacyCatalogLoader.LoadBytes(Fx.CatalogBytes(d)).ToDocument())["flex-left"], "flex-left");
+            Check.Eq(J.S(outFlex["justify"]!), okJustify, "justify roundtrip " + okJustify);
+            Check.JsonEq(J.AsObj(outFlex["frame"], "frame"),
+                new LObject().Add("mode", "row").Add("heightDip", 42), "frame roundtrip " + okJustify);
+        }
+        LObject fill = Fx.BaseCatalog();
+        Check.Eq(J.S(J.AsObj(J.AsObj(Tpls(fill)["flex-fill"], "flex-fill")["frame"], "frame")["mode"]!), "row",
+            "flex-fill frame mode");
+        Check.Eq(J.S(J.AsObj(Tpls(fill)["flex-fill"], "flex-fill")["justify"]!), "space-between",
+            "flex-fill justify");
+    }
+
+    private static string? FindRepoCatalog()
+    {
+        foreach (string start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
+        {
+            DirectoryInfo? dir = new DirectoryInfo(start);
+            for (int i = 0; dir is not null && i < 12; i++, dir = dir.Parent)
+            {
+                string candidate = Path.Combine(dir.FullName, "renderer", "catalog", "catalog.json");
+                if (File.Exists(candidate))
+                    return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static void RepoCatalogOnDisk()
+    {
+        Check.Section("catalog: repository catalog on disk matches C++/fixture contract");
+        string? path = FindRepoCatalog();
+        Check.True(path is not null, "repository catalog.json located");
+        if (path is null) return;
+        byte[] raw = File.ReadAllBytes(path);
+        Check.Eq(raw.Length, 1386, "repository catalog byte size");
+        Check.Eq(Convert.ToHexString(SHA256.HashData(raw)).ToLowerInvariant(),
+            "10e5e97057042ca6706afbf45f61e79136ee1f859a2738bae24dd68a57cfc08a",
+            "repository catalog raw SHA-256");
+        LegacyCatalogSnapshot disk = LegacyCatalogLoader.LoadBytes(raw);
+        Check.Eq(disk.CatalogVersion, "2026.12.29.1", "repository catalog version");
+        Check.Eq(disk.CatalogHash, Convert.ToHexString(SHA256.HashData(raw)).ToLowerInvariant(),
+            "repository catalog hash is raw bytes sha256");
+        LObject diskDoc = disk.ToDocument();
+        Check.Eq(J.L(diskDoc["schemaVersion"]!), 2L, "repository catalog schemaVersion");
+        LObject templates = J.AsObj(diskDoc["templates"], "templates");
+        Check.Eq(templates.Count, 3, "repository catalog template count");
+        Check.JsonEq(J.AsObj(templates["inline-slider"], "inline-slider")["frame"],
+            new LObject().Add("mode", "row").Add("heightDip", 42), "repository inline-slider frame");
+        Check.Eq(J.S(J.AsObj(templates["flex-left"], "flex-left")["justify"]!), "start",
+            "repository flex-left justify");
+        Check.JsonEq(J.AsObj(templates["flex-left"], "flex-left")["frame"],
+            new LObject().Add("mode", "row").Add("heightDip", 42), "repository flex-left frame");
+        Check.Eq(J.S(J.AsObj(templates["flex-fill"], "flex-fill")["justify"]!), "space-between",
+            "repository flex-fill justify");
+        Check.JsonEq(J.AsObj(templates["flex-fill"], "flex-fill")["frame"],
+            new LObject().Add("mode", "row").Add("heightDip", 42), "repository flex-fill frame");
+
+        // The in-memory fixture shared by Hub tests normalizes to the same
+        // catalog model (raw byte hashes differ because formatting differs).
+        LObject fixtureDoc = LegacyCatalogLoader.LoadBytes(Fx.CatalogBytes()).ToDocument();
+        Check.JsonEq(templates, J.AsObj(fixtureDoc["templates"], "fixture templates"),
+            "repository templates equal test fixture");
+        Check.JsonEq(J.AsObj(diskDoc["primitives"], "primitives"),
+            J.AsObj(fixtureDoc["primitives"], "fixture primitives"),
+            "repository primitives equal test fixture");
     }
 }

@@ -1,0 +1,5 @@
+active deployments count=2: power_preview@rev4, status_info@rev1
+offline_tiles: status=retired revision=1 rollbackOf=
+snapshot seq=16 providers=2: s1s2.demo[True] groups=power_preview+fan_preview ; status.demo[False] groups=system_info
+
+--- guest exit=0 dur=212ms timedout=False truncated=False ---

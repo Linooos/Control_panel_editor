@@ -381,30 +381,18 @@ public sealed partial class SliderAreaPage : Page
         IReadOnlyList<HubDeploymentRecord> deployments = _deploymentsListOk
             ? _activeDeployments
             : Array.Empty<HubDeploymentRecord>();
+        IReadOnlyList<DeployedProviderGroup> providerGroups =
+            DeployedProviderGrouping.FromLive(live, deployments);
         int groupCount = 0;
-        foreach (V4LiveProviderView provider in live.Providers)
+        for (int i = 0; i < providerGroups.Count; i++)
         {
-            if (provider.Groups.Count == 0)
-            {
-                SaGroupsPanel.Children.Add(V4ReadOnlyRenderer.BuildProviderEmptyCard(provider));
-                continue;
-            }
-            var groupIds = new List<string>(provider.Groups.Count);
-            foreach (V4LiveGroupView group in provider.Groups) groupIds.Add(group.Id);
-            HubDeploymentRecord? deployment = DeploymentManagement.FindForProvider(deployments, provider.Id, groupIds);
-            bool actionsPlaced = false;
-            foreach (V4LiveGroupView group in provider.Groups)
-            {
-                ControlPreviewEntry entry = ControlPreviewBuilder.FromPublished(provider, group);
-                FrameworkElement? actions = null;
-                if (!actionsPlaced && deployment != null && deployment.IsActive)
-                {
-                    actions = BuildDeploymentActions(deployment);
-                    actionsPlaced = true;
-                }
-                SaGroupsPanel.Children.Add(V4ReadOnlyRenderer.BuildPreviewEntry(entry, actions));
-                groupCount++;
-            }
+            if (i > 0) SaGroupsPanel.Children.Add(V4ReadOnlyRenderer.BuildProviderDivider());
+            DeployedProviderGroup providerGroup = providerGroups[i];
+            FrameworkElement? actions = null;
+            if (providerGroup.Deployment is HubDeploymentRecord deployment && deployment.IsActive)
+                actions = BuildDeploymentActions(deployment);
+            SaGroupsPanel.Children.Add(V4ReadOnlyRenderer.BuildProviderGroup(providerGroup, actions));
+            groupCount = groupCount + providerGroup.Entries.Count;
         }
         SetDeployedCount(groupCount);
     }

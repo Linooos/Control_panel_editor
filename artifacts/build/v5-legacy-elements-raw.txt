@@ -1,0 +1,28 @@
+﻿== blue components (x0..x1, y0..y1, w x h, area, centroid) ==
+  x 1196..1261 (w= 66) y 668..671 (h= 4) area=264 centroid=(1228.5,669.5)
+  x 1214..1229 (w= 16) y 584..587 (h= 4) area= 64 centroid=(1221.5,585.5)
+  x 1234..1243 (w= 10) y 581..590 (h=10) area= 88 centroid=(1238.5,585.5)
+  x 1266..1275 (w= 10) y 665..674 (h=10) area= 88 centroid=(1270.5,669.5)
+  x 1278..1289 (w= 12) y 622..637 (h=16) area= 71 centroid=(1282.5,629.1)
+  x 1369..1380 (w= 12) y 580..595 (h=16) area= 71 centroid=(1373.5,587.1)
+  x 1437..1452 (w= 16) y 580..595 (h=16) area= 78 centroid=(1444.5,587.2)
+
+== row1 fill-4 raw band y568..607: column ink runs (x0..x1, y0..y1, centreY) ==
+  x 1112..1120 (w=  9)  y 580..595 (h=16)  centerY=588.0
+  x 1164..1180 (w= 17)  y 584..592 (h= 9)  centerY=588.5
+  x 1185..1206 (w= 22)  y 584..592 (h= 9)  centerY=588.5
+  x 1214..1295 (w= 82)  y 577..595 (h=19)  centerY=586.5
+  x 1302..1322 (w= 21)  y 585..592 (h= 8)  centerY=589.0
+  x 1369..1380 (w= 12)  y 580..595 (h=16)  centerY=588.0
+  x 1437..1452 (w= 16)  y 580..595 (h=16)  centerY=588.0
+
+== row2 fill-1 raw band y608..650: column ink runs (x0..x1, y0..y1, centreY) ==
+  x 1278..1289 (w= 12)  y 622..637 (h=16)  centerY=630.0
+
+== row3 fixed-1 raw band y651..700: column ink runs (x0..x1, y0..y1, centreY) ==
+  x 1112..1120 (w=  9)  y 664..679 (h=16)  centerY=672.0
+  x 1137..1162 (w= 26)  y 668..676 (h= 9)  centerY=672.5
+  x 1166..1189 (w= 24)  y 668..679 (h=12)  centerY=674.0
+  x 1196..1363 (w=168)  y 660..679 (h=20)  centerY=670.0
+  x 1371..1390 (w= 20)  y 669..676 (h= 8)  centerY=673.0
+  x 1441..1462 (w= 22)  y 668..676 (h= 9)  centerY=672.5

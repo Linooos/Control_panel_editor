@@ -124,6 +124,73 @@ struct UiModelV4 {
 };
 
 // ---------------------------------------------------------------------------
+// Template frame contract (shared by the Hook renderer, native tests and the
+// App read-only preview). Row heights are fixed design metadata: template
+// roots take exactly this DIP height and center every child vertically; child
+// controls keep their intrinsic heights and never grow the row. Unknown
+// template ids are not rows and return known == false.
+// ---------------------------------------------------------------------------
+
+inline constexpr double kTemplateSliderRowHeightV4 = 42.0;
+inline constexpr double kTemplateSliderWithStateHeightV4 = 42.0;
+inline constexpr double kTemplateInfoRowHeightV4 = 60.0;
+inline constexpr double kTemplateActionTileHeightV4 = 48.0;
+inline constexpr double kTemplateSplitTileHeightV4 = 48.0;
+
+struct TemplateFrameV4 {
+    bool known = false;
+    double height = 0.0; // fixed template-root height in DIP (0 for unknown)
+};
+
+constexpr TemplateFrameV4 TemplateFrameForV4(std::string_view template_id) {
+    if (template_id == "v4.slider_row") {
+        return TemplateFrameV4{ true, kTemplateSliderRowHeightV4 };
+    }
+    if (template_id == "v4.slider_with_state") {
+        return TemplateFrameV4{ true, kTemplateSliderWithStateHeightV4 };
+    }
+    if (template_id == "v4.info_row") {
+        return TemplateFrameV4{ true, kTemplateInfoRowHeightV4 };
+    }
+    if (template_id == "v4.action_tile") {
+        return TemplateFrameV4{ true, kTemplateActionTileHeightV4 };
+    }
+    if (template_id == "v4.split_tile") {
+        return TemplateFrameV4{ true, kTemplateSplitTileHeightV4 };
+    }
+    return TemplateFrameV4{};
+}
+
+// ---------------------------------------------------------------------------
+// Provider section plan (pure, shared by the Hook renderer and tests)
+//
+// Control Center groups all groups of one provider into a single top-level
+// section. Only providers that actually have groups produce a section, in
+// provider/snapshot order; groups keep their deployment order inside it.
+// Sections after the first get a plugin-owned divider; inner groups use a
+// smaller gap and no divider.
+// ---------------------------------------------------------------------------
+
+inline constexpr double kProviderSectionInnerGroupGapV4 = 4.0;
+inline constexpr double kProviderSectionDividerThicknessV4 = 1.0;
+inline constexpr double kProviderSectionDividerGapV4 = 8.0;
+
+struct ProviderSectionPlanV4 {
+    std::size_t provider_index = 0;
+    std::vector<std::size_t> group_indices;
+};
+
+std::vector<ProviderSectionPlanV4> PlanProviderSectionsV4(
+    const std::vector<ProviderModelV4>& providers);
+
+// The divider belongs above every section except the first. A single section
+// therefore never shows a divider, and an empty plan shows nothing.
+inline bool ProviderSectionHasDividerBeforeV4(const std::vector<ProviderSectionPlanV4>& plan,
+                                              std::size_t section_index) {
+    return section_index > 0 && section_index < plan.size();
+}
+
+// ---------------------------------------------------------------------------
 // Props / model materialisation
 // ---------------------------------------------------------------------------
 

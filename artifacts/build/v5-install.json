@@ -1,0 +1,23 @@
+﻿{
+  "isError": false,
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"ok\":true,\"exit_code\":0,\"signal\":null,\"stdout\":\"=== install native4 17:56:04 ===\\r\\nold hook dll size=1260032 mtime=12/28/2026 20:26:06\\r\\nrobocopy install exit=1\\r\\n--- installed hashes ---\\r\\n     1069056 4FE3EB73B9BA7964DF063D5EE76C5A41CCA23BB9D88C2D96A5F89417EA8F8484 WinControlBar.dll\\r\\n      553472 BF7771462AE58221FD94DB2F43FFC64471214EDDCBC38F876DA8B0B5F5E13C3B WinControlBar.exe\\r\\n      162304 9A0841CE848F974EBE6678F005BE6F65C189D499CAC4BA7189947D434634EEDB WinControlBar.Hub.exe\\r\\n      429056 48B5D6EFC94D3F0147A7EAB15E254FBDF065DE95E34C8DFCCE27196F41124EC6 WinControlBar.Hub.Core.dll\\r\\n     1286656 A28FC6845CF6E39C036B0CE040FB3C90A03008BF7B877CECDE01ECDDF8CC0651 WinControlBar.Hook.dll\\r\\n        1386 10E5E97057042CA6706AFBF45F61E79136EE1F859A2738BAE24DD68A57CFC08A renderer\\\\catalog.json\\r\\n       28135 CF2550B032B161484F556443FC2350F6A583A3EC4D995084E7051336E59A81C3 WinControlBar.Hub.deps.json\\r\\n       33246 BA005D51A80D896817677066C76CAFF36509982223F5BB4E11BB982F0B552121 WinControlBar.deps.json\\r\\n     1359704 989E957F1B501C0F7750EEDC38D5078261D3C8669A2640E67897363BAE21E4FA resources.pri\\r\\ninstalled files=453\\r\\n--- catalog previews ---\\r\\n    1386 erer\\\\catalog.json\\r\\n--- remaining old procs ---\\r\\n2560 ShellHost.exe ppid=3768 start=17:55:52 cmd=\\\"C:\\\\Windows\\\\System32\\\\ShellHost.exe\\\"\\r\\n\",\"stderr\":\"\",\"timed_out\":false,\"duration_ms\":1325,\"truncated\":false,\"output_limit_chars\":480000,\"powershell_version\":\"5.1.26100.9168\",\"powershell_edition\":\"Desktop\"}"
+    }
+  ],
+  "structuredContent": {
+    "ok": true,
+    "exit_code": 0,
+    "signal": null,
+    "stdout": "=== install native4 17:56:04 ===\r\nold hook dll size=1260032 mtime=12/28/2026 20:26:06\r\nrobocopy install exit=1\r\n--- installed hashes ---\r\n     1069056 4FE3EB73B9BA7964DF063D5EE76C5A41CCA23BB9D88C2D96A5F89417EA8F8484 WinControlBar.dll\r\n      553472 BF7771462AE58221FD94DB2F43FFC64471214EDDCBC38F876DA8B0B5F5E13C3B WinControlBar.exe\r\n      162304 9A0841CE848F974EBE6678F005BE6F65C189D499CAC4BA7189947D434634EEDB WinControlBar.Hub.exe\r\n      429056 48B5D6EFC94D3F0147A7EAB15E254FBDF065DE95E34C8DFCCE27196F41124EC6 WinControlBar.Hub.Core.dll\r\n     1286656 A28FC6845CF6E39C036B0CE040FB3C90A03008BF7B877CECDE01ECDDF8CC0651 WinControlBar.Hook.dll\r\n        1386 10E5E97057042CA6706AFBF45F61E79136EE1F859A2738BAE24DD68A57CFC08A renderer\\catalog.json\r\n       28135 CF2550B032B161484F556443FC2350F6A583A3EC4D995084E7051336E59A81C3 WinControlBar.Hub.deps.json\r\n       33246 BA005D51A80D896817677066C76CAFF36509982223F5BB4E11BB982F0B552121 WinControlBar.deps.json\r\n     1359704 989E957F1B501C0F7750EEDC38D5078261D3C8669A2640E67897363BAE21E4FA resources.pri\r\ninstalled files=453\r\n--- catalog previews ---\r\n    1386 erer\\catalog.json\r\n--- remaining old procs ---\r\n2560 ShellHost.exe ppid=3768 start=17:55:52 cmd=\"C:\\Windows\\System32\\ShellHost.exe\"\r\n",
+    "stderr": "",
+    "timed_out": false,
+    "duration_ms": 1325,
+    "truncated": false,
+    "output_limit_chars": 480000,
+    "powershell_version": "5.1.26100.9168",
+    "powershell_edition": "Desktop"
+  }
+}
+

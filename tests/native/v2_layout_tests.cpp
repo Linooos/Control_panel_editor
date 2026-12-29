@@ -83,6 +83,8 @@ static CatalogSnapshot MakeCatalog(int sliderMin = 96, int sliderMax = 480,
     CatalogTemplate inlineTpl;
     inlineTpl.id = "inline-slider";
     inlineTpl.kind = CatalogTemplateKind::Fixed;
+    inlineTpl.frame.mode = CatalogFrameMode::Row;
+    inlineTpl.frame.heightDip = 42;
     CatalogSlot lead;
     lead.slot = "lead";
     lead.primitive = "icon.lead";
@@ -104,10 +106,22 @@ static CatalogSnapshot MakeCatalog(int sliderMin = 96, int sliderMax = 480,
     CatalogTemplate flex;
     flex.id = "flex-left";
     flex.kind = CatalogTemplateKind::Flex;
+    flex.justify = CatalogFlexJustify::Start;
+    flex.frame.mode = CatalogFrameMode::Row;
+    flex.frame.heightDip = 42;
     flex.allowed = {"icon.lead", "slider.main", "button.icon", "text.detail"};
     flex.limits = CatalogFlexLimits{1, 4, 1, 2};
 
-    c.templates = {inlineTpl, flex};
+    CatalogTemplate flexFill;
+    flexFill.id = "flex-fill";
+    flexFill.kind = CatalogTemplateKind::Flex;
+    flexFill.justify = CatalogFlexJustify::SpaceBetween;
+    flexFill.frame.mode = CatalogFrameMode::Row;
+    flexFill.frame.heightDip = 42;
+    flexFill.allowed = {"icon.lead", "slider.main", "button.icon", "text.detail"};
+    flexFill.limits = CatalogFlexLimits{1, 4, 1, 2};
+
+    c.templates = {inlineTpl, flex, flexFill};
     return c;
 }
 
@@ -255,8 +269,13 @@ static V2LayoutPlan MakeSentinelPlan() {
     r.leaseEpoch = 4;
     r.online = false;
     r.effectiveEnabled = false;
+    r.frameHeightDip = 33.5;
+    r.justify = V2RowJustify::SpaceBetween;
     r.totalWidthDip = 12.5;
     r.remainingWidthDip = 34.5;
+    r.leadingInsetDip = 1.25;
+    r.trailingInsetDip = 2.25;
+    r.gapDip = 3.25;
     V2PlannedPrimitive pr;
     pr.slot = "lead";
     pr.primitive = "icon.lead";
@@ -264,6 +283,7 @@ static V2LayoutPlan MakeSentinelPlan() {
     pr.stateEnabled = true;
     pr.enabled = false;
     pr.widthDip = 12.5;
+    pr.xDip = 4.25;
     pr.lengthWasFill = false;
     r.items.push_back(pr);
     p.rows.push_back(r);
@@ -297,7 +317,7 @@ static V2LayoutPlan MakeSentinelPlan() {
 static bool SamePrimitive(const V2PlannedPrimitive& a, const V2PlannedPrimitive& b) {
     return a.slot == b.slot && a.primitive == b.primitive && a.kind == b.kind &&
            a.stateEnabled == b.stateEnabled && a.enabled == b.enabled &&
-           a.widthDip == b.widthDip && a.lengthWasFill == b.lengthWasFill;
+           a.widthDip == b.widthDip && a.xDip == b.xDip && a.lengthWasFill == b.lengthWasFill;
 }
 
 static bool SamePlan(const V2LayoutPlan& a, const V2LayoutPlan& b) {
@@ -311,7 +331,10 @@ static bool SamePlan(const V2LayoutPlan& a, const V2LayoutPlan& b) {
         if (x.provider != y.provider || x.rowId != y.rowId || x.templateId != y.templateId ||
             x.layoutRev != y.layoutRev || x.leaseEpoch != y.leaseEpoch ||
             x.online != y.online || x.effectiveEnabled != y.effectiveEnabled ||
+            x.frameHeightDip != y.frameHeightDip || x.justify != y.justify ||
             x.totalWidthDip != y.totalWidthDip || x.remainingWidthDip != y.remainingWidthDip ||
+            x.leadingInsetDip != y.leadingInsetDip || x.trailingInsetDip != y.trailingInsetDip ||
+            x.gapDip != y.gapDip ||
             x.items.size() != y.items.size()) {
             return false;
         }
@@ -375,8 +398,13 @@ static void TestInlineSliderOrderAndWidths() {
     CHECK(r.leaseEpoch == 7);
     CHECK(r.online);
     CHECK(r.effectiveEnabled);
+    CHECK_NEAR(r.frameHeightDip, 42.0);
+    CHECK(r.justify == V2RowJustify::Start);
     CHECK_NEAR(r.totalWidthDip, 500.0);
     CHECK_NEAR(r.remainingWidthDip, 0.0);
+    CHECK_NEAR(r.leadingInsetDip, 0.0);
+    CHECK_NEAR(r.trailingInsetDip, 0.0);
+    CHECK_NEAR(r.gapDip, 8.0);
     CHECK(r.items.size() == 3);
     if (r.items.size() != 3) return;
 
@@ -395,6 +423,9 @@ static void TestInlineSliderOrderAndWidths() {
     CHECK_NEAR(r.items[0].widthDip, 24.0);
     CHECK_NEAR(r.items[1].widthDip, 360.0);
     CHECK_NEAR(r.items[2].widthDip, 100.0);
+    CHECK_NEAR(r.items[0].xDip, 0.0);
+    CHECK_NEAR(r.items[1].xDip, 32.0);
+    CHECK_NEAR(r.items[2].xDip, 400.0);
     CHECK(!r.items[0].lengthWasFill);
     CHECK(r.items[1].lengthWasFill);
     CHECK(!r.items[2].lengthWasFill);
@@ -445,26 +476,40 @@ static void TestFlexLeftWidthsAndBounds() {
             CHECK(r.items[1].lengthWasFill);
             CHECK(!r.items[2].lengthWasFill);
             CHECK(!r.items[3].lengthWasFill);
+            CHECK_NEAR(r.frameHeightDip, 42.0);
+            CHECK(r.justify == V2RowJustify::Start);
+            CHECK_NEAR(r.leadingInsetDip, 0.0);
+            CHECK_NEAR(r.gapDip, 10.0);
+            CHECK_NEAR(r.items[0].xDip, 0.0);
+            CHECK_NEAR(r.items[1].xDip, 34.0);
+            CHECK_NEAR(r.items[2].xDip, 344.0);
+            CHECK_NEAR(r.items[3].xDip, 386.0);
             CHECK_NEAR(r.totalWidthDip, 418.0);
             CHECK_NEAR(r.remainingWidthDip, 342.0);
+            CHECK_NEAR(r.trailingInsetDip, 342.0);
+            CHECK_NEAR(r.leadingInsetDip + r.totalWidthDip + r.trailingInsetDip,
+                        m.rowAvailableWidthDip);
             CHECK(r.totalWidthDip <= m.rowAvailableWidthDip);
         }
     }
 
-    // Other widths + gaps = 24+32+32+3*10 = 118. At available 238 the residual
-    // is exactly sliderMin 120; at 237 it is one DIP short and the row is skipped.
+    // Other widths + gaps = 24+32+32+3*10 = 118. The flex-left fill slider
+    // minimum is 120, so the necessary 238 DIP must be strictly less than the
+    // available width: equality (238) and 237 are rejected, 239 mounts.
     m.rowAvailableWidthDip = 238.0;
-    V2LayoutPlan atMin;
-    CHECK(PlanV2Layout(cat, snap, m, {}, atMin, &err));
+    V2LayoutPlan atEqual = MakeSentinelPlan();
+    const V2LayoutPlan atEqualBefore = atEqual;
+    CHECK(PlanV2Layout(cat, snap, m, {}, atEqual, &err));
     CHECK(err.Ok());
-    CHECK(atMin.ok);
-    CHECK(atMin.diagnostics.empty());
-    CHECK(atMin.rows.size() == 1);
-    if (atMin.rows.size() == 1 && atMin.rows[0].items.size() == 4) {
-        CHECK_NEAR(atMin.rows[0].items[1].widthDip, 120.0);
-        CHECK_NEAR(atMin.rows[0].totalWidthDip, 238.0);
-        CHECK_NEAR(atMin.rows[0].remainingWidthDip, 0.0);
+    CHECK(atEqual.ok);
+    CHECK(atEqual.rows.empty());
+    CHECK(atEqual.diagnostics.size() == 1);
+    if (atEqual.diagnostics.size() == 1) {
+        CHECK(atEqual.diagnostics[0].code == "row_no_room");
+        CHECK(atEqual.diagnostics[0].provider == "local.fan");
+        CHECK(atEqual.diagnostics[0].row == "fan.mode");
     }
+    CHECK(!SamePlan(atEqual, atEqualBefore));
 
     m.rowAvailableWidthDip = 237.0;
     V2LayoutPlan belowMin = MakeSentinelPlan();
@@ -482,6 +527,28 @@ static void TestFlexLeftWidthsAndBounds() {
     }
     CHECK(!SamePlan(belowMin, before)); // successful call replaces out despite skip
 
+    m.rowAvailableWidthDip = 239.0;
+    V2LayoutPlan aboveMin;
+    CHECK(PlanV2Layout(cat, snap, m, {}, aboveMin, &err));
+    CHECK(err.Ok());
+    CHECK(aboveMin.ok);
+    CHECK(aboveMin.diagnostics.empty());
+    CHECK(aboveMin.rows.size() == 1);
+    if (aboveMin.rows.size() == 1 && aboveMin.rows[0].items.size() == 4) {
+        const V2RowLayout& r = aboveMin.rows[0];
+        CHECK_NEAR(r.items[1].widthDip, 121.0);
+        CHECK(r.items[1].lengthWasFill);
+        CHECK_NEAR(r.items[0].xDip, 0.0);
+        CHECK_NEAR(r.items[1].xDip, 34.0);
+        CHECK_NEAR(r.items[2].xDip, 165.0);
+        CHECK_NEAR(r.items[3].xDip, 207.0);
+        CHECK_NEAR(r.leadingInsetDip, 0.0);
+        CHECK_NEAR(r.gapDip, 10.0);
+        CHECK_NEAR(r.trailingInsetDip, 0.0);
+        CHECK_NEAR(r.totalWidthDip, 239.0);
+        CHECK_NEAR(r.remainingWidthDip, 0.0);
+    }
+
     // Catalog preset narrows the fill range: [140,260] intersect metrics
     // [120,300] and kernel [96,480] => [140,260].
     const CatalogSnapshot narrow = MakeCatalog(140, 260);
@@ -494,16 +561,31 @@ static void TestFlexLeftWidthsAndBounds() {
         CHECK_NEAR(presetCap.rows[0].items[1].widthDip, 260.0);
         CHECK_NEAR(presetCap.rows[0].totalWidthDip, 378.0);
         CHECK_NEAR(presetCap.rows[0].remainingWidthDip, 382.0);
+        CHECK_NEAR(presetCap.rows[0].trailingInsetDip, 382.0);
+        CHECK_NEAR(presetCap.rows[0].leadingInsetDip, 0.0);
     }
 
-    // With the preset narrowing the minimum to 140, 258 is exact and 257 skips.
-    V2LayoutPlan presetMin;
+    // With the preset narrowing the minimum to 140, the necessary width is
+    // 118 + 140 = 258: equality rejects, 259 mounts with slider 141.
     m.rowAvailableWidthDip = 258.0;
-    CHECK(PlanV2Layout(narrow, snap, m, {}, presetMin, &err));
-    CHECK(presetMin.rows.size() == 1);
-    if (presetMin.rows.size() == 1 && presetMin.rows[0].items.size() == 4) {
-        CHECK_NEAR(presetMin.rows[0].items[1].widthDip, 140.0);
-        CHECK_NEAR(presetMin.rows[0].remainingWidthDip, 0.0);
+    V2LayoutPlan presetExact;
+    CHECK(PlanV2Layout(narrow, snap, m, {}, presetExact, &err));
+    CHECK(err.Ok() && presetExact.ok);
+    CHECK(presetExact.rows.empty());
+    CHECK(presetExact.diagnostics.size() == 1);
+    if (presetExact.diagnostics.size() == 1) {
+        CHECK(presetExact.diagnostics[0].code == "row_no_room");
+    }
+    m.rowAvailableWidthDip = 259.0;
+    V2LayoutPlan presetOver;
+    CHECK(PlanV2Layout(narrow, snap, m, {}, presetOver, &err));
+    CHECK(err.Ok() && presetOver.ok);
+    CHECK(presetOver.rows.size() == 1);
+    if (presetOver.rows.size() == 1 && presetOver.rows[0].items.size() == 4) {
+        CHECK_NEAR(presetOver.rows[0].items[1].widthDip, 141.0);
+        CHECK_NEAR(presetOver.rows[0].totalWidthDip, 259.0);
+        CHECK_NEAR(presetOver.rows[0].remainingWidthDip, 0.0);
+        CHECK_NEAR(presetOver.rows[0].trailingInsetDip, 0.0);
     }
     V2LayoutPlan presetShort;
     m.rowAvailableWidthDip = 257.0;
@@ -667,8 +749,19 @@ static void TestMixedWithoutSliderLeftAligns() {
         CHECK(p.enabled);
     }
     // 24+12+87+12+40+12+40 = 227; leftover 373 is trailing blank, not stretch.
+    CHECK_NEAR(r.frameHeightDip, 42.0);
+    CHECK(r.justify == V2RowJustify::Start);
     CHECK_NEAR(r.totalWidthDip, 227.0);
     CHECK_NEAR(r.remainingWidthDip, 373.0);
+    CHECK_NEAR(r.leadingInsetDip, 0.0);
+    CHECK_NEAR(r.trailingInsetDip, 373.0);
+    CHECK_NEAR(r.gapDip, 12.0);
+    CHECK_NEAR(r.items[0].xDip, 0.0);
+    CHECK_NEAR(r.items[1].xDip, 36.0);
+    CHECK_NEAR(r.items[2].xDip, 135.0);
+    CHECK_NEAR(r.items[3].xDip, 187.0);
+    CHECK_NEAR(r.items[3].xDip + r.items[3].widthDip, r.totalWidthDip);
+    CHECK_NEAR(r.leadingInsetDip + r.totalWidthDip + r.trailingInsetDip, 600.0);
 }
 
 static void TestExactBudgetOffByOneAndIsolation() {
@@ -684,10 +777,15 @@ static void TestExactBudgetOffByOneAndIsolation() {
     m.textFallbackDip = 16.0;
     m.textMinDip = 0.0;
 
+    // Fixed templates (inline-slider) keep the legacy permissive fit rule:
+    // an exact fit (total == available) is allowed. This is in contrast to
+    // the strict flex-left/flex-fill rules tested separately below.
     const V2Snapshot snap = MakeSnapshot(
-        {MakeRow("local.fan", "exact", true, {IconItem("lead"), ButtonItem("btn")}),
-         MakeRow("local.fan", "too.wide", true, {ButtonItem("a"), ButtonItem("b")}),
-         MakeRow("other.app", "single", true, {IconItem("lead")})});
+        {MakeRow("local.fan", "exact", true, {IconItem("lead"), ButtonItem("btn")},
+                 "inline-slider"),
+         MakeRow("local.fan", "too.wide", true, {ButtonItem("a"), ButtonItem("b")},
+                 "inline-slider"),
+         MakeRow("other.app", "single", true, {IconItem("lead")}, "inline-slider")});
 
     V2LayoutPlan exact;
     V2LayoutError err;
@@ -703,14 +801,26 @@ static void TestExactBudgetOffByOneAndIsolation() {
         if (exact.rows[0].items.size() == 2) {
             CHECK_NEAR(exact.rows[0].items[0].widthDip, 24.0);
             CHECK_NEAR(exact.rows[0].items[1].widthDip, 32.0);
+            CHECK_NEAR(exact.rows[0].items[0].xDip, 0.0);
+            CHECK_NEAR(exact.rows[0].items[1].xDip, 34.0);
+            CHECK_NEAR(exact.rows[0].items[1].xDip + exact.rows[0].items[1].widthDip, 66.0);
         }
+        CHECK(exact.rows[0].justify == V2RowJustify::Start);
+        CHECK_NEAR(exact.rows[0].frameHeightDip, 42.0);
         CHECK_NEAR(exact.rows[0].totalWidthDip, 66.0);
         CHECK_NEAR(exact.rows[0].remainingWidthDip, 0.0);
+        CHECK_NEAR(exact.rows[0].leadingInsetDip, 0.0);
+        CHECK_NEAR(exact.rows[0].trailingInsetDip, 0.0);
+        CHECK_NEAR(exact.rows[0].gapDip, 10.0);
 
         CHECK(exact.rows[1].provider == "other.app");
         CHECK(exact.rows[1].rowId == "single");
         CHECK_NEAR(exact.rows[1].totalWidthDip, 24.0);
         CHECK_NEAR(exact.rows[1].remainingWidthDip, 42.0);
+        CHECK_NEAR(exact.rows[1].leadingInsetDip, 0.0);
+        CHECK_NEAR(exact.rows[1].trailingInsetDip, 42.0);
+        CHECK_NEAR(exact.rows[1].gapDip, 0.0);
+        CHECK_NEAR(exact.rows[1].items[0].xDip, 0.0);
     }
     if (exact.diagnostics.size() == 1) {
         CHECK(exact.diagnostics[0].code == "row_no_room");
@@ -731,6 +841,7 @@ static void TestExactBudgetOffByOneAndIsolation() {
         CHECK(tight.rows[0].rowId == "single");
         CHECK_NEAR(tight.rows[0].totalWidthDip, 24.0);
         CHECK_NEAR(tight.rows[0].remainingWidthDip, 41.0);
+        CHECK_NEAR(tight.rows[0].trailingInsetDip, 41.0);
     }
     if (tight.diagnostics.size() == 2) {
         CHECK(tight.diagnostics[0].code == "row_no_room");
@@ -750,10 +861,12 @@ static void TestFillSliderMinimumBoundary() {
     m.sliderMinDip = 96;
     m.sliderMaxDip = 480;
 
+    // Fixed inline-slider keeps the legacy rule: an exact minimum fit is valid.
     const V2Snapshot snap = MakeSnapshot(
         {MakeRow("local.fan", "needs.fill", true,
-                 {IconItem("lead"), SliderItem("main", true), ButtonItem("btn")}),
-         MakeRow("other.app", "icon.only", true, {IconItem("lead")})});
+                 {IconItem("lead"), SliderItem("main", true), ButtonItem("btn")},
+                 "inline-slider"),
+         MakeRow("other.app", "icon.only", true, {IconItem("lead")}, "inline-slider")});
 
     V2LayoutPlan exact;
     V2LayoutError err;
@@ -770,10 +883,23 @@ static void TestFillSliderMinimumBoundary() {
             CHECK_NEAR(exact.rows[0].items[1].widthDip, 96.0);
             CHECK_NEAR(exact.rows[0].items[2].widthDip, 32.0);
             CHECK(exact.rows[0].items[1].lengthWasFill);
+            CHECK_NEAR(exact.rows[0].items[0].xDip, 0.0);
+            CHECK_NEAR(exact.rows[0].items[1].xDip, 34.0);
+            CHECK_NEAR(exact.rows[0].items[2].xDip, 140.0);
+            CHECK_NEAR(exact.rows[0].items[2].xDip + exact.rows[0].items[2].widthDip, 172.0);
         }
+        CHECK(exact.rows[0].justify == V2RowJustify::Start);
+        CHECK_NEAR(exact.rows[0].frameHeightDip, 42.0);
         CHECK_NEAR(exact.rows[0].totalWidthDip, 172.0);
         CHECK_NEAR(exact.rows[0].remainingWidthDip, 0.0);
+        CHECK_NEAR(exact.rows[0].leadingInsetDip, 0.0);
+        CHECK_NEAR(exact.rows[0].trailingInsetDip, 0.0);
+        CHECK_NEAR(exact.rows[0].gapDip, 10.0);
         CHECK(exact.rows[1].rowId == "icon.only");
+        CHECK_NEAR(exact.rows[1].totalWidthDip, 24.0);
+        CHECK_NEAR(exact.rows[1].remainingWidthDip, 148.0);
+        CHECK_NEAR(exact.rows[1].trailingInsetDip, 148.0);
+        CHECK_NEAR(exact.rows[1].gapDip, 0.0);
     }
 
     m.rowAvailableWidthDip = 171.0;
@@ -783,7 +909,10 @@ static void TestFillSliderMinimumBoundary() {
     CHECK(shortByOne.ok);
     CHECK(shortByOne.rows.size() == 1);
     CHECK(shortByOne.diagnostics.size() == 1);
-    if (shortByOne.rows.size() == 1) CHECK(shortByOne.rows[0].rowId == "icon.only");
+    if (shortByOne.rows.size() == 1) {
+        CHECK(shortByOne.rows[0].rowId == "icon.only");
+        CHECK_NEAR(shortByOne.rows[0].trailingInsetDip, 147.0);
+    }
     if (shortByOne.diagnostics.size() == 1) {
         CHECK(shortByOne.diagnostics[0].code == "row_no_room");
         CHECK(shortByOne.diagnostics[0].row == "needs.fill");
@@ -834,6 +963,15 @@ static void TestOfflineRowAndDisabledSliderState() {
             CHECK(p.stateEnabled); // snapshot's slider/button state was enabled=true
             CHECK(!p.enabled);     // online=false gates every primitive
         }
+        CHECK(off.justify == V2RowJustify::Start);
+        CHECK_NEAR(off.frameHeightDip, 42.0);
+        CHECK_NEAR(off.leadingInsetDip, 0.0);
+        CHECK_NEAR(off.gapDip, 8.0);
+        CHECK_NEAR(off.trailingInsetDip, 0.0);
+        CHECK_NEAR(off.items[0].xDip, 0.0);
+        CHECK_NEAR(off.items[1].xDip, 32.0);
+        CHECK_NEAR(off.items[2].xDip, 376.0);
+        CHECK_NEAR(off.items[3].xDip, 420.0);
         CHECK_NEAR(off.totalWidthDip, 500.0);
         CHECK_NEAR(off.remainingWidthDip, 0.0);
     }
@@ -856,6 +994,14 @@ static void TestOfflineRowAndDisabledSliderState() {
         CHECK_NEAR(dis.items[1].widthDip, 424.0);
         CHECK_NEAR(dis.items[2].widthDip, 36.0);
         CHECK(dis.items[1].lengthWasFill);
+        CHECK(dis.justify == V2RowJustify::Start);
+        CHECK_NEAR(dis.frameHeightDip, 42.0);
+        CHECK_NEAR(dis.leadingInsetDip, 0.0);
+        CHECK_NEAR(dis.gapDip, 8.0);
+        CHECK_NEAR(dis.trailingInsetDip, 0.0);
+        CHECK_NEAR(dis.items[0].xDip, 0.0);
+        CHECK_NEAR(dis.items[1].xDip, 32.0);
+        CHECK_NEAR(dis.items[2].xDip, 464.0);
         CHECK_NEAR(dis.totalWidthDip, 500.0);
         CHECK_NEAR(dis.remainingWidthDip, 0.0);
     }
@@ -1419,6 +1565,17 @@ static void TestFractionalBudgetNeverExceedsAvailable() {
         CHECK(std::isfinite(r.items[1].widthDip));
         CHECK(r.items[1].widthDip >= 96.0 - 1e-12);
         CHECK(r.items[1].widthDip <= 480.0 + 1e-12);
+        CHECK(r.justify == V2RowJustify::Start);
+        CHECK_NEAR(r.frameHeightDip, 42.0);
+        CHECK_NEAR(r.leadingInsetDip, 0.0);
+        CHECK_NEAR(r.trailingInsetDip, r.remainingWidthDip);
+        CHECK_NEAR(r.gapDip, 7.4);
+        CHECK_NEAR(r.items[0].xDip, 0.0);
+        CHECK_NEAR(r.items[1].xDip, 24.3 + 7.4);
+        CHECK_NEAR(r.items[2].xDip, r.items[1].xDip + r.items[1].widthDip + 7.4);
+        CHECK_NEAR(r.items[2].xDip + r.items[2].widthDip, r.totalWidthDip);
+        CHECK_NEAR(r.leadingInsetDip + r.totalWidthDip + r.trailingInsetDip,
+                   m.rowAvailableWidthDip);
         const double reconstructed = r.items[0].widthDip + 7.4 + r.items[1].widthDip + 7.4 +
                                      r.items[2].widthDip;
         CHECK_NEAR(r.totalWidthDip, reconstructed);
@@ -1427,6 +1584,634 @@ static void TestFractionalBudgetNeverExceedsAvailable() {
     // 96 DIP minimum, so every row must mount and none may round past the cap.
     CHECK(mounted == 121);
     CHECK(skipped == 0);
+}
+
+static void TestFrameHeightAndJustifyFromCatalog() {
+    CatalogSnapshot cat = MakeCatalog();
+    for (CatalogTemplate& t : cat.templates) {
+        if (t.id == "inline-slider") t.frame.heightDip = 44;
+        else if (t.id == "flex-left") t.frame.heightDip = 48;
+        else if (t.id == "flex-fill") t.frame.heightDip = 52;
+    }
+    const V2LayoutMetrics m = MakeMetrics();
+    const V2Snapshot snap = MakeSnapshot(
+        {MakeRow("p.fixed", "row.fixed", true,
+                 {IconItem("lead"), SliderItem("main", true), TextItem("detail", "2400 RPM")},
+                 "inline-slider"),
+         MakeRow("p.start", "row.start", true, {IconItem("lead")}, "flex-left"),
+         MakeRow("p.between", "row.between", true, {IconItem("lead")}, "flex-fill")});
+
+    V2LayoutPlan plan;
+    V2LayoutError err;
+    CHECK(PlanV2Layout(cat, snap, m, {{"p.fixed", "row.fixed", "detail", 100.0}}, plan, &err));
+    CHECK(err.Ok());
+    CHECK(plan.ok);
+    CHECK(plan.diagnostics.empty());
+    CHECK(plan.rows.size() == 3);
+    if (plan.rows.size() != 3) return;
+
+    const V2RowLayout& fixed = plan.rows[0];
+    CHECK(fixed.templateId == "inline-slider");
+    CHECK(fixed.justify == V2RowJustify::Start);
+    CHECK_NEAR(fixed.frameHeightDip, 44.0);
+    CHECK_NEAR(fixed.totalWidthDip, 500.0);
+    CHECK_NEAR(fixed.remainingWidthDip, 0.0);
+    CHECK_NEAR(fixed.leadingInsetDip, 0.0);
+    CHECK_NEAR(fixed.trailingInsetDip, 0.0);
+    CHECK_NEAR(fixed.gapDip, 8.0);
+    if (fixed.items.size() == 3) {
+        CHECK_NEAR(fixed.items[0].xDip, 0.0);
+        CHECK_NEAR(fixed.items[1].xDip, 32.0);
+        CHECK_NEAR(fixed.items[2].xDip, 400.0);
+    }
+
+    const V2RowLayout& start = plan.rows[1];
+    CHECK(start.templateId == "flex-left");
+    CHECK(start.justify == V2RowJustify::Start);
+    CHECK_NEAR(start.frameHeightDip, 48.0);
+    CHECK_NEAR(start.totalWidthDip, 24.0);
+    CHECK_NEAR(start.remainingWidthDip, 476.0);
+    CHECK_NEAR(start.leadingInsetDip, 0.0);
+    CHECK_NEAR(start.trailingInsetDip, 476.0);
+    CHECK_NEAR(start.gapDip, 0.0);
+    if (start.items.size() == 1) CHECK_NEAR(start.items[0].xDip, 0.0);
+
+    const V2RowLayout& between = plan.rows[2];
+    CHECK(between.templateId == "flex-fill");
+    CHECK(between.justify == V2RowJustify::SpaceBetween);
+    CHECK_NEAR(between.frameHeightDip, 52.0);
+    CHECK_NEAR(between.totalWidthDip, 24.0);
+    CHECK_NEAR(between.remainingWidthDip, 476.0);
+    CHECK_NEAR(between.leadingInsetDip, 238.0);
+    CHECK_NEAR(between.trailingInsetDip, 238.0);
+    CHECK_NEAR(between.gapDip, 0.0);
+    if (between.items.size() == 1) {
+        CHECK_NEAR(between.items[0].xDip, 238.0);
+        CHECK_NEAR(between.items[0].xDip + between.items[0].widthDip, 262.0);
+    }
+    CHECK_NEAR(between.leadingInsetDip + between.totalWidthDip + between.trailingInsetDip,
+               m.rowAvailableWidthDip);
+}
+
+static void TestPlannerRejectsInvalidTemplateFrameAndJustify() {
+    const V2Snapshot snapFlex =
+        MakeSnapshot({MakeRow("p", "r", true, {IconItem("lead")}, "flex-left")});
+    const V2Snapshot snapFixed =
+        MakeSnapshot({MakeRow("p", "r", true, {IconItem("lead")}, "inline-slider")});
+    const V2LayoutMetrics m = MakeMetrics();
+    const V2LayoutPlan before = MakeSentinelPlan();
+
+    auto expectFailure = [&](const char* code, const CatalogSnapshot& c, const V2Snapshot& s) {
+        V2LayoutPlan out = before;
+        V2LayoutError err;
+        const bool ok = PlanV2Layout(c, s, m, {}, out, &err);
+        const bool passed = !ok && err.code == code && !err.Ok() && SamePlan(out, before);
+        CHECK(passed);
+        if (!passed) {
+            std::printf("  expected %s: ok=%d code=%s detail=%s\n", code, ok ? 1 : 0,
+                        err.code.c_str(), err.detail.c_str());
+        }
+    };
+
+    {
+        CatalogSnapshot c = MakeCatalog();
+        for (CatalogTemplate& t : c.templates)
+            if (t.id == "flex-left") t.frame.mode = static_cast<CatalogFrameMode>(1);
+        expectFailure("invalid_catalog", c, snapFlex);
+    }
+    {
+        CatalogSnapshot c = MakeCatalog();
+        for (CatalogTemplate& t : c.templates)
+            if (t.id == "flex-left") t.frame.heightDip = 0;
+        expectFailure("invalid_catalog", c, snapFlex);
+    }
+    {
+        CatalogSnapshot c = MakeCatalog();
+        for (CatalogTemplate& t : c.templates)
+            if (t.id == "flex-left") t.frame.heightDip = 513;
+        expectFailure("invalid_catalog", c, snapFlex);
+    }
+    {
+        CatalogSnapshot c = MakeCatalog();
+        for (CatalogTemplate& t : c.templates)
+            if (t.id == "flex-left") t.frame.heightDip = -1;
+        expectFailure("invalid_catalog", c, snapFlex);
+    }
+    {
+        CatalogSnapshot c = MakeCatalog();
+        for (CatalogTemplate& t : c.templates)
+            if (t.id == "flex-left") t.justify = static_cast<CatalogFlexJustify>(2);
+        expectFailure("invalid_catalog", c, snapFlex);
+    }
+    {
+        CatalogSnapshot c = MakeCatalog();
+        for (CatalogTemplate& t : c.templates)
+            if (t.id == "inline-slider") t.frame.heightDip = 0;
+        expectFailure("invalid_catalog", c, snapFixed);
+    }
+    {
+        CatalogSnapshot c = MakeCatalog();
+        for (CatalogTemplate& t : c.templates)
+            if (t.id == "inline-slider") t.frame.heightDip = 600;
+        expectFailure("invalid_catalog", c, snapFixed);
+    }
+    {
+        CatalogSnapshot c = MakeCatalog();
+        for (CatalogTemplate& t : c.templates)
+            if (t.id == "inline-slider") t.frame.mode = static_cast<CatalogFrameMode>(7);
+        expectFailure("invalid_catalog", c, snapFixed);
+    }
+}
+
+static void TestFlexLeftStrictFixedOnly() {
+    const CatalogSnapshot cat = MakeCatalog();
+    V2LayoutMetrics m = MakeMetrics();
+    m.rowAvailableWidthDip = 66.0;
+    m.horizontalGapDip = 10.0;
+    m.iconWidthDip = 24.0;
+    m.buttonWidthDip = 32.0;
+
+    const V2Snapshot snap = MakeSnapshot(
+        {MakeRow("p.flex", "pair", true, {IconItem("lead"), ButtonItem("btn")}, "flex-left"),
+         MakeRow("p.flex", "solo", true, {IconItem("lead")}, "flex-left"),
+         MakeRow("p.fixed", "pair.fixed", true, {IconItem("lead"), ButtonItem("btn")},
+                 "inline-slider")});
+
+    V2LayoutPlan plan;
+    V2LayoutError err;
+    CHECK(PlanV2Layout(cat, snap, m, {}, plan, &err));
+    CHECK(err.Ok());
+    CHECK(plan.ok);
+    CHECK(plan.rows.size() == 2);
+    CHECK(plan.diagnostics.size() == 1);
+    if (plan.diagnostics.size() == 1) {
+        CHECK(plan.diagnostics[0].code == "row_no_room");
+        CHECK(plan.diagnostics[0].provider == "p.flex");
+        CHECK(plan.diagnostics[0].row == "pair");
+    }
+    if (plan.rows.size() == 2) {
+        CHECK(plan.rows[0].rowId == "solo");
+        CHECK(plan.rows[0].justify == V2RowJustify::Start);
+        CHECK_NEAR(plan.rows[0].frameHeightDip, 42.0);
+        CHECK_NEAR(plan.rows[0].totalWidthDip, 24.0);
+        CHECK_NEAR(plan.rows[0].remainingWidthDip, 42.0);
+        CHECK_NEAR(plan.rows[0].leadingInsetDip, 0.0);
+        CHECK_NEAR(plan.rows[0].trailingInsetDip, 42.0);
+        CHECK_NEAR(plan.rows[0].gapDip, 0.0);
+        if (plan.rows[0].items.size() == 1) CHECK_NEAR(plan.rows[0].items[0].xDip, 0.0);
+
+        const V2RowLayout& fixed = plan.rows[1];
+        CHECK(fixed.rowId == "pair.fixed");
+        CHECK(fixed.templateId == "inline-slider");
+        CHECK(fixed.justify == V2RowJustify::Start);
+        CHECK_NEAR(fixed.frameHeightDip, 42.0);
+        CHECK_NEAR(fixed.totalWidthDip, 66.0);
+        CHECK_NEAR(fixed.remainingWidthDip, 0.0);
+        CHECK_NEAR(fixed.leadingInsetDip, 0.0);
+        CHECK_NEAR(fixed.trailingInsetDip, 0.0);
+        CHECK_NEAR(fixed.gapDip, 10.0);
+        if (fixed.items.size() == 2) {
+            CHECK_NEAR(fixed.items[0].xDip, 0.0);
+            CHECK_NEAR(fixed.items[1].xDip, 34.0);
+            CHECK_NEAR(fixed.items[1].xDip + fixed.items[1].widthDip, 66.0);
+        }
+    }
+
+    // One DIP above the strict fixed-only total (66) mounts with trailing 1.
+    m.rowAvailableWidthDip = 67.0;
+    V2LayoutPlan over;
+    CHECK(PlanV2Layout(cat, snap, m, {}, over, &err));
+    CHECK(err.Ok());
+    CHECK(over.ok);
+    CHECK(over.diagnostics.empty());
+    CHECK(over.rows.size() == 3);
+    if (over.rows.size() == 3 && over.rows[0].items.size() == 2) {
+        const V2RowLayout& r = over.rows[0];
+        CHECK(r.rowId == "pair");
+        CHECK(r.justify == V2RowJustify::Start);
+        CHECK_NEAR(r.totalWidthDip, 66.0);
+        CHECK_NEAR(r.remainingWidthDip, 1.0);
+        CHECK_NEAR(r.leadingInsetDip, 0.0);
+        CHECK_NEAR(r.trailingInsetDip, 1.0);
+        CHECK_NEAR(r.gapDip, 10.0);
+        CHECK_NEAR(r.items[0].xDip, 0.0);
+        CHECK_NEAR(r.items[1].xDip, 34.0);
+        CHECK_NEAR(r.items[1].xDip + r.items[1].widthDip, 66.0);
+        CHECK_NEAR(r.leadingInsetDip + r.totalWidthDip + r.trailingInsetDip, 67.0);
+    }
+
+    // A single fixed-width flex-left item is also strict: equality rejects.
+    const V2Snapshot solo =
+        MakeSnapshot({MakeRow("p.flex", "solo", true, {IconItem("lead")}, "flex-left")});
+    m.rowAvailableWidthDip = 24.0;
+    V2LayoutPlan soloExact = MakeSentinelPlan();
+    const V2LayoutPlan soloBefore = soloExact;
+    CHECK(PlanV2Layout(cat, solo, m, {}, soloExact, &err));
+    CHECK(err.Ok() && soloExact.ok);
+    CHECK(soloExact.rows.empty());
+    CHECK(soloExact.diagnostics.size() == 1);
+    if (soloExact.diagnostics.size() == 1) {
+        CHECK(soloExact.diagnostics[0].code == "row_no_room");
+        CHECK(soloExact.diagnostics[0].row == "solo");
+    }
+    CHECK(!SamePlan(soloExact, soloBefore));
+
+    m.rowAvailableWidthDip = 25.0;
+    V2LayoutPlan soloOver;
+    CHECK(PlanV2Layout(cat, solo, m, {}, soloOver, &err));
+    CHECK(err.Ok() && soloOver.ok);
+    CHECK(soloOver.rows.size() == 1);
+    if (soloOver.rows.size() == 1 && soloOver.rows[0].items.size() == 1) {
+        const V2RowLayout& r = soloOver.rows[0];
+        CHECK_NEAR(r.totalWidthDip, 24.0);
+        CHECK_NEAR(r.remainingWidthDip, 1.0);
+        CHECK_NEAR(r.leadingInsetDip, 0.0);
+        CHECK_NEAR(r.trailingInsetDip, 1.0);
+        CHECK_NEAR(r.gapDip, 0.0);
+        CHECK_NEAR(r.items[0].xDip, 0.0);
+    }
+
+    // The fixed inline-slider template still accepts an exact single-item fit.
+    const V2Snapshot fixedSolo = MakeSnapshot(
+        {MakeRow("p.fixed", "solo.fixed", true, {IconItem("lead")}, "inline-slider")});
+    m.rowAvailableWidthDip = 24.0;
+    V2LayoutPlan fixedExact;
+    CHECK(PlanV2Layout(cat, fixedSolo, m, {}, fixedExact, &err));
+    CHECK(err.Ok() && fixedExact.ok);
+    CHECK(fixedExact.diagnostics.empty());
+    CHECK(fixedExact.rows.size() == 1);
+    if (fixedExact.rows.size() == 1) {
+        CHECK_NEAR(fixedExact.rows[0].totalWidthDip, 24.0);
+        CHECK_NEAR(fixedExact.rows[0].remainingWidthDip, 0.0);
+        CHECK_NEAR(fixedExact.rows[0].trailingInsetDip, 0.0);
+    }
+}
+
+static void TestFlexLeftFillSliderStrict() {
+    const CatalogSnapshot cat = MakeCatalog();
+    V2LayoutMetrics m = MakeMetrics();
+    m.rowAvailableWidthDip = 172.0;
+    m.horizontalGapDip = 10.0;
+    m.iconWidthDip = 24.0;
+    m.buttonWidthDip = 32.0;
+    m.sliderMinDip = 96;
+    m.sliderMaxDip = 480;
+
+    const V2Snapshot snap = MakeSnapshot(
+        {MakeRow("p.flex", "fill", true,
+                 {IconItem("lead"), SliderItem("main", true), ButtonItem("btn")}, "flex-left")});
+
+    // Necessary width = 24 + 10 + 96 + 10 + 32 = 172. Equality and 171 reject.
+    V2LayoutPlan equal = MakeSentinelPlan();
+    const V2LayoutPlan equalBefore = equal;
+    V2LayoutError err;
+    CHECK(PlanV2Layout(cat, snap, m, {}, equal, &err));
+    CHECK(err.Ok());
+    CHECK(equal.ok);
+    CHECK(equal.rows.empty());
+    CHECK(equal.diagnostics.size() == 1);
+    if (equal.diagnostics.size() == 1) {
+        CHECK(equal.diagnostics[0].code == "row_no_room");
+        CHECK(equal.diagnostics[0].provider == "p.flex");
+        CHECK(equal.diagnostics[0].row == "fill");
+    }
+    CHECK(!SamePlan(equal, equalBefore));
+
+    m.rowAvailableWidthDip = 171.0;
+    V2LayoutPlan shortByOne;
+    CHECK(PlanV2Layout(cat, snap, m, {}, shortByOne, &err));
+    CHECK(err.Ok() && shortByOne.ok);
+    CHECK(shortByOne.rows.empty());
+    CHECK(shortByOne.diagnostics.size() == 1);
+    if (shortByOne.diagnostics.size() == 1) {
+        CHECK(shortByOne.diagnostics[0].code == "row_no_room");
+    }
+
+    // One DIP above the necessary width: slider absorbs the residual (97),
+    // and the row may fill the available width exactly after the min check.
+    m.rowAvailableWidthDip = 173.0;
+    V2LayoutPlan over;
+    CHECK(PlanV2Layout(cat, snap, m, {}, over, &err));
+    CHECK(err.Ok());
+    CHECK(over.ok);
+    CHECK(over.diagnostics.empty());
+    CHECK(over.rows.size() == 1);
+    if (over.rows.size() == 1 && over.rows[0].items.size() == 3) {
+        const V2RowLayout& r = over.rows[0];
+        CHECK(r.justify == V2RowJustify::Start);
+        CHECK_NEAR(r.frameHeightDip, 42.0);
+        CHECK_NEAR(r.items[0].widthDip, 24.0);
+        CHECK_NEAR(r.items[1].widthDip, 97.0);
+        CHECK(r.items[1].lengthWasFill);
+        CHECK_NEAR(r.items[2].widthDip, 32.0);
+        CHECK_NEAR(r.items[0].xDip, 0.0);
+        CHECK_NEAR(r.items[1].xDip, 34.0);
+        CHECK_NEAR(r.items[2].xDip, 141.0);
+        CHECK_NEAR(r.items[2].xDip + r.items[2].widthDip, 173.0);
+        CHECK_NEAR(r.leadingInsetDip, 0.0);
+        CHECK_NEAR(r.gapDip, 10.0);
+        CHECK_NEAR(r.trailingInsetDip, 0.0);
+        CHECK_NEAR(r.totalWidthDip, 173.0);
+        CHECK_NEAR(r.remainingWidthDip, 0.0);
+    }
+
+    // A single fill slider is strict on its minimum (96): equality rejects.
+    const V2Snapshot singleFill = MakeSnapshot(
+        {MakeRow("p.flex", "single.fill", true, {SliderItem("main", true)}, "flex-left")});
+    m.rowAvailableWidthDip = 96.0;
+    V2LayoutPlan singleExact;
+    CHECK(PlanV2Layout(cat, singleFill, m, {}, singleExact, &err));
+    CHECK(err.Ok() && singleExact.ok);
+    CHECK(singleExact.rows.empty());
+    CHECK(singleExact.diagnostics.size() == 1);
+    if (singleExact.diagnostics.size() == 1) {
+        CHECK(singleExact.diagnostics[0].code == "row_no_room");
+    }
+    m.rowAvailableWidthDip = 96.5;
+    V2LayoutPlan singleOver;
+    CHECK(PlanV2Layout(cat, singleFill, m, {}, singleOver, &err));
+    CHECK(err.Ok() && singleOver.ok);
+    CHECK(singleOver.rows.size() == 1);
+    if (singleOver.rows.size() == 1 && singleOver.rows[0].items.size() == 1) {
+        const V2RowLayout& r = singleOver.rows[0];
+        CHECK_NEAR(r.items[0].widthDip, 96.5);
+        CHECK(r.items[0].lengthWasFill);
+        CHECK_NEAR(r.items[0].xDip, 0.0);
+        CHECK_NEAR(r.leadingInsetDip, 0.0);
+        CHECK_NEAR(r.trailingInsetDip, 0.0);
+        CHECK_NEAR(r.gapDip, 0.0);
+        CHECK_NEAR(r.totalWidthDip, 96.5);
+        CHECK_NEAR(r.remainingWidthDip, 0.0);
+    }
+
+    // Residual above the slider maximum clamps: 760 - (24+10+10+32) = 684,
+    // clamped to metrics max 300 => total 376, trailing blank 384.
+    m.rowAvailableWidthDip = 760.0;
+    m.sliderMaxDip = 300;
+    V2LayoutPlan capped;
+    CHECK(PlanV2Layout(cat, snap, m, {}, capped, &err));
+    CHECK(err.Ok() && capped.ok);
+    CHECK(capped.rows.size() == 1);
+    if (capped.rows.size() == 1 && capped.rows[0].items.size() == 3) {
+        const V2RowLayout& r = capped.rows[0];
+        CHECK(r.justify == V2RowJustify::Start);
+        CHECK_NEAR(r.items[0].widthDip, 24.0);
+        CHECK_NEAR(r.items[1].widthDip, 300.0);
+        CHECK(r.items[1].lengthWasFill);
+        CHECK_NEAR(r.items[2].widthDip, 32.0);
+        CHECK_NEAR(r.items[0].xDip, 0.0);
+        CHECK_NEAR(r.items[1].xDip, 34.0);
+        CHECK_NEAR(r.items[2].xDip, 344.0);
+        CHECK_NEAR(r.items[2].xDip + r.items[2].widthDip, 376.0);
+        CHECK_NEAR(r.leadingInsetDip, 0.0);
+        CHECK_NEAR(r.gapDip, 10.0);
+        CHECK_NEAR(r.trailingInsetDip, 384.0);
+        CHECK_NEAR(r.totalWidthDip, 376.0);
+        CHECK_NEAR(r.remainingWidthDip, 384.0);
+        CHECK_NEAR(r.leadingInsetDip + r.totalWidthDip + r.trailingInsetDip, 760.0);
+    }
+}
+
+static void TestFlexFillSpaceBetweenGeometry() {
+    const CatalogSnapshot cat = MakeCatalog();
+    V2LayoutMetrics m = MakeMetrics();
+    V2LayoutError err;
+
+    // n = 4: S = 24+120+80+36 = 260; slack 240 split over 3 blanks = 80 each.
+    const V2Snapshot snap4 = MakeSnapshot(
+        {MakeRow("p.between", "four", true,
+                 {IconItem("lead"), SliderItem("main", false, 120), TextItem("detail"),
+                  ButtonItem("go")},
+                 "flex-fill")});
+    V2LayoutPlan p4;
+    CHECK(PlanV2Layout(cat, snap4, m, {{"p.between", "four", "detail", 80.0}}, p4, &err));
+    CHECK(err.Ok());
+    CHECK(p4.ok);
+    CHECK(p4.diagnostics.empty());
+    CHECK(p4.rows.size() == 1);
+    if (p4.rows.size() == 1 && p4.rows[0].items.size() == 4) {
+        const V2RowLayout& r = p4.rows[0];
+        CHECK(r.justify == V2RowJustify::SpaceBetween);
+        CHECK_NEAR(r.frameHeightDip, 42.0);
+        CHECK_NEAR(r.items[0].widthDip, 24.0);
+        CHECK_NEAR(r.items[1].widthDip, 120.0);
+        CHECK_NEAR(r.items[2].widthDip, 80.0);
+        CHECK_NEAR(r.items[3].widthDip, 36.0);
+        CHECK(!r.items[1].lengthWasFill);
+        CHECK_NEAR(r.items[0].xDip, 0.0);
+        CHECK_NEAR(r.items[1].xDip, 104.0);
+        CHECK_NEAR(r.items[2].xDip, 304.0);
+        CHECK_NEAR(r.items[3].xDip, 464.0);
+        CHECK_NEAR(r.items[3].xDip + r.items[3].widthDip, 500.0);
+        CHECK_NEAR(r.gapDip, 80.0);
+        CHECK(r.gapDip != 8.0);
+        CHECK_NEAR(r.leadingInsetDip, 0.0);
+        CHECK_NEAR(r.trailingInsetDip, 0.0);
+        CHECK_NEAR(r.totalWidthDip, 500.0);
+        CHECK_NEAR(r.remainingWidthDip, 0.0);
+    }
+
+    // n = 2 at 200: S = 60, one blank = 140, first left / last right.
+    m.rowAvailableWidthDip = 200.0;
+    const V2Snapshot snap2 = MakeSnapshot(
+        {MakeRow("p.between", "two", true, {IconItem("lead"), ButtonItem("go")}, "flex-fill")});
+    V2LayoutPlan p2;
+    CHECK(PlanV2Layout(cat, snap2, m, {}, p2, &err));
+    CHECK(err.Ok() && p2.ok);
+    CHECK(p2.rows.size() == 1);
+    if (p2.rows.size() == 1 && p2.rows[0].items.size() == 2) {
+        const V2RowLayout& r = p2.rows[0];
+        CHECK(r.justify == V2RowJustify::SpaceBetween);
+        CHECK_NEAR(r.items[0].xDip, 0.0);
+        CHECK_NEAR(r.items[1].xDip, 164.0);
+        CHECK_NEAR(r.items[1].xDip + r.items[1].widthDip, 200.0);
+        CHECK_NEAR(r.gapDip, 140.0);
+        CHECK_NEAR(r.leadingInsetDip, 0.0);
+        CHECK_NEAR(r.trailingInsetDip, 0.0);
+        CHECK_NEAR(r.totalWidthDip, 200.0);
+        CHECK_NEAR(r.remainingWidthDip, 0.0);
+    }
+
+    // n = 1: centered with equal leading and trailing slack.
+    const V2Snapshot snap1 = MakeSnapshot(
+        {MakeRow("p.between", "one.icon", true, {IconItem("lead")}, "flex-fill"),
+         MakeRow("p.between", "one.button", true, {ButtonItem("go")}, "flex-fill"),
+         MakeRow("p.between", "one.slider", true, {SliderItem("main", false, 120)}, "flex-fill")});
+    V2LayoutPlan p1;
+    CHECK(PlanV2Layout(cat, snap1, m, {}, p1, &err));
+    CHECK(err.Ok() && p1.ok);
+    CHECK(p1.diagnostics.empty());
+    CHECK(p1.rows.size() == 3);
+    if (p1.rows.size() == 3) {
+        const V2RowLayout& r0 = p1.rows[0];
+        CHECK(r0.justify == V2RowJustify::SpaceBetween);
+        CHECK_NEAR(r0.frameHeightDip, 42.0);
+        CHECK_NEAR(r0.items[0].widthDip, 24.0);
+        CHECK_NEAR(r0.leadingInsetDip, 88.0);
+        CHECK_NEAR(r0.trailingInsetDip, 88.0);
+        CHECK_NEAR(r0.gapDip, 0.0);
+        CHECK_NEAR(r0.totalWidthDip, 24.0);
+        CHECK_NEAR(r0.remainingWidthDip, 176.0);
+        CHECK_NEAR(r0.items[0].xDip, 88.0);
+        CHECK_NEAR(r0.leadingInsetDip + r0.totalWidthDip + r0.trailingInsetDip, 200.0);
+
+        const V2RowLayout& r1 = p1.rows[1];
+        CHECK_NEAR(r1.items[0].widthDip, 36.0);
+        CHECK_NEAR(r1.leadingInsetDip, 82.0);
+        CHECK_NEAR(r1.trailingInsetDip, 82.0);
+        CHECK_NEAR(r1.gapDip, 0.0);
+        CHECK_NEAR(r1.totalWidthDip, 36.0);
+        CHECK_NEAR(r1.remainingWidthDip, 164.0);
+        CHECK_NEAR(r1.items[0].xDip, 82.0);
+
+        const V2RowLayout& r2 = p1.rows[2];
+        CHECK_NEAR(r2.items[0].widthDip, 120.0);
+        CHECK_NEAR(r2.leadingInsetDip, 40.0);
+        CHECK_NEAR(r2.trailingInsetDip, 40.0);
+        CHECK_NEAR(r2.gapDip, 0.0);
+        CHECK_NEAR(r2.totalWidthDip, 120.0);
+        CHECK_NEAR(r2.remainingWidthDip, 80.0);
+        CHECK_NEAR(r2.items[0].xDip, 40.0);
+    }
+
+    // S = 180 with two blanks: at available 180/179 the row is rejected;
+    // at 181 each blank is 0.5 and the row exactly fills the width.
+    const V2Snapshot snapExact = MakeSnapshot(
+        {MakeRow("p.between", "exact", true,
+                 {IconItem("lead"), SliderItem("main", false, 120), ButtonItem("go")},
+                 "flex-fill")});
+    m.rowAvailableWidthDip = 180.0;
+    V2LayoutPlan eq = MakeSentinelPlan();
+    const V2LayoutPlan eqBefore = eq;
+    CHECK(PlanV2Layout(cat, snapExact, m, {}, eq, &err));
+    CHECK(err.Ok() && eq.ok);
+    CHECK(eq.rows.empty());
+    CHECK(eq.diagnostics.size() == 1);
+    if (eq.diagnostics.size() == 1) {
+        CHECK(eq.diagnostics[0].code == "row_no_room");
+        CHECK(eq.diagnostics[0].provider == "p.between");
+        CHECK(eq.diagnostics[0].row == "exact");
+    }
+    CHECK(!SamePlan(eq, eqBefore));
+
+    m.rowAvailableWidthDip = 179.0;
+    V2LayoutPlan overflow;
+    CHECK(PlanV2Layout(cat, snapExact, m, {}, overflow, &err));
+    CHECK(err.Ok() && overflow.ok);
+    CHECK(overflow.rows.empty());
+    CHECK(overflow.diagnostics.size() == 1);
+    if (overflow.diagnostics.size() == 1) {
+        CHECK(overflow.diagnostics[0].code == "row_no_room");
+    }
+
+    m.rowAvailableWidthDip = 181.0;
+    V2LayoutPlan frac;
+    CHECK(PlanV2Layout(cat, snapExact, m, {}, frac, &err));
+    CHECK(err.Ok() && frac.ok);
+    CHECK(frac.diagnostics.empty());
+    CHECK(frac.rows.size() == 1);
+    if (frac.rows.size() == 1 && frac.rows[0].items.size() == 3) {
+        const V2RowLayout& r = frac.rows[0];
+        CHECK_NEAR(r.items[0].widthDip, 24.0);
+        CHECK_NEAR(r.items[1].widthDip, 120.0);
+        CHECK_NEAR(r.items[2].widthDip, 36.0);
+        CHECK_NEAR(r.gapDip, 0.5);
+        CHECK_NEAR(r.items[0].xDip, 0.0);
+        CHECK_NEAR(r.items[1].xDip, 24.5);
+        CHECK_NEAR(r.items[2].xDip, 145.0);
+        CHECK_NEAR(r.items[2].xDip + r.items[2].widthDip, 181.0);
+        CHECK_NEAR(r.totalWidthDip, 181.0);
+        CHECK_NEAR(r.remainingWidthDip, 0.0);
+        CHECK_NEAR(r.leadingInsetDip, 0.0);
+        CHECK_NEAR(r.trailingInsetDip, 0.0);
+    }
+
+    // n = 2 equality also rejects (S = 60): 60 no room, 61 gives one 1 DIP blank.
+    m.rowAvailableWidthDip = 60.0;
+    V2LayoutPlan twoEq;
+    CHECK(PlanV2Layout(cat, snap2, m, {}, twoEq, &err));
+    CHECK(err.Ok() && twoEq.ok);
+    CHECK(twoEq.rows.empty());
+    CHECK(twoEq.diagnostics.size() == 1);
+    if (twoEq.diagnostics.size() == 1) {
+        CHECK(twoEq.diagnostics[0].code == "row_no_room");
+        CHECK(twoEq.diagnostics[0].row == "two");
+    }
+    m.rowAvailableWidthDip = 61.0;
+    V2LayoutPlan twoOver;
+    CHECK(PlanV2Layout(cat, snap2, m, {}, twoOver, &err));
+    CHECK(err.Ok() && twoOver.ok);
+    CHECK(twoOver.rows.size() == 1);
+    if (twoOver.rows.size() == 1 && twoOver.rows[0].items.size() == 2) {
+        const V2RowLayout& r = twoOver.rows[0];
+        CHECK_NEAR(r.gapDip, 1.0);
+        CHECK_NEAR(r.items[0].xDip, 0.0);
+        CHECK_NEAR(r.items[1].xDip, 25.0);
+        CHECK_NEAR(r.items[1].xDip + r.items[1].widthDip, 61.0);
+        CHECK_NEAR(r.totalWidthDip, 61.0);
+        CHECK_NEAR(r.remainingWidthDip, 0.0);
+    }
+}
+
+static void TestFlexFillRejectsFillSlider() {
+    const CatalogSnapshot cat = MakeCatalog();
+    const V2LayoutMetrics m = MakeMetrics();
+    const V2Snapshot snap = MakeSnapshot(
+        {MakeRow("p.between", "healthy", true, {IconItem("lead"), ButtonItem("go")},
+                 "flex-fill"),
+         MakeRow("p.between", "mixed.fill", true,
+                 {IconItem("lead"), SliderItem("main", true), ButtonItem("go")}, "flex-fill"),
+         MakeRow("p.between", "solo.fill", true, {SliderItem("main", true)}, "flex-fill"),
+         MakeRow("p.after", "healthy.last", true, {IconItem("lead")}, "flex-fill")});
+
+    V2LayoutPlan plan;
+    V2LayoutError err;
+    CHECK(PlanV2Layout(cat, snap, m, {}, plan, &err));
+    CHECK(err.Ok());
+    CHECK(plan.ok);
+    CHECK(plan.rows.size() == 2);
+    CHECK(plan.diagnostics.size() == 2);
+    if (plan.diagnostics.size() == 2) {
+        CHECK(plan.diagnostics[0].code == "row_fill_slider_not_allowed");
+        CHECK(plan.diagnostics[0].provider == "p.between");
+        CHECK(plan.diagnostics[0].row == "mixed.fill");
+        CHECK(plan.diagnostics[1].code == "row_fill_slider_not_allowed");
+        CHECK(plan.diagnostics[1].provider == "p.between");
+        CHECK(plan.diagnostics[1].row == "solo.fill");
+    }
+    if (plan.rows.size() == 2) {
+        // Healthy rows before and after the rejected rows still mount.
+        const V2RowLayout& r0 = plan.rows[0];
+        CHECK(r0.rowId == "healthy");
+        CHECK(r0.justify == V2RowJustify::SpaceBetween);
+        CHECK_NEAR(r0.frameHeightDip, 42.0);
+        CHECK_NEAR(r0.gapDip, 440.0);
+        CHECK_NEAR(r0.leadingInsetDip, 0.0);
+        CHECK_NEAR(r0.trailingInsetDip, 0.0);
+        CHECK_NEAR(r0.totalWidthDip, 500.0);
+        CHECK_NEAR(r0.remainingWidthDip, 0.0);
+        if (r0.items.size() == 2) {
+            CHECK_NEAR(r0.items[0].xDip, 0.0);
+            CHECK_NEAR(r0.items[1].xDip, 464.0);
+            CHECK_NEAR(r0.items[1].xDip + r0.items[1].widthDip, 500.0);
+            CHECK(!r0.items[0].lengthWasFill);
+            CHECK(!r0.items[1].lengthWasFill);
+        }
+
+        const V2RowLayout& r1 = plan.rows[1];
+        CHECK(r1.rowId == "healthy.last");
+        CHECK(r1.justify == V2RowJustify::SpaceBetween);
+        CHECK_NEAR(r1.leadingInsetDip, 238.0);
+        CHECK_NEAR(r1.trailingInsetDip, 238.0);
+        CHECK_NEAR(r1.gapDip, 0.0);
+        CHECK_NEAR(r1.totalWidthDip, 24.0);
+        CHECK_NEAR(r1.remainingWidthDip, 476.0);
+        if (r1.items.size() == 1) CHECK_NEAR(r1.items[0].xDip, 238.0);
+    }
+    for (const V2RowLayout& r : plan.rows) {
+        CHECK(r.rowId != "mixed.fill");
+        CHECK(r.rowId != "solo.fill");
+    }
 }
 
 int main() {
@@ -1447,6 +2232,12 @@ int main() {
     TestTileCapacityOmitsClippedWithDiagnostic();
     TestTileGeometryOverflowIsFatalAndAtomic();
     TestFractionalBudgetNeverExceedsAvailable();
+    TestFrameHeightAndJustifyFromCatalog();
+    TestPlannerRejectsInvalidTemplateFrameAndJustify();
+    TestFlexLeftStrictFixedOnly();
+    TestFlexLeftFillSliderStrict();
+    TestFlexFillSpaceBetweenGeometry();
+    TestFlexFillRejectsFillSlider();
 
     std::printf("%s: %lld checks, %d failure(s)\n", fails == 0 ? "PASS" : "FAIL", checks, fails);
     return fails == 0 ? 0 : 1;

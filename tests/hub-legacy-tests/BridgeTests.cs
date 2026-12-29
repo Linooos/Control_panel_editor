@@ -176,7 +176,7 @@ internal sealed class BridgeEnv : IDisposable
             .Add("hubInstanceId", Env.HubId)
             .Add("token", Token)
             .Add("schemaVersion", 2)
-            .Add("catalogVersion", Env.Runtime.CatalogVersion ?? "2026.12.26.2")
+            .Add("catalogVersion", Env.Runtime.CatalogVersion ?? "2026.12.29.1")
             .Add("catalogHash", Env.Runtime.CatalogHash ?? new string('a', 64))
             .Add("contract", 2);
 
@@ -304,7 +304,7 @@ internal static class BridgeTests
         Check.Keys(first, ["proto", "schemaVersion", "catalogVersion", "catalogHash", "hubInstanceId", "seq", "connected", "rows", "tiles"], "bridge first snapshot keys");
         Check.Eq(J.L(first["proto"]!), 2L, "bridge snapshot proto");
         Check.Eq(J.L(first["schemaVersion"]!), 2L, "bridge snapshot schema");
-        Check.Eq(J.S(first["catalogVersion"]!), "2026.12.26.2", "bridge snapshot catalogVersion");
+        Check.Eq(J.S(first["catalogVersion"]!), "2026.12.29.1", "bridge snapshot catalogVersion");
         Check.Eq(J.S(first["catalogHash"]!), b.Env.CatalogHash, "bridge snapshot catalogHash");
         Check.Eq(J.S(first["hubInstanceId"]!), b.Env.HubId, "bridge snapshot hubInstanceId");
         Check.Eq(J.L(first["seq"]!), 1L, "bridge first snapshot seq 1");

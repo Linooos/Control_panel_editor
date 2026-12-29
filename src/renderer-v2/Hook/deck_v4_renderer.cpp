@@ -31,6 +31,7 @@
 #include "deck_v4_model.h"
 #include "deck_v4_poll.h"
 #include "deck_v4_renderer.h"
+#include "deck_v4_theme.h"
 #include "deck_v4_wait.h"
 
 #pragma comment(lib, "windowsapp.lib")
@@ -113,6 +114,16 @@ struct V4GroupUi {
     winrt::weak_ref<x::FrameworkElement> main_element;
     bool has_main_slider = false;
     int applied_spacer_layout = -1;
+};
+
+struct V4SectionUi {
+    std::string provider_id;
+    bool online = true;
+    bool has_divider = false;
+    x::FrameworkElement root{ nullptr }; // StackPanel row mounted in L1Grid
+    xc::StackPanel stack{ nullptr };
+    xc::Border divider{ nullptr };
+    std::vector<std::shared_ptr<V4GroupUi>> groups;
 };
 
 struct V4L1ShiftRecord {
@@ -293,6 +304,11 @@ struct V4HookRenderer::Impl {
     std::vector<V4L1ShiftRecord> shifted;
     std::vector<V4L1ShiftRecord> spanned;
     std::vector<std::shared_ptr<V4GroupUi>> groups;
+    // Top-level provider sections mounted as L1Grid rows. `groups` stays flat
+    // for state/event/update lookup; every group also belongs to exactly one
+    // section here. Inserted RowDefinitions and native row shifts are counted
+    // by sections, not groups.
+    std::vector<std::shared_ptr<V4SectionUi>> sections;
     std::string manifest_sig;
     std::string failed_sig;
     std::uint64_t failed_at_ms = 0;
@@ -302,6 +318,21 @@ struct V4HookRenderer::Impl {
     std::uint64_t last_host_warn_ms = 0;
     std::wstring last_host_warn_reason;
     std::uint64_t last_ignore_log_ms = 0;
+
+    // Single host-owned global activity indicator. It lives in an overlay
+    // Grid layered over L1Grid in the native parent (or the FooterGrid fixed
+    // slot as fallback), never inside an L1Grid row definition or a template
+    // row. Only its own Text/Opacity changes; showing/hiding never reflows
+    // templates or native command rows.
+    xc::Panel activity_parent{ nullptr };
+    xc::Grid activity_overlay{ nullptr };
+    xc::Border activity_badge{ nullptr };
+    xc::TextBlock activity_text{ nullptr };
+    bool activity_visible = false;
+    unsigned activity_phase = 0xFFFFFFFFu;
+    x::ElementTheme activity_theme = x::ElementTheme::Default;
+    bool activity_have_theme = false;
+    std::uint64_t last_activity_warn_ms = 0;
 
     Impl(std::wstring bridge_path_in, LogFn log_in, FindNamedFn find_named_in,
          FindNativeSliderFn find_native_slider_in, LegacyVisualFn legacy_visual_in)
@@ -526,7 +557,7 @@ struct V4HookRenderer::Impl {
     }
 
     bool RowsAttached() {
-        if (!l1_host || groups.empty() || !find_named) return false;
+        if (!l1_host || groups.empty() || sections.empty() || !find_named) return false;
         try {
             auto l1Now = find_named(L"L1Grid").try_as<xc::Grid>();
             if (!l1Now || l1Now != l1_host) return false;
@@ -537,32 +568,268 @@ struct V4HookRenderer::Impl {
             }
             auto sgNow = find_named(L"SlidersGroup").try_as<x::FrameworkElement>();
             // Mount shifted SlidersGroup (and all native rows at/after it) down
-            // by the number of inserted v4 rows. While mounted its current row
-            // is therefore sg_row + groups.size(); comparing it to the original
-            // insertion row would force a rebuild on every timer tick.
+            // by the number of inserted v4 rows (one row per provider section).
+            // While mounted its current row is therefore sg_row + sections.size();
+            // comparing it to the original insertion row would force a rebuild
+            // on every timer tick.
             if (!sgNow || !ParentIsPanel(sgNow, l1_host) ||
-                xc::Grid::GetRow(sgNow) != sg_row + static_cast<int>(groups.size())) {
+                xc::Grid::GetRow(sgNow) != sg_row + static_cast<int>(sections.size())) {
                 return false;
             }
             for (const auto& rd : inserted_defs) {
                 uint32_t idx = 0;
                 if (!l1_host.RowDefinitions().IndexOf(rd, idx)) return false;
             }
-            for (const auto& g : groups) {
-                if (!g || !g->root || !ParentIsPanel(g->root, l1_host)) return false;
+            for (const auto& s : sections) {
+                if (!s || !s->root || !ParentIsPanel(s->root, l1_host)) return false;
+                auto panel = s->root.try_as<xc::Panel>();
+                if (!panel) return false;
+                for (const auto& g : s->groups) {
+                    if (!g || !g->root || !ParentIsPanel(g->root, panel)) return false;
+                }
             }
             return true;
         } catch (...) { return false; }
     }
 
+    // ---- host-owned global activity indicator --------------------------------
+
+    void ResetActivityRefs() {
+        activity_parent = nullptr;
+        activity_overlay = nullptr;
+        activity_badge = nullptr;
+        activity_text = nullptr;
+        activity_visible = false;
+        activity_phase = 0xFFFFFFFFu;
+        activity_have_theme = false;
+    }
+
+    bool ActivityAttached() {
+        if (!activity_parent) return false;
+        x::UIElement rootEl{ nullptr };
+        if (activity_overlay) rootEl = activity_overlay;
+        else if (activity_badge) rootEl = activity_badge;
+        if (!rootEl) return false;
+        return ParentIsPanel(rootEl, activity_parent);
+    }
+
+    void DisposeActivityIndicator() {
+        try {
+            if (activity_parent) {
+                x::UIElement rootEl{ nullptr };
+                if (activity_overlay) rootEl = activity_overlay;
+                else if (activity_badge) rootEl = activity_badge;
+                if (rootEl && ParentIsPanel(rootEl, activity_parent)) {
+                    uint32_t idx = 0;
+                    if (activity_parent.Children().IndexOf(rootEl, idx)) {
+                        activity_parent.Children().RemoveAt(idx);
+                    }
+                }
+            }
+        } catch (...) {}
+        ResetActivityRefs();
+    }
+
+    void ApplyActivityTheme(x::ElementTheme theme) {
+        if (!activity_badge) return;
+        try {
+            const bool light = theme != x::ElementTheme::Dark;
+            const wcbv4::ThemePaletteV4 p =
+                light ? wcbv4::LightPaletteV4() : wcbv4::DarkPaletteV4();
+            const wcbv4::ThemeColorV4 backdrop =
+                light ? wcbv4::LightCardBackdropV4() : wcbv4::DarkCardBackdropV4();
+            const wcbv4::ThemeColorV4 bg = wcbv4::EffectiveBackgroundV4(p.bg_normal, backdrop);
+            activity_badge.Background(MakeBrush(bg.a, bg.r, bg.g, bg.b));
+            activity_badge.BorderBrush(MakeBrush(p.border_checked.a, p.border_checked.r,
+                                                 p.border_checked.g, p.border_checked.b));
+            if (activity_text) {
+                activity_text.Foreground(MakeBrush(p.accent.a, p.accent.r, p.accent.g, p.accent.b));
+            }
+        } catch (...) {
+            // Safe neutral fallback if any brush construction fails.
+            try {
+                const bool light = theme != x::ElementTheme::Dark;
+                activity_badge.Background(MakeBrush(0xFF, light ? 0xFF : 0x2B,
+                                                    light ? 0xFF : 0x2B, light ? 0xFF : 0x2B));
+                activity_badge.BorderBrush(MakeBrush(0x66, light ? 0x00 : 0xFF,
+                                                     light ? 0x00 : 0xFF, light ? 0x00 : 0xFF));
+                if (activity_text) {
+                    activity_text.Foreground(MakeBrush(0xFF, light ? 0x00 : 0x60,
+                                                       light ? 0x5F : 0xCD, light ? 0xB8 : 0xFF));
+                }
+            } catch (...) {}
+        }
+        activity_theme = theme;
+        activity_have_theme = true;
+    }
+
+    // Mount one fixed-size indicator outside the L1Grid row flow. Preferred
+    // host is a transparent overlay Grid in the native parent Grid sharing
+    // L1Grid's cell; if that is unavailable, fall back to the FooterGrid's
+    // fixed slot. Mount failure never touches rows or the L1 transaction.
+    bool EnsureActivityIndicator() {
+        if (activity_badge && activity_parent && ActivityAttached()) return true;
+        DisposeActivityIndicator();
+        try {
+            if (!l1_host) return false;
+            xc::Border badge;
+            badge.Name(L"WinControlBar_V4GlobalActivity");
+            badge.Width(24.0);
+            badge.Height(24.0);
+            badge.CornerRadius(x::CornerRadiusHelper::FromUniformRadius(12.0));
+            badge.BorderThickness(x::ThicknessHelper::FromUniformLength(1.0));
+            badge.IsHitTestVisible(false);
+            // Keep the fixed slot measurable; visibility is toggled via Opacity
+            // only, so showing/hiding can never reflow any host layout.
+            badge.Visibility(x::Visibility::Visible);
+            badge.Opacity(0.0);
+            xa::AutomationProperties::SetAutomationId(
+                badge, winrt::hstring(L"WinControlBar.V4.GlobalActivity"));
+            xa::AutomationProperties::SetName(badge, winrt::hstring(L"Activity"));
+
+            xc::TextBlock text;
+            text.FontFamily(xm::FontFamily(L"Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"));
+            text.FontSize(10.0);
+            text.TextAlignment(x::TextAlignment::Center);
+            text.HorizontalAlignment(x::HorizontalAlignment::Center);
+            text.VerticalAlignment(x::VerticalAlignment::Center);
+            text.IsHitTestVisible(false);
+            text.Text(HStr(wcbv4::WaitMarkTextForPhaseV4(0)));
+            badge.Child(text);
+
+            bool mounted = false;
+            xc::Grid overlay{ nullptr };
+            auto parent = xm::VisualTreeHelper::GetParent(l1_host);
+            auto parentGrid = parent ? parent.try_as<xc::Grid>() : nullptr;
+            if (parentGrid && parentGrid != l1_host) {
+                overlay = xc::Grid();
+                overlay.Name(L"WinControlBar_V4ActivityOverlay");
+                overlay.HorizontalAlignment(x::HorizontalAlignment::Stretch);
+                overlay.VerticalAlignment(x::VerticalAlignment::Stretch);
+                overlay.IsHitTestVisible(false);
+                xc::Grid::SetRow(overlay, xc::Grid::GetRow(l1_host));
+                xc::Grid::SetColumn(overlay, xc::Grid::GetColumn(l1_host));
+                xc::Grid::SetRowSpan(overlay, (std::max)(1, xc::Grid::GetRowSpan(l1_host)));
+                xc::Grid::SetColumnSpan(overlay, (std::max)(1, xc::Grid::GetColumnSpan(l1_host)));
+                badge.HorizontalAlignment(x::HorizontalAlignment::Right);
+                badge.VerticalAlignment(x::VerticalAlignment::Top);
+                badge.Margin(x::ThicknessHelper::FromLengths(0.0, 8.0, 10.0, 0.0));
+                overlay.Children().Append(badge);
+                parentGrid.Children().Append(overlay);
+                if (ParentIsPanel(overlay, parentGrid)) {
+                    activity_parent = parentGrid.try_as<xc::Panel>();
+                    activity_overlay = overlay;
+                    mounted = true;
+                    Log("v4_activity_mount mode=overlay");
+                } else {
+                    try {
+                        uint32_t idx = 0;
+                        if (parentGrid.Children().IndexOf(overlay, idx)) {
+                            parentGrid.Children().RemoveAt(idx);
+                        }
+                    } catch (...) {}
+                    overlay = nullptr;
+                }
+            }
+            if (!mounted) {
+                auto footerNode = find_named ? find_named(L"FooterGrid") : nullptr;
+                auto footer = footerNode ? footerNode.try_as<xc::Grid>() : nullptr;
+                if (footer) {
+                    badge.HorizontalAlignment(x::HorizontalAlignment::Right);
+                    badge.VerticalAlignment(x::VerticalAlignment::Center);
+                    badge.Margin(x::ThicknessHelper::FromLengths(0.0, 0.0, 10.0, 0.0));
+                    const int cols = static_cast<int>(footer.ColumnDefinitions().Size());
+                    xc::Grid::SetColumn(badge, cols > 0 ? cols - 1 : 0);
+                    xc::Grid::SetRow(badge, 0);
+                    footer.Children().Append(badge);
+                    if (ParentIsPanel(badge, footer)) {
+                        activity_parent = footer.try_as<xc::Panel>();
+                        mounted = true;
+                        Log("v4_activity_mount mode=footer_slot");
+                    } else {
+                        try {
+                            uint32_t idx = 0;
+                            if (footer.Children().IndexOf(badge, idx)) footer.Children().RemoveAt(idx);
+                        } catch (...) {}
+                    }
+                }
+            }
+            if (!mounted) return false;
+            activity_badge = badge;
+            activity_text = text;
+            activity_visible = false;
+            activity_phase = 0xFFFFFFFFu;
+            activity_have_theme = false;
+            ApplyActivityTheme(have_theme ? current_theme : EffectiveTheme());
+            return true;
+        } catch (...) {
+            DisposeActivityIndicator();
+            return false;
+        }
+    }
+
+    void UpdateActivityIndicator(std::uint64_t now) {
+        if (groups.empty() || !l1_host) {
+            if (activity_badge || activity_parent) DisposeActivityIndicator();
+            return;
+        }
+        if (!activity_badge || !activity_parent || !ActivityAttached()) {
+            DisposeActivityIndicator();
+            if (!EnsureActivityIndicator()) {
+                if (now - last_activity_warn_ms > 2000) {
+                    last_activity_warn_ms = now;
+                    Log("v4_activity_mount_failed");
+                }
+                return;
+            }
+        }
+        if (activity_badge && (!activity_have_theme || activity_theme != current_theme)) {
+            ApplyActivityTheme(current_theme);
+        }
+        unsigned active = 0;
+        for (const auto& gu : groups) {
+            if (!gu) continue;
+            for (const auto& it : gu->items) {
+                if (!it) continue;
+                wcbv4::ActivityItemV4 agg;
+                agg.online = it->state.online;
+                agg.visible = it->state.item.props.visible;
+                agg.enabled = it->state.item.props.enabled;
+                agg.busy = it->state.item.props.busy;
+                agg.pending_for_display = it->state.PendingForDisplay();
+                if (wcbv4::ItemContributesActivityV4(agg)) ++active;
+            }
+        }
+        const bool show = wcbv4::ActivityIndicatorVisibleV4(active);
+        if (show) {
+            if (!activity_visible) {
+                activity_visible = true;
+                activity_badge.Opacity(1.0);
+                Log("v4_activity_show active=" + std::to_string(active));
+            }
+            const unsigned phase = wcbv4::WaitPhaseForTickV4(now);
+            if (phase != activity_phase) {
+                activity_phase = phase;
+                if (activity_text) {
+                    try { activity_text.Text(HStr(wcbv4::WaitMarkTextForPhaseV4(phase))); } catch (...) {}
+                }
+            }
+        } else if (activity_visible) {
+            activity_visible = false;
+            activity_phase = 0xFFFFFFFFu;
+            try { activity_badge.Opacity(0.0); } catch (...) {}
+            Log("v4_activity_hide");
+        }
+    }
+
     void UnmountRowsAndDispose() {
         if (l1_host) {
-            for (auto& g : groups) {
-                if (!g || !g->root) continue;
+            for (auto& s : sections) {
+                if (!s || !s->root) continue;
                 try {
-                    if (ParentIsPanel(g->root, l1_host)) {
+                    if (ParentIsPanel(s->root, l1_host)) {
                         uint32_t idx = 0;
-                        if (l1_host.Children().IndexOf(g->root, idx)) l1_host.Children().RemoveAt(idx);
+                        if (l1_host.Children().IndexOf(s->root, idx)) l1_host.Children().RemoveAt(idx);
                     }
                 } catch (...) {}
             }
@@ -615,7 +882,18 @@ struct V4HookRenderer::Impl {
                 Log("v4_l1_tainted");
             }
         }
+        for (auto& s : sections) {
+            if (!s) continue;
+            s->groups.clear();
+            s->root = nullptr;
+            s->stack = nullptr;
+            s->divider = nullptr;
+        }
+        sections.clear();
         DisposeGroups(groups);
+        // The indicator lives outside L1Grid; removing it never participates in
+        // (or blocks) the native row restore / rollback above.
+        DisposeActivityIndicator();
         l1_host = nullptr;
         inserted_defs.clear();
         shifted.clear();
@@ -695,6 +973,14 @@ struct V4HookRenderer::Impl {
         // ---- template-specific row layout (closed set of five templates) ----
         auto findI = [&](const char* slot) -> std::shared_ptr<V4ItemUi> { return FindSlot(group, slot); };
         const std::string& tpl = groupModel.template_id;
+        // Fixed template frame contract (shared with the App preview): the
+        // closed set of five templates has a fixed DIP row height. Unknown
+        // template ids are rejected here and are never treated as rows.
+        const wcbv4::TemplateFrameV4 frame = wcbv4::TemplateFrameForV4(tpl);
+        if (!frame.known) {
+            if (err) *err = "unknown_template";
+            return false;
+        }
         x::FrameworkElement rowFe{ nullptr };
         constexpr double kRowGap = 6.0;
         constexpr double kRowTitleMax = 88.0;
@@ -715,7 +1001,7 @@ struct V4HookRenderer::Impl {
         if (tpl == "v4.slider_row" || tpl == "v4.slider_with_state") {
             xc::Grid row;
             row.Name(L"WinControlBar_V4Row_" + std::to_wstring(rowIndex));
-            row.MinHeight(36.0);
+            row.Height(frame.height); // fixed 42 DIP; children never grow the row
             row.HorizontalAlignment(x::HorizontalAlignment::Stretch);
             row.VerticalAlignment(x::VerticalAlignment::Center);
             xa::AutomationProperties::SetAutomationId(row, winrt::hstring(
@@ -751,12 +1037,11 @@ struct V4HookRenderer::Impl {
             if (spacerFe) {
                 const int spacerCol = spacerGrow ? addStar() : addAuto();
                 group->spacer_col = spacerCol;
+                spacerFe.VerticalAlignment(x::VerticalAlignment::Center);
                 if (spacerGrow) {
-                    spacerFe.VerticalAlignment(x::VerticalAlignment::Stretch);
                     spacerFe.HorizontalAlignment(x::HorizontalAlignment::Stretch);
                     place(spacerFe, spacerCol, kRowGap);
                 } else {
-                    spacerFe.VerticalAlignment(x::VerticalAlignment::Stretch);
                     spacerFe.HorizontalAlignment(x::HorizontalAlignment::Left);
                     place(spacerFe, spacerCol, kRowGap);
                 }
@@ -817,7 +1102,7 @@ struct V4HookRenderer::Impl {
         } else if (tpl == "v4.info_row") {
             xc::Grid row;
             row.Name(L"WinControlBar_V4Row_" + std::to_wstring(rowIndex));
-            row.MinHeight(36.0);
+            row.Height(frame.height); // fixed 60 DIP; maxLines 1..3 centered inside
             row.HorizontalAlignment(x::HorizontalAlignment::Stretch);
             row.VerticalAlignment(x::VerticalAlignment::Center);
             xa::AutomationProperties::SetAutomationId(row, winrt::hstring(
@@ -853,12 +1138,11 @@ struct V4HookRenderer::Impl {
             if (spacerFe) {
                 const int spacerCol = spacerGrow ? addStar() : addAuto();
                 group->spacer_col = spacerCol;
+                spacerFe.VerticalAlignment(x::VerticalAlignment::Center);
                 if (spacerGrow) {
-                    spacerFe.VerticalAlignment(x::VerticalAlignment::Stretch);
                     spacerFe.HorizontalAlignment(x::HorizontalAlignment::Stretch);
                     place(spacerFe, spacerCol);
                 } else {
-                    spacerFe.VerticalAlignment(x::VerticalAlignment::Stretch);
                     spacerFe.HorizontalAlignment(x::HorizontalAlignment::Left);
                     place(spacerFe, spacerCol);
                 }
@@ -892,7 +1176,7 @@ struct V4HookRenderer::Impl {
             // optional label can ellipsize inside the native content column.
             xc::Grid row;
             row.Name(L"WinControlBar_V4Row_" + std::to_wstring(rowIndex));
-            row.MinHeight(48.0);
+            row.Height(frame.height); // fixed 48 DIP; children never grow the row
             row.HorizontalAlignment(x::HorizontalAlignment::Stretch);
             row.VerticalAlignment(x::VerticalAlignment::Center);
             xa::AutomationProperties::SetAutomationId(row, winrt::hstring(
@@ -921,12 +1205,11 @@ struct V4HookRenderer::Impl {
             if (spacerFe) {
                 const int spacerCol = spacerGrow ? addStar() : addAuto();
                 group->spacer_col = spacerCol;
+                spacerFe.VerticalAlignment(x::VerticalAlignment::Center);
                 if (spacerGrow) {
-                    spacerFe.VerticalAlignment(x::VerticalAlignment::Stretch);
                     spacerFe.HorizontalAlignment(x::HorizontalAlignment::Stretch);
                     place(spacerFe, spacerCol, kRowGap);
                 } else {
-                    spacerFe.VerticalAlignment(x::VerticalAlignment::Stretch);
                     spacerFe.HorizontalAlignment(x::HorizontalAlignment::Left);
                     place(spacerFe, spacerCol, kRowGap);
                 }
@@ -982,28 +1265,91 @@ struct V4HookRenderer::Impl {
 
     bool BuildLocalGroups(const UiModelV4& model, x::ElementTheme theme,
                           double contentLeft, double contentWidth,
-                          std::vector<std::shared_ptr<V4GroupUi>>* locals, std::string* err) {
+                          std::vector<std::shared_ptr<V4GroupUi>>* locals,
+                          std::vector<std::shared_ptr<V4SectionUi>>* localSections,
+                          std::string* err) {
         std::vector<std::shared_ptr<V4GroupUi>> built;
-        std::size_t rowIndex = 0;
-        for (const auto& prov : model.providers) {
-            for (const auto& grp : prov.groups) {
+        std::vector<std::shared_ptr<V4SectionUi>> builtSections;
+        const auto plan = wcbv4::PlanProviderSectionsV4(model.providers);
+        if (plan.empty()) {
+            if (err) *err = "no_provider_sections";
+            return false;
+        }
+        const double safeWidth = (std::isfinite(contentWidth) && contentWidth > 80.0)
+                                     ? contentWidth : 0.0;
+        const wcbv4::ThemePaletteV4 palette =
+            (theme == x::ElementTheme::Dark) ? wcbv4::DarkPaletteV4() : wcbv4::LightPaletteV4();
+        xm::Brush dividerBrush{ nullptr };
+        try {
+            dividerBrush = MakeBrush(palette.border_normal.a, palette.border_normal.r,
+                                     palette.border_normal.g, palette.border_normal.b);
+        } catch (...) {
+            try { dividerBrush = MakeBrush(0x30, 0x80, 0x80, 0x80); } catch (...) {}
+        }
+
+        for (std::size_t sectionIndex = 0; sectionIndex < plan.size(); ++sectionIndex) {
+            const auto& sp = plan[sectionIndex];
+            if (sp.provider_index >= model.providers.size() || sp.group_indices.empty()) {
+                DisposeGroups(built);
+                if (err) *err = "invalid_section_plan";
+                return false;
+            }
+            const auto& prov = model.providers[sp.provider_index];
+            auto section = std::make_shared<V4SectionUi>();
+            section->provider_id = prov.id;
+            section->online = prov.online;
+            xc::StackPanel stack;
+            stack.Name(L"WinControlBar_V4Section_" + std::to_wstring(sectionIndex));
+            stack.Orientation(xc::Orientation::Vertical);
+            stack.Spacing(wcbv4::kProviderSectionInnerGroupGapV4);
+            stack.HorizontalAlignment(x::HorizontalAlignment::Stretch);
+            stack.VerticalAlignment(x::VerticalAlignment::Center);
+            xa::AutomationProperties::SetAutomationId(stack, winrt::hstring(
+                L"WinControlBar.V4.Section." + Utf8ToWide(prov.id)));
+            section->stack = stack;
+
+            if (wcbv4::ProviderSectionHasDividerBeforeV4(plan, sectionIndex)) {
+                xc::Border divider;
+                divider.Name(L"WinControlBar_V4Divider_" + std::to_wstring(sectionIndex));
+                divider.Height(wcbv4::kProviderSectionDividerThicknessV4);
+                // StackPanel.Spacing already adds the inner group gap below
+                // the divider; reduce the bottom margin by that amount so the
+                // visual gap above/below stays at ~8 DIP each side.
+                const double bottomGap = (std::max)(
+                    0.0, wcbv4::kProviderSectionDividerGapV4 - wcbv4::kProviderSectionInnerGroupGapV4);
+                divider.Margin(x::ThicknessHelper::FromLengths(
+                    0.0, wcbv4::kProviderSectionDividerGapV4, 0.0, bottomGap));
+                divider.HorizontalAlignment(x::HorizontalAlignment::Stretch);
+                divider.VerticalAlignment(x::VerticalAlignment::Center);
+                divider.IsHitTestVisible(false);
+                if (dividerBrush) divider.Background(dividerBrush);
+                xa::AutomationProperties::SetAutomationId(divider, winrt::hstring(
+                    L"WinControlBar.V4.Divider." + Utf8ToWide(prov.id)));
+                stack.Children().Append(divider);
+                section->divider = divider;
+                section->has_divider = true;
+            }
+
+            for (std::size_t gi : sp.group_indices) {
+                if (gi >= prov.groups.size()) {
+                    DisposeGroups(built);
+                    if (err) *err = "invalid_group_index";
+                    return false;
+                }
+                const auto& grp = prov.groups[gi];
                 std::shared_ptr<V4GroupUi> g;
                 std::string gerr;
-                if (!BuildGroupUi(prov, grp, theme, rowIndex, &g, &gerr)) {
+                if (!BuildGroupUi(prov, grp, theme, sectionIndex, &g, &gerr)) {
                     DisposeGroups(built);
                     if (err) *err = gerr;
                     return false;
                 }
                 if (g && g->root) {
-                    const double safeWidth = (std::isfinite(contentWidth) && contentWidth > 80.0)
-                                                 ? contentWidth : 0.0;
-                    if (safeWidth > 0.0) {
-                        g->root.Width(safeWidth);
-                        g->root.MaxWidth(safeWidth);
-                        g->root.HorizontalAlignment(x::HorizontalAlignment::Left);
-                        g->root.Margin(x::ThicknessHelper::FromLengths(
-                            (std::max)(0.0, contentLeft), 0, 0, 0));
-                    }
+                    // Group rows stretch inside the section; the section root
+                    // owns the measured native inner-column width/margin.
+                    g->root.HorizontalAlignment(x::HorizontalAlignment::Stretch);
+                    stack.Children().Append(g->root);
+                    section->groups.push_back(g);
                 }
                 built.push_back(std::move(g));
                 if (built.size() > kMaxV4Groups) {
@@ -1011,10 +1357,24 @@ struct V4HookRenderer::Impl {
                     if (err) *err = "too_many_groups";
                     return false;
                 }
-                ++rowIndex;
             }
+            if (section->groups.empty()) {
+                DisposeGroups(built);
+                if (err) *err = "empty_section";
+                return false;
+            }
+            if (safeWidth > 0.0) {
+                stack.Width(safeWidth);
+                stack.MaxWidth(safeWidth);
+                stack.HorizontalAlignment(x::HorizontalAlignment::Left);
+                stack.Margin(x::ThicknessHelper::FromLengths(
+                    (std::max)(0.0, contentLeft), 0, 0, 0));
+            }
+            section->root = stack;
+            builtSections.push_back(std::move(section));
         }
         *locals = std::move(built);
+        *localSections = std::move(builtSections);
         return true;
     }
 
@@ -1187,6 +1547,34 @@ struct V4HookRenderer::Impl {
                 if (gu->title_block) gu->title_block.Opacity(gu->online ? 1.0 : 0.55);
             } catch (...) {}
         }
+        UpdateSectionVisibility();
+    }
+
+    void UpdateSectionVisibility() {
+        for (const auto& section : sections) {
+            if (!section) continue;
+            bool anyVisible = false;
+            for (const auto& gu : section->groups) {
+                if (!gu || !gu->root) continue;
+                try {
+                    if (gu->root.Visibility() == x::Visibility::Visible) {
+                        anyVisible = true;
+                        break;
+                    }
+                } catch (...) {}
+            }
+            try {
+                if (section->divider) {
+                    section->divider.Visibility(
+                        (section->has_divider && anyVisible) ? x::Visibility::Visible
+                                                            : x::Visibility::Collapsed);
+                }
+                if (section->root) {
+                    section->root.Visibility(anyVisible ? x::Visibility::Visible
+                                                        : x::Visibility::Collapsed);
+                }
+            } catch (...) {}
+        }
     }
 
     void LogIgnored(const std::string& what) {
@@ -1338,24 +1726,40 @@ struct V4HookRenderer::Impl {
             " gvX=" + std::to_string(probe.gvX) + " gvW=" + std::to_string(probe.gvWidth) +
             " geometry=" + probe.geomSource);
         std::vector<std::shared_ptr<V4GroupUi>> locals;
+        std::vector<std::shared_ptr<V4SectionUi>> localSections;
         std::string berr;
-        if (!BuildLocalGroups(model, theme, probe.contentLeft, probe.contentWidth, &locals, &berr)) {
+        if (!BuildLocalGroups(model, theme, probe.contentLeft, probe.contentWidth,
+                              &locals, &localSections, &berr)) {
             Log("v4_rows_build_failed reason=" + berr);
             failed_sig = sig;
             failed_at_ms = now;
             return false;
         }
+        auto disposeLocal = [&]() {
+            for (auto& s : localSections) {
+                if (!s) continue;
+                s->groups.clear();
+                s->root = nullptr;
+                s->stack = nullptr;
+                s->divider = nullptr;
+            }
+            localSections.clear();
+            for (auto& g : locals) {
+                if (g) g->root = nullptr;
+            }
+            DisposeGroups(locals);
+        };
         ApplyModelToGroups(model, locals, now, gen);
         TickStates(locals, now);
         UpdateAllVisuals(locals, theme);
 
         xc::Grid grid = probe.grid;
-        const std::size_t n = locals.size();
+        const std::size_t n = localSections.size();
         const int sgRow = probe.sgRow;
-        if (sgRow < 0 || sgRow > static_cast<int>(grid.RowDefinitions().Size()) ||
+        if (n == 0 || sgRow < 0 || sgRow > static_cast<int>(grid.RowDefinitions().Size()) ||
             static_cast<int>(grid.RowDefinitions().Size()) + static_cast<int>(n) > 256) {
             Log("v4_l1_mount_rejected invalid_sg_row_or_limit");
-            DisposeGroups(locals);
+            disposeLocal();
             return false;
         }
 
@@ -1422,23 +1826,23 @@ struct V4HookRenderer::Impl {
         } catch (const winrt::hresult_error& e) {
             Log("v4_l1_mount_shift_hresult " + HrText(e));
             rollback();
-            DisposeGroups(locals);
+            disposeLocal();
             return false;
         } catch (...) {
             Log("v4_l1_mount_shift_exception");
             rollback();
-            DisposeGroups(locals);
+            disposeLocal();
             return false;
         }
 
-        std::vector<std::shared_ptr<V4GroupUi>> attached;
+        std::vector<std::shared_ptr<V4SectionUi>> attached;
         bool attachOk = true;
         const int cols = static_cast<int>(grid.ColumnDefinitions().Size());
-        for (auto& g : locals) {
+        for (auto& s : localSections) {
             try {
-                grid.Children().Append(g->root);
-                xc::Grid::SetRow(g->root, sgRow + static_cast<int>(attached.size()));
-                xc::Grid::SetColumnSpan(g->root, (std::max)(1, cols));
+                grid.Children().Append(s->root);
+                xc::Grid::SetRow(s->root, sgRow + static_cast<int>(attached.size()));
+                xc::Grid::SetColumnSpan(s->root, (std::max)(1, cols));
             } catch (const winrt::hresult_error& e) {
                 Log("v4_l1_attach_hresult " + HrText(e));
                 attachOk = false;
@@ -1447,8 +1851,8 @@ struct V4HookRenderer::Impl {
                 attachOk = false;
                 break;
             }
-            if (!ParentIsPanel(g->root, grid)) { attachOk = false; break; }
-            attached.push_back(g);
+            if (!ParentIsPanel(s->root, grid)) { attachOk = false; break; }
+            attached.push_back(s);
         }
         if (!attachOk) {
             for (auto it = attached.rbegin(); it != attached.rend(); ++it) {
@@ -1460,8 +1864,7 @@ struct V4HookRenderer::Impl {
                 } catch (...) {}
             }
             rollback();
-            for (auto& g : locals) g->root = nullptr;
-            DisposeGroups(locals);
+            disposeLocal();
             Log("v4_rows_attach_failed hostW=" + std::to_string(probe.width));
             return false;
         }
@@ -1473,35 +1876,31 @@ struct V4HookRenderer::Impl {
         shifted = std::move(localShifted);
         spanned = std::move(localSpanned);
         groups = std::move(locals);
+        sections = std::move(localSections);
         manifest_sig = sig;
         failed_sig.clear();
         failed_at_ms = 0;
         current_theme = theme;
         have_theme = true;
+        UpdateSectionVisibility();
         std::size_t items = 0, pending = 0;
         for (const auto& g : groups) {
             items += g->items.size();
             for (const auto& it : g->items) if (it && it->state.PendingForDisplay()) ++pending;
         }
-        Log("v4_rows_mounted groups=" + std::to_string(groups.size()) +
+        Log("v4_rows_mounted sections=" + std::to_string(sections.size()) +
+            " groups=" + std::to_string(groups.size()) +
             " items=" + std::to_string(items) + " pending=" + std::to_string(pending) +
             " insertRow=" + std::to_string(sgRow) +
             " hostW=" + std::to_string(probe.width) +
             " theme=" + std::to_string(static_cast<int>(theme)));
-        return true;
-    }
-
-    // Safe pending animation: only the Text of the fixed-width wait marks is
-    // cycled (300 ms per phase); nothing is created or removed per tick.
-    void UpdateWaitPhase(std::uint64_t now) {
-        const unsigned phase = wcbv4::WaitPhaseForTickV4(now);
-        for (const auto& gu : groups) {
-            if (!gu) continue;
-            for (const auto& it : gu->items) {
-                if (!it || !it->visual) continue;
-                try { it->visual->set_wait_phase(phase); } catch (...) {}
-            }
+        // Mount the global indicator after the row transaction committed; a
+        // host injection failure must never disturb L1 rows or rollback.
+        if (!EnsureActivityIndicator()) {
+            last_activity_warn_ms = now;
+            Log("v4_activity_mount_failed");
         }
+        return true;
     }
 
     void OnTick() {
@@ -1558,11 +1957,10 @@ struct V4HookRenderer::Impl {
                 // instead of re-running the build on every 120 ms tick.
                 if (groups.empty() && !failed_sig.empty() && sig == failed_sig &&
                     now >= failed_at_ms && now - failed_at_ms < 1500) {
-                    UpdateWaitPhase(now);
                     return;
                 }
                 RebuildRows(model, theme, now, gen, sig);
-                UpdateWaitPhase(now);
+                UpdateActivityIndicator(now);
                 return;
             }
             ApplyModelToGroups(model, groups, now, gen);
@@ -1575,7 +1973,7 @@ struct V4HookRenderer::Impl {
                     try { it->visual->on_tick(); } catch (...) {}
                 }
             }
-            UpdateWaitPhase(now);
+            UpdateActivityIndicator(now);
         } catch (const winrt::hresult_error& e) {
             Log("v4_tick_hresult " + HrText(e));
         } catch (...) {

@@ -551,6 +551,23 @@ SpacerLayoutPlanV4 PlanSpacerLayoutV4(bool has_spacer_slot, bool visible, bool g
     return plan;
 }
 
+std::vector<ProviderSectionPlanV4> PlanProviderSectionsV4(
+    const std::vector<ProviderModelV4>& providers) {
+    std::vector<ProviderSectionPlanV4> sections;
+    for (std::size_t pi = 0; pi < providers.size(); ++pi) {
+        const auto& provider = providers[pi];
+        if (provider.groups.empty()) continue; // no groups -> no empty section
+        ProviderSectionPlanV4 section;
+        section.provider_index = pi;
+        section.group_indices.reserve(provider.groups.size());
+        for (std::size_t gi = 0; gi < provider.groups.size(); ++gi) {
+            section.group_indices.push_back(gi);
+        }
+        sections.push_back(std::move(section));
+    }
+    return sections;
+}
+
 // ---------------------------------------------------------------------------
 // ItemStateV4
 // ---------------------------------------------------------------------------

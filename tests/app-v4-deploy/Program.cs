@@ -39,6 +39,7 @@ internal static class Program
         await Run("ui.loc_deploy_copy_bilingual_and_about_blank", TestLocAndAbout);
         await Run("ui.deployment_management_helpers_and_history_bounds", TestDeploymentManagementHelpers);
         await Run("ui.deployed_management_dialogs_and_actions", TestDeploymentManagementUiContract);
+        await Run("ui.deployed_provider_groups_single_multi_actions", TestDeployedProviderGroupsUiContract);
         await Run("ui.approval_dialog_merges_existing_provider_groups", TestMergeUiDialogContract);
 
         Console.WriteLine($"SUMMARY: {_passed} passed, {_failed} failed, {_passed + _failed} total");
@@ -1485,6 +1486,7 @@ internal static class Program
         string page = ReadSource("src/app-v3/Views/SliderAreaPage.xaml.cs");
         string renderer = ReadSource("src/app-v3/Views/V4ReadOnlyRenderer.cs");
         string xaml = ReadSource("src/app-v3/Views/SliderAreaPage.xaml");
+        string grouping = ReadSource("src/app-v3/Views/DeployedProviderGroupModel.cs");
 
         string draftsState = ExtractMethodBody(page, "private void RenderDraftsState()");
         Check(draftsState.Contains("foreach (ControlPreviewEntry entry in _draftEntries)", StringComparison.Ordinal) &&
@@ -1564,11 +1566,14 @@ internal static class Program
         Check(page.Contains("_deployHub.RetireAsync(current.DeploymentId, current.Revision)", StringComparison.Ordinal) &&
               page.Contains("_deployHub.RollbackAsync(current.DeploymentId, current.Revision, target)", StringComparison.Ordinal),
             "management dialogs call RetireAsync/RollbackAsync with current revision and selected target");
-        Check(page.Contains("DeploymentManagement.FindForProvider(deployments, provider.Id, groupIds)", StringComparison.Ordinal) &&
+        Check(grouping.Contains("DeploymentManagement.FindForProvider(activeDeployments, provider.Id, groupIds)", StringComparison.Ordinal) &&
+              page.Contains("DeployedProviderGrouping.FromLive(live, deployments)", StringComparison.Ordinal) &&
+              page.Contains("V4ReadOnlyRenderer.BuildProviderGroup(providerGroup, actions)", StringComparison.Ordinal) &&
+              page.Contains("V4ReadOnlyRenderer.BuildProviderDivider()", StringComparison.Ordinal) &&
               page.Contains("DeploymentManagement.CanRollback(deployment)", StringComparison.Ordinal) &&
               page.Contains("L(\"cg_manage_rollback_button\")", StringComparison.Ordinal) &&
               page.Contains("L(\"cg_manage_retire_button\")", StringComparison.Ordinal),
-            "deployed cards expose management actions only from a matched active deployment record");
+            "deployed provider groups expose management actions once from a matched active deployment record");
         Check(!page.Contains("RequestReview", StringComparison.Ordinal) &&
               !page.Contains("UpdateDraft", StringComparison.Ordinal) &&
               !page.Contains("ValidateDraft", StringComparison.Ordinal),
@@ -1835,8 +1840,10 @@ internal static class Program
         Check(renderLive.Contains("IReadOnlyList<HubDeploymentRecord> deployments = _deploymentsListOk", StringComparison.Ordinal) &&
               renderLive.Contains("Array.Empty<HubDeploymentRecord>()", StringComparison.Ordinal) &&
               page.Contains("_deploymentsListOk = false;", StringComparison.Ordinal) &&
-              page.Contains("RerenderDeployedForDeployments();", StringComparison.Ordinal),
-            "old/unavailable Hub hides management actions while live preview remains visible");
+              page.Contains("RerenderDeployedForDeployments();", StringComparison.Ordinal) &&
+              renderLive.Contains("DeployedProviderGrouping.FromLive(live, deployments)", StringComparison.Ordinal) &&
+              renderLive.Contains("V4ReadOnlyRenderer.BuildProviderGroup(providerGroup, actions)", StringComparison.Ordinal),
+            "old/unavailable Hub hides management actions while live provider-grouped preview stays visible");
         Check(!page.Contains("Digest", StringComparison.Ordinal) &&
               !page.Contains("manageToken", StringComparison.Ordinal) &&
               !page.Contains("Authorization", StringComparison.Ordinal) &&
@@ -1871,6 +1878,139 @@ internal static class Program
               !renderer.Contains("RollbackAsync", StringComparison.Ordinal) &&
               renderer.Contains("BuildPreviewEntry(ControlPreviewEntry entry, FrameworkElement? actions = null)", StringComparison.Ordinal),
             "renderer stays passive and only hosts page-owned action elements in the card header");
+        await Task.CompletedTask;
+    }
+
+    private static async Task TestDeployedProviderGroupsUiContract()
+    {
+        string page = ReadSource("src/app-v3/Views/SliderAreaPage.xaml.cs");
+        string renderer = ReadSource("src/app-v3/Views/V4ReadOnlyRenderer.cs");
+        string xaml = ReadSource("src/app-v3/Views/SliderAreaPage.xaml");
+        string grouping = ReadSource("src/app-v3/Views/DeployedProviderGroupModel.cs");
+
+        V4LiveGroupView Group(string id, string template = "v4.info_row") =>
+            new() { Id = id, Title = id, Template = template };
+        HubDeploymentRecord Deployment(string deploymentId, string providerId, string title, int order,
+            params ControlGroupV4[] groups) => new()
+        {
+            DeploymentId = deploymentId,
+            Revision = 1,
+            Status = "active",
+            Blueprint = new DeploymentBlueprintPayload
+            {
+                Provider = new DeploymentProviderBinding { Id = providerId, Title = title, Order = order },
+                Groups = groups,
+            },
+        };
+        ControlGroupV4 BlueprintGroup(string id) => new() { Id = id, Title = id, Template = "v4.info_row" };
+
+        // Single provider -> one bucket, one provider line/header, one action host.
+        var singleLive = new V4LiveSnapshotView
+        {
+            Providers = new[]
+            {
+                new V4LiveProviderView
+                {
+                    Id = "fan.provider", Title = "Fan Controls", Online = true, Order = 100,
+                    Groups = new[] { Group("fan_preview", "v4.slider_row"), Group("power_preview", "v4.action_tile") },
+                },
+            },
+        };
+        var fanDeploy = Deployment("fan_preview", "fan.provider", "Fan Controls", 100,
+            BlueprintGroup("fan_preview"), BlueprintGroup("power_preview"));
+        IReadOnlyList<DeployedProviderGroup> single =
+            DeployedProviderGrouping.FromLive(singleLive, new[] { fanDeploy });
+        Check(single.Count == 1 && single[0].Entries.Count == 2 &&
+              single[0].Entries[0].GroupId == "fan_preview" && single[0].Entries[1].GroupId == "power_preview",
+            "single provider with two groups renders as one provider bucket in group order");
+        Check(single[0].DeploymentId == "fan_preview",
+            "single provider bucket binds actions to its active deployment id");
+        Check(singleLive.Providers[0].Groups.Count == 2 &&
+              DeployedProviderGrouping.FromLive(singleLive, Array.Empty<HubDeploymentRecord>())[0].Deployment == null,
+            "old Hub without deployment list keeps the live groups but exposes no management action");
+
+        // Multiple providers -> ordered buckets, one matching deployment id each.
+        var multiLive = new V4LiveSnapshotView
+        {
+            Providers = new[]
+            {
+                new V4LiveProviderView
+                {
+                    Id = "night.provider", Title = "Night", Online = false, Order = 200,
+                    Groups = new[] { Group("night_shift", "v4.action_tile") },
+                },
+                new V4LiveProviderView
+                {
+                    Id = "fan.provider", Title = "Fan Controls", Online = true, Order = 100,
+                    Groups = new[] { Group("fan_preview", "v4.slider_row"), Group("fan_extra", "v4.split_tile") },
+                },
+            },
+        };
+        var nightDeploy = Deployment("night_shift", "night.provider", "Night", 200,
+            BlueprintGroup("night_shift"));
+        IReadOnlyList<DeployedProviderGroup> multi =
+            DeployedProviderGrouping.FromLive(multiLive, new[] { nightDeploy, fanDeploy });
+        Check(multi.Count == 2 && multi[0].ProviderId == "fan.provider" && multi[1].ProviderId == "night.provider",
+            "multiple providers are ordered as live providers and become separate buckets");
+        Check(multi[0].Entries.Count == 2 && multi[0].DeploymentId == "fan_preview" &&
+              multi[1].Entries.Count == 1 && multi[1].DeploymentId == "night_shift",
+            "each provider bucket keeps its own active deployment id");
+
+        // Active deployments: one deployment can hold multiple groups; provider
+        // order and blueprint group order stay intact.
+        IReadOnlyList<DeployedProviderRecordGroup> active =
+            DeployedProviderGrouping.ActiveDeploymentsByProvider(new[] { nightDeploy, fanDeploy });
+        Check(active.Count == 2 && active[0].ProviderId == "fan.provider" &&
+              active[0].Groups.Count == 2 && active[0].Groups[0].Id == "fan_preview" &&
+              active[0].Groups[1].Id == "power_preview" && active[1].ProviderId == "night.provider",
+            "multi-group deployment stays one provider bucket and preserves blueprint group order");
+
+        // Source contract: provider line / actions once in bucket header, cards
+        // below render without their own provider line or action host; divider
+        // appears only between buckets (no leading/trailing divider).
+        string renderLive = ExtractMethodBody(page, "private void RenderV4Live(V4LiveSnapshotView live)");
+        Check(renderLive.Contains("for (int i = 0; i < providerGroups.Count; i++)", StringComparison.Ordinal) &&
+              renderLive.Contains("if (i > 0) SaGroupsPanel.Children.Add(V4ReadOnlyRenderer.BuildProviderDivider());", StringComparison.Ordinal) &&
+              Regex.Matches(renderLive, "BuildProviderDivider").Count == 1,
+            "provider dividers appear only between buckets: single provider gets none and there is no trailing divider");
+        Check(Regex.Matches(renderLive, "BuildDeploymentActions\\(").Count == 1 &&
+              renderLive.Contains("if (providerGroup.Deployment is HubDeploymentRecord deployment && deployment.IsActive)", StringComparison.Ordinal) &&
+              renderLive.Contains("actions = BuildDeploymentActions(deployment);", StringComparison.Ordinal) &&
+              renderLive.Contains("V4ReadOnlyRenderer.BuildProviderGroup(providerGroup, actions)", StringComparison.Ordinal),
+            "management actions are built at most once per provider bucket, never per group");
+        string providerGroup = ExtractMethodBody(renderer, "public static FrameworkElement BuildProviderGroup(");
+        Check(providerGroup.Contains("BuildProviderGroupHeader(group, actions)", StringComparison.Ordinal) &&
+              providerGroup.Contains("BuildPreviewEntry(entry, null)", StringComparison.Ordinal) &&
+              !providerGroup.Contains("BuildPreviewEntry(entry, actions)", StringComparison.Ordinal),
+            "provider bucket passes actions only to its header and renders nested group cards without actions");
+        string providerHeader = ExtractMethodBody(renderer, "private static FrameworkElement BuildProviderGroupHeader(");
+        Check(Regex.Matches(providerHeader, "BuildProviderLine\\(").Count == 1 &&
+              providerHeader.Contains("Grid.SetColumn(actions, 1)", StringComparison.Ordinal),
+            "provider line appears once in the bucket header and actions sit at its right");
+        Check(!ExtractMethodBody(renderer, "private static FrameworkElement BuildCardHeader(")
+                  .Contains("BuildProviderLine", StringComparison.Ordinal),
+            "nested group cards no longer repeat the provider line");
+        string providerDivider = ExtractMethodBody(renderer, "public static FrameworkElement BuildProviderDivider(");
+        Check(providerDivider.Contains("Height = 1", StringComparison.Ordinal) &&
+              providerDivider.Contains("DividerStrokeColorDefaultBrush", StringComparison.Ordinal) &&
+              providerDivider.Contains("ThemeBrush", StringComparison.Ordinal),
+            "provider divider is a thin 1-DIP theme-resource line (light/dark aware)");
+        Check(xaml.Contains("x:Name=\"SaGroupsPanel\" Spacing=\"12\"", StringComparison.Ordinal) &&
+              Regex.Matches(xaml, "<Button\\b").Count == 2 &&
+              Regex.Matches(xaml, "Click=\"").Count == 2,
+            "buckets live in the existing stretchable vertical panel with spacing and no new chrome buttons");
+
+        string actionsMethod = ExtractMethodBody(page, "private FrameworkElement BuildDeploymentActions(HubDeploymentRecord deployment)");
+        Check(actionsMethod.Contains("string deploymentId = deployment.DeploymentId;", StringComparison.Ordinal) &&
+              actionsMethod.Contains("BeginRollbackAsync(deploymentId)", StringComparison.Ordinal) &&
+              actionsMethod.Contains("BeginRetireAsync(deploymentId)", StringComparison.Ordinal) &&
+              !actionsMethod.Contains("BeginRollbackAsync(\"\")", StringComparison.Ordinal),
+            "rollback/retire handlers use the provider bucket's matched deploymentId");
+        Check(grouping.Contains("entries.Count == 0", StringComparison.Ordinal) &&
+              renderer.Contains("if (group.Entries.Count == 0)", StringComparison.Ordinal) &&
+              renderer.Contains("BuildProviderEmptyCard(group.Provider)", StringComparison.Ordinal) &&
+              renderer.Contains("L(\"cg_group_empty\")", StringComparison.Ordinal),
+            "empty provider buckets keep the localized empty fallback");
         await Task.CompletedTask;
     }
 
@@ -2060,6 +2200,7 @@ internal static class Program
                  {
                      "src/app-v3/Views/SliderAreaPage.xaml.cs", "src/app-v3/Views/SliderAreaPage.xaml",
                      "src/app-v3/Views/ControlPreviewModel.cs", "src/app-v3/Views/V4ReadOnlyRenderer.cs",
+                     "src/app-v3/Views/DeployedProviderGroupModel.cs",
                      "src/app-v3/Services/HubControlClient.cs", "src/app-v3/Drafting/ApprovedDeploymentComposer.cs",
                  })
         {

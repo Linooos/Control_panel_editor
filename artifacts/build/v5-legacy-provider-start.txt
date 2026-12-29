@@ -1,0 +1,46 @@
+sha256 legacy provider=01FAB60761587EDC8923D7F4F942786BBFD8BB2A0DCEB8295711566FB85DCD43
+wmi legacy provider rv=0 pid=4700
+--- status log ---
+{"ts":"2026-12-29T10:23:16.316313+00:00","kind":"hub_discovered","pid":4700,"catalogVersion":"2026.12.29.1","catalogHash":"10e5e97057042ca6706afbf45f61e79136ee1f859a2738bae24dd68a57cfc08a"}
+{"ts":"2026-12-29T10:23:16.316604+00:00","kind":"row_model","id":"fill-4","template":"flex-fill","items":[["lead","Icon",null],["duty","Slider",160],["boost","Button",null],["reset","Button",null]]}
+{"ts":"2026-12-29T10:23:16.316695+00:00","kind":"row_model","id":"fill-1","template":"flex-fill","items":[["solo","Button",null]]}
+{"ts":"2026-12-29T10:23:16.316748+00:00","kind":"row_model","id":"fixed-1","template":"inline-slider","items":[["lead","Icon",null],["main","Slider","fill"],["detail","Text",null]]}
+{"ts":"2026-12-29T10:23:16.330048+00:00","kind":"published","provider":"local.flexfill.v2","title":"Flex Fill v2","order":30,"leaseEpoch":1,"layoutRevision":1,"stateRev":0,"responseKeys":["acceptedRows","acceptedTiles","layoutRevision","leaseEpoch","leaseTtlSec","ok","provider","revision","stateRev"]}
+--- events log ---
+--- processes ---
+6584 ShellHost.exe ppid=3768 start=18:21:50 cmd="C:\Windows\System32\ShellHost.exe"
+7116 WinControlBar.Hub.exe ppid=3300 start=18:22:10 cmd="C:\Program Files\WinControlBar\WinControlBar.Hub.exe" --background --legacy-provider-publish
+4700 pythonw.exe ppid=3300 start=18:23:16 cmd="C:\WCB\python\pythonw.exe" C:\WCB\legacy_flexfill_provider.py
+--- hook log tail ---
+[18:20:24.918] v4_rows_mounted sections=2 groups=3 items=11 pending=0 insertRow=1 hostW=358.000000 theme=1
+[18:20:24.918] v4_activity_mount mode=overlay
+[18:22:11.087] WinControlBar.Hook v2 (renderer-v2/proto2) attached! PID=6584 epoch=1
+[18:22:11.087] v2_catalog_loaded schemaVersion=2 catalogVersion=2026.12.29.1 catalogHash=10e5e97057042ca6706afbf45f61e79136ee1f859a2738bae24dd68a57cfc08a file=C:\Program Files\WinControlBar\renderer\catalog.json
+[18:22:11.087] v2 Hook catalog gate=ok catalogVersion=2026.12.29.1 catalogHash=10e5e97057042ca6706afbf45f61e79136ee1f859a2738bae24dd68a57cfc08a
+[18:22:11.087] AdviseVisualTreeChange OK
+[18:22:11.090] Subclassed ControlCenterWindow (rcMonitor mode, topInset=0, y=0->0)
+[18:22:11.090] v2_bridge_starting proto=2 schemaVersion=2 catalogVersion=2026.12.29.1 catalogHash=10e5e97057042ca6706afbf45f61e79136ee1f859a2738bae24dd68a57cfc08a bridgeConfig=C:\Users\pc\AppData\Local\WinControlBarDeck\v2\bridge.json epoch=1
+[18:22:11.090] v2_bridge_started
+[18:22:11.090] v4_poller_started bridgeConfig=C:\Users\pc\AppData\Local\WinControlBarDeck\v2\bridge.json
+[18:22:11.090] v4_renderer_started
+[18:22:12.067] v2_bridge_authenticated
+[18:22:13.156] v4_poll_error code=winhttp_send
+[18:22:13.230] v4_poll_connected seq=0 providers=2 groups=3 items=11 pending=0 linkGen=1 truncated=0
+[18:22:32.960] v2 UI timer started (33ms)
+[18:22:32.960] v4 UI timer started (120ms)
+[18:22:33.084] Captured original ItemsSource (6 items)
+[18:22:33.084] Applied unified slot order: native=5 custom=2 knownMeta=6
+[18:22:33.087] Stripped inner ScrollViewer from RootGridView via bare ItemsPresenter template
+[18:22:33.087] Wrapped RootGridView in clean outer ScrollViewer
+[18:22:33.109] OuterScrollMetrics: tiles=7 rows=3/3 extH=288.0 vpH=288.0 contentH=288.0 innerSv=0 fits1=1
+[18:22:33.109] custom_tiles_built theme=light count=2
+[18:22:33.109] FooterButtons placed at leftOffset=8.0 (count=1)
+[18:22:33.122] v2_bridge_status state=3 linkUp=1 attempts=2 authenticated=1 snapshots=1 lastError=
+[18:22:33.127] v4_host_ready sgRow=1 width=358.000000 contentLeft=17.000000 contentWidth=324.000000 sgX=0.000000 sgW=358.000000 sliderX=56.000000 sliderW=244.000000 gvX=17.000000 gvW=324.000000 geometry=root_grid_view
+[18:22:33.128] v4_rows_mounted sections=2 groups=3 items=11 pending=0 insertRow=1 hostW=358.000000 theme=1
+[18:22:33.128] v4_activity_mount mode=overlay
+[18:23:16.331] v4_unmounted_legacy_priority
+[18:23:16.331] v2_l1_fallback_attached rows=3 insertRow=1
+[18:23:16.331] v2_rows_built rows=3 hostW=358.000000 frameHeight=42.000000 nativeStyle=1 nativeSample=1 palette=engineering_placeholder
+
+--- guest exit=0 dur=4342ms timedout=False truncated=False ---

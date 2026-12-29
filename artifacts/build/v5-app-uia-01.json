@@ -1,0 +1,23 @@
+﻿{
+  "isError": false,
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"ok\":false,\"exit_code\":1,\"signal\":null,\"stdout\":\"app pid=5496 hwnd=590008\\r\\nuia win: name='WinControlBar' class=WinUIDesktopWin32WindowClass rect=218,53,1040,720\\r\\ndescendants=67\\r\\n001 Pane | name=Non Client Input Sink Window | aid= | rect=226,53 1024x32\\r\\n002 Pane | name=AppWindow Custom Title Bar | aid= | rect=1112,53 138x32\\r\\n003 Button | name=Minimize | aid=Minimize | rect=1112,53 46x32\\r\\n004 Button | name=Maximize | aid=Maximize | rect=1158,53 46x32\\r\\n005 Button | name=Close | aid=Close | rect=1204,53 46x32\\r\\n006 Image | name= | aid=TitleBarIcon | rect=240,68 18x18\\r\\n007 Text | name=WinControlBar | aid= | rect=266,67 94x19\\r\\n008 Text | name=适用于24H2-26H2 | aid=TitleBadgeText | rect=374,69 89x15\\r\\n009 Custom | name= | aid=NavView | rect=226,98 1024x667\\r\\n010 Button | name=关闭导航 | aid=TogglePaneButton | rect=230,104 40x36\\r\\n\",\"stderr\":\"无法将值“∞”转换为类型“System.Int32”。错误:“值对于 Int32 太大或太小。”\\r\\n\",\"timed_out\":false,\"duration_ms\":273,\"truncated\":false,\"output_limit_chars\":480000,\"powershell_version\":\"5.1.26100.9168\",\"powershell_edition\":\"Desktop\"}"
+    }
+  ],
+  "structuredContent": {
+    "ok": false,
+    "exit_code": 1,
+    "signal": null,
+    "stdout": "app pid=5496 hwnd=590008\r\nuia win: name='WinControlBar' class=WinUIDesktopWin32WindowClass rect=218,53,1040,720\r\ndescendants=67\r\n001 Pane | name=Non Client Input Sink Window | aid= | rect=226,53 1024x32\r\n002 Pane | name=AppWindow Custom Title Bar | aid= | rect=1112,53 138x32\r\n003 Button | name=Minimize | aid=Minimize | rect=1112,53 46x32\r\n004 Button | name=Maximize | aid=Maximize | rect=1158,53 46x32\r\n005 Button | name=Close | aid=Close | rect=1204,53 46x32\r\n006 Image | name= | aid=TitleBarIcon | rect=240,68 18x18\r\n007 Text | name=WinControlBar | aid= | rect=266,67 94x19\r\n008 Text | name=适用于24H2-26H2 | aid=TitleBadgeText | rect=374,69 89x15\r\n009 Custom | name= | aid=NavView | rect=226,98 1024x667\r\n010 Button | name=关闭导航 | aid=TogglePaneButton | rect=230,104 40x36\r\n",
+    "stderr": "无法将值“∞”转换为类型“System.Int32”。错误:“值对于 Int32 太大或太小。”\r\n",
+    "timed_out": false,
+    "duration_ms": 273,
+    "truncated": false,
+    "output_limit_chars": 480000,
+    "powershell_version": "5.1.26100.9168",
+    "powershell_edition": "Desktop"
+  }
+}
+

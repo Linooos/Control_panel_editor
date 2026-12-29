@@ -17,6 +17,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -420,6 +423,8 @@ static void TestPendingAnimationHelpers() {
     using wcbv4::detail::WaitMarkTextForPhaseForTest;
     using wcbv4::detail::WaitPhaseForTickForTest;
 
+    // These pure helpers now drive the single host-owned global activity
+    // badge; controls render no waiting marker of their own.
     // Phase advances every 300 ms and cycles 0,1,2,0.
     CHECK(WaitPhaseForTickForTest(0) == 0);
     CHECK(WaitPhaseForTickForTest(299) == 0);
@@ -608,6 +613,60 @@ static void TestThemeContrast() {
     CHECK(light.border_checked.a != dark.border_checked.a);
 }
 
+static std::string ReadRepoSourceNear(const char* relative) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    std::vector<fs::path> starts;
+    starts.push_back(fs::path(__FILE__).parent_path());
+    starts.push_back(fs::current_path(ec));
+    for (const auto& start : starts) {
+        fs::path dir = start;
+        for (int i = 0; i < 8 && !dir.empty(); ++i) {
+            const fs::path candidate = dir / relative;
+            std::ifstream in(candidate, std::ios::binary);
+            if (in) {
+                return std::string(std::istreambuf_iterator<char>(in),
+                                   std::istreambuf_iterator<char>());
+            }
+            const fs::path parent = dir.parent_path();
+            if (parent == dir) break;
+            dir = parent;
+        }
+    }
+    return {};
+}
+
+static void TestNoPerControlWaitMarkers() {
+    // Source-level lock: interaction controls keep a stable layout while
+    // pending. No waiting dots/marker, no dedicated ring column and no
+    // per-control wait phase updates may exist in the primitive implementation.
+    const std::string src =
+        ReadRepoSourceNear("src/renderer-v2/Hook/deck_primitives_v4.cpp");
+    if (src.empty()) {
+        std::printf("SKIP source assertion: deck_primitives_v4.cpp not found\n");
+        return;
+    }
+    CHECK(src.find("MakeWaitMark") == std::string::npos);
+    CHECK(src.find("m_ring") == std::string::npos);
+    CHECK(src.find("m_mainRing") == std::string::npos);
+    CHECK(src.find("m_moreRing") == std::string::npos);
+    CHECK(src.find("m_wait_phase") == std::string::npos);
+    CHECK(src.find("set_wait_phase") == std::string::npos);
+    CHECK(src.find("ringCol") == std::string::npos);
+    CHECK(src.find("waiting ?") == std::string::npos);
+
+    const std::string renderer =
+        ReadRepoSourceNear("src/renderer-v2/Hook/deck_v4_renderer.cpp");
+    if (!renderer.empty()) {
+        CHECK(renderer.find("set_wait_phase") == std::string::npos);
+        CHECK(renderer.find("WinControlBar_V4GlobalActivity") != std::string::npos);
+        CHECK(renderer.find("WinControlBar_V4ActivityOverlay") != std::string::npos);
+        // Row transaction height is counted by provider sections (top-level rows).
+        CHECK(renderer.find("sections.size()") != std::string::npos);
+        CHECK(renderer.find("TemplateFrameForV4") != std::string::npos);
+    }
+}
+
 int main() {
     TestButtons();
     TestIconText();
@@ -618,6 +677,7 @@ int main() {
     TestCustomTileThemePalette();
     TestIds();
     TestPendingAnimationHelpers();
+    TestNoPerControlWaitMarkers();
     TestThemeContrast();
     std::printf("%lld checks, %d failures\n", g_checks, g_fails);
     return g_fails == 0 ? 0 : 1;

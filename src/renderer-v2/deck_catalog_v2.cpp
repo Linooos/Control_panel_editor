@@ -816,12 +816,51 @@ private:
         return Fail("catalog_invalid_kind", kp, kindv->offset, "template kind must be \"fixed\" or \"flex\"");
     }
 
+    bool ValidateFrame(const JValue& obj, const std::string& templatePath, CatalogFrame& out) {
+        const std::string fp = FieldPath(templatePath, "frame");
+        if (obj.kind != JValue::Object) {
+            return Fail("catalog_invalid_type", fp, obj.offset, "frame must be an object");
+        }
+        const JValue* mv = Need(obj, fp, "mode");
+        if (!mv) return false;
+        const std::string mp = FieldPath(fp, "mode");
+        if (mv->kind != JValue::String) {
+            return Fail("catalog_invalid_type", mp, mv->offset, "frame mode must be a string");
+        }
+        if (mv->text != "row") {
+            return Fail("catalog_invalid_frame", mp, mv->offset, "unsupported frame mode");
+        }
+        if (!Closed(obj, fp, { "mode", "heightDip" })) return false;
+        const JValue* hv = Need(obj, fp, "heightDip");
+        if (!hv) return false;
+        const std::string hp = FieldPath(fp, "heightDip");
+        if (hv->kind != JValue::Number) {
+            return Fail("catalog_invalid_type", hp, hv->offset, "frame heightDip must be integer DIP");
+        }
+        int64_t height = 0;
+        const IntToken r = ParseIntToken(*hv, height);
+        if (r == IntToken::NotInteger) {
+            return Fail("catalog_invalid_type", hp, hv->offset,
+                        "frame heightDip must be integer DIP (no fraction or exponent)");
+        }
+        if (r == IntToken::OutOfRange || height < kCatalogV2MinFrameHeightDip ||
+            height > kCatalogV2MaxFrameHeightDip) {
+            return Fail("catalog_invalid_frame", hp, hv->offset, "frame heightDip outside allowed range");
+        }
+        out.mode = CatalogFrameMode::Row;
+        out.heightDip = static_cast<int>(height);
+        return true;
+    }
+
     bool ValidateFixed(const std::string& id, const JValue& obj, const std::string& p,
                        const std::vector<CatalogPrimitive>& prims, CatalogTemplate& out) {
         (void)id;
-        if (!Closed(obj, p, { "kind", "row" })) return false;
+        if (!Closed(obj, p, { "kind", "frame", "row" })) return false;
         const JValue* row = Need(obj, p, "row");
         if (!row) return false;
+        const JValue* fv = Need(obj, p, "frame");
+        if (!fv) return false;
+        if (!ValidateFrame(*fv, p, out.frame)) return false;
         const std::string rp = FieldPath(p, "row");
         if (row->kind != JValue::Array) return Fail("catalog_invalid_type", rp, row->offset, "row must be an array");
         if (row->arr.empty()) return Fail("catalog_invalid_limits", rp, row->offset, "row must not be empty");
@@ -901,12 +940,29 @@ private:
     }
 
     bool ValidateFlex(const JValue& obj, const std::string& p, const std::vector<CatalogPrimitive>& prims, CatalogTemplate& out) {
-        if (!Closed(obj, p, { "kind", "allowed", "limits" })) return false;
+        if (!Closed(obj, p, { "kind", "justify", "frame", "allowed", "limits" })) return false;
 
+        const JValue* jv = Need(obj, p, "justify");
+        if (!jv) return false;
+        const JValue* fv = Need(obj, p, "frame");
+        if (!fv) return false;
         const JValue* av = Need(obj, p, "allowed");
         if (!av) return false;
         const JValue* lv = Need(obj, p, "limits");
         if (!lv) return false;
+        const std::string jp = FieldPath(p, "justify");
+        if (jv->kind != JValue::String) {
+            return Fail("catalog_invalid_type", jp, jv->offset, "justify must be a string");
+        }
+        if (jv->text == "start") {
+            out.justify = CatalogFlexJustify::Start;
+        } else if (jv->text == "space-between") {
+            out.justify = CatalogFlexJustify::SpaceBetween;
+        } else {
+            return Fail("catalog_invalid_justify", jp, jv->offset,
+                        "justify must be \"start\" or \"space-between\"");
+        }
+        if (!ValidateFrame(*fv, p, out.frame)) return false;
         const std::string ap = FieldPath(p, "allowed");
         if (av->kind != JValue::Array) return Fail("catalog_invalid_type", ap, av->offset, "allowed must be an array");
         if (av->arr.empty()) return Fail("catalog_invalid_limits", ap, av->offset, "allowed must not be empty");

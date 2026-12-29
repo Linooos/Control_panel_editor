@@ -79,12 +79,46 @@
 // Rows
 // ----
 // Rows are emitted in snapshot.rows order and each row's items in
-// snapshot.items order. A template selects no layout algorithm here: both
-// catalog template kinds are single unbounded horizontal lines. There is no
-// wrap, vertical stack, nesting, stretching, or custom template geometry.
-// catalog.templates is consulted to reject an undeclared template id, and
-// catalog.primitives supplies slider preset bounds. Full proto2/template
-// conformance remains the parser/Hub responsibility.
+// snapshot.items order. Every legacy v2 template declares a template-owned
+// row frame (catalog frame {mode:"row", heightDip}); the planner copies its
+// fixed height to V2RowLayout.frameHeightDip. There is no wrap, vertical
+// stack, nesting, stretching, or custom template geometry. catalog.templates
+// is consulted for the template kind/justify/frame and to reject an
+// undeclared template id; catalog.primitives supplies slider preset bounds.
+// Full proto2/template conformance remains the parser/Hub responsibility.
+//
+// Horizontal geometry by template:
+//   fixed inline-slider   legacy rule (unchanged): fixed 8-gap style
+//                         horizontalGapDip between items; a fill slider
+//                         absorbs residual width; an exact fixed fit is
+//                         allowed. Fixed templates are NOT subject to the
+//                         stricter flex room rule below.
+//   flex justify "start"  left aligned, fixed horizontalGapDip between each
+//                         adjacent pair. Strict room rule: fixed widths +
+//                         gaps + (when present) fill slider minimum must be
+//                         strictly less than available width; equality or
+//                         overflow rejects the row with row_no_room. A fill
+//                         slider still takes residual width up to its maximum
+//                         (so totalWidthDip may equal available width after
+//                         the strict minimum check passed).
+//   flex justify
+//   "space-between"       all sliders must use a fixed integer DIP length. A
+//                         fill slider rejects the row with the explicit
+//                         diagnostic row_fill_slider_not_allowed (never
+//                         treated as zero/minimum). With S = sum of item
+//                         widths, S >= available rejects the row with
+//                         row_no_room (positive slack required). For n > 1:
+//                         first item flush left, last flush right, and each
+//                         of the n-1 blanks is (available - S)/(n-1); no
+//                         additional 8 DIP gap is added. For n == 1: left and
+//                         right insets are each (available - w0)/2 (centered).
+//
+// Geometry fields: every planned item carries xDip (left edge within the row
+// content box) and widthDip. V2RowLayout carries frameHeightDip, justify,
+// leadingInsetDip, uniform gapDip between adjacent items (0 when n == 1),
+// trailingInsetDip, totalWidthDip (sum of widths and inter-item gaps), and
+// remainingWidthDip = available - totalWidthDip. leadingInsetDip +
+// totalWidthDip + trailingInsetDip == available on every emitted row.
 //
 // For each snapshot item (slot, primitive, kernel), the planned primitive is:
 //
@@ -103,6 +137,8 @@
 //                 explicit hard floor textMinDip still fits. No rounding is
 //                 applied other than floor() for U. lengthWasFill = false.
 //   slider        item.slider.length.fill == true:
+//                     In a flex "space-between" template this is rejected at
+//                     the row level with row_fill_slider_not_allowed.
 //                     width = remaining after all other widths and all gaps,
 //                     clamped to the intersection of [sliderMinDip,
 //                     sliderMaxDip], the catalog preset [minDip,maxDip], and
@@ -130,11 +166,15 @@
 // slider, its width absorbs the remaining space up to its upper bound.
 //
 // If any width/gap sum overflows the finite double range, or the final
-// non-negative total exceeds rowAvailableWidthDip, the row is not emitted.
+// non-negative total exceeds rowAvailableWidthDip, the row is not emitted
+// (row_no_room). For strict flex templates equality is also rejected as
+// documented above.
 // Every unplaceable row (insufficient room, empty fill-slider feasible range
 // caused by caller metrics vs. catalog preset, or arithmetic overflow) is
 // listed once in out.diagnostics as
 //     V2LayoutDiagnostic{"row_no_room", provider, row}
+// or V2LayoutDiagnostic{"row_fill_slider_not_allowed", provider, row} for a
+// fill slider in a flex space-between row.
 // and omitted from out.rows. This is a per-row, non-fatal outcome: the call
 // returns true with out.ok == true and other rows are still planned.
 //
@@ -248,6 +288,8 @@ struct V2MeasuredWidth {
 // Keyed by (provider,row,slot). An empty vector means no slot was measured.
 using V2MeasuredWidths = std::vector<V2MeasuredWidth>;
 
+enum class V2RowJustify : uint8_t { Start = 0, SpaceBetween = 1 };
+
 struct V2PlannedPrimitive {
     std::string slot;
     std::string primitive;
@@ -259,6 +301,8 @@ struct V2PlannedPrimitive {
     bool enabled = true;
     // Allocated horizontal size in DIP. Non-negative and finite on success.
     double widthDip = 0.0;
+    // Left edge within the row content box (0 is the row's left edge).
+    double xDip = 0.0;
     // True only for a slider primitive whose resolved length is "fill".
     bool lengthWasFill = false;
 };
@@ -270,13 +314,21 @@ struct V2RowLayout {
     int64_t layoutRev = 0;
     int64_t leaseEpoch = 0;
     bool online = false;
+    // Template-owned row frame (catalog frame.mode == "row").
+    double frameHeightDip = 0.0;
+    V2RowJustify justify = V2RowJustify::Start;
     // Row-level availability gate; equals online for proto2. A disabled
     // primitive is represented in its own `enabled` flag.
     bool effectiveEnabled = false;
     // Sum of item widths and all inter-item gaps. Always <= available width.
     double totalWidthDip = 0.0;
-    // available - totalWidthDip; trailing whitespace for the left-aligned row.
+    // available - totalWidthDip.
     double remainingWidthDip = 0.0;
+    // Whitespace before the first item and after the last item.
+    double leadingInsetDip = 0.0;
+    double trailingInsetDip = 0.0;
+    // Uniform gap between adjacent items; 0 when there is one item.
+    double gapDip = 0.0;
     std::vector<V2PlannedPrimitive> items; // snapshot item order preserved
 };
 
@@ -303,7 +355,10 @@ struct V2TileLayout {
 };
 
 struct V2LayoutDiagnostic {
-    // "row_no_room": row omitted from out.rows. "tile_no_room": tile omitted
+    // "row_no_room": row omitted from out.rows.
+    // "row_fill_slider_not_allowed": flex space-between row containing a fill
+    // slider, omitted from out.rows.
+    // "tile_no_room": tile omitted
     // from out.tiles (provider=tile.provider, row=tile.id because it is a
     // tile-scoped diagnostic). Both are non-fatal and other items remain.
     std::string code;

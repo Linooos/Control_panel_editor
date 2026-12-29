@@ -228,9 +228,23 @@ bool PlanCore(const CatalogSnapshot& catalog, const V2Snapshot& snapshot,
         const V2SnapshotRow& row = snapshot.rows[ri];
         const std::string rowPath = IndexedPath("$.rows", ri);
 
-        if (catalog.FindTemplate(row.templateId) == nullptr) {
+        const CatalogTemplate* tmpl = catalog.FindTemplate(row.templateId);
+        if (tmpl == nullptr) {
             return Fail(e, "invalid_snapshot", rowPath + ".template",
                         "row template is not declared by the catalog");
+        }
+        if (tmpl->frame.mode != CatalogFrameMode::Row ||
+            tmpl->frame.heightDip < kCatalogV2MinFrameHeightDip ||
+            tmpl->frame.heightDip > kCatalogV2MaxFrameHeightDip) {
+            return Fail(e, "invalid_catalog", "$.catalog.templates",
+                        "catalog template does not declare a valid row frame");
+        }
+        const bool isFlex = tmpl->kind == CatalogTemplateKind::Flex;
+        const bool flexStart = isFlex && tmpl->justify == CatalogFlexJustify::Start;
+        const bool flexSpaceBetween = isFlex && tmpl->justify == CatalogFlexJustify::SpaceBetween;
+        if (isFlex && !flexStart && !flexSpaceBetween) {
+            return Fail(e, "invalid_catalog", "$.catalog.templates",
+                        "catalog flex template has an unknown justify value");
         }
         if (row.items.empty() ||
             row.items.size() > static_cast<size_t>(kCatalogV2MaxItemsPerRow)) {
@@ -253,9 +267,11 @@ bool PlanCore(const CatalogSnapshot& catalog, const V2Snapshot& snapshot,
 
         constexpr size_t kNoFill = static_cast<size_t>(-1);
         size_t fillIndex = kNoFill;
+        size_t fillSliderCount = 0;
         double fillMin = 0.0;
         double fillMax = 0.0;
         bool rowNoRoom = false;
+        bool rowFillSliderRejected = false;
 
         for (size_t j = 0; j < row.items.size(); ++j) {
             const V2SnapshotItem& item = row.items[j];
@@ -311,9 +327,18 @@ bool PlanCore(const CatalogSnapshot& catalog, const V2Snapshot& snapshot,
                     if (!ResolvePresetBounds(prim->length, presetLo, presetHi, e)) return false;
 
                     if (item.slider.length.fill) {
-                        if (fillIndex != kNoFill) {
+                        if (fillSliderCount != 0) {
                             return Fail(e, "invalid_snapshot", itemPath + ".length",
                                         "at most one fill slider is allowed per row");
+                        }
+                        ++fillSliderCount;
+                        if (flexSpaceBetween) {
+                            // flex-fill requires fixed DIP slider lengths. Reject
+                            // the row explicitly instead of treating fill as 0/min.
+                            rowFillSliderRejected = true;
+                            p.lengthWasFill = true;
+                            width = 0.0;
+                            break;
                         }
                         fillIndex = j;
                         fillMin = std::max(static_cast<double>(metrics.sliderMinDip), presetLo);
@@ -343,44 +368,134 @@ bool PlanCore(const CatalogSnapshot& catalog, const V2Snapshot& snapshot,
             widths.push_back(width);
         }
 
-        auto skipRow = [&]() {
+        auto skipRow = [&](const char* code) {
             V2LayoutDiagnostic d;
-            d.code = "row_no_room";
+            d.code = code;
             d.provider = row.provider;
             d.row = row.id;
             staged.diagnostics.push_back(std::move(d));
         };
 
+        if (rowFillSliderRejected) {
+            skipRow("row_fill_slider_not_allowed");
+            continue;
+        }
         if (rowNoRoom) {
-            skipRow();
+            skipRow("row_no_room");
             continue;
         }
 
         double total = 0.0;
-        if (fillIndex == kNoFill) {
-            // No flex item: everything is fixed/auto and stays left aligned.
-            if (!OrderedTotal(widths, gap, total) || total > available) {
-                skipRow();
+        double leadingInset = 0.0;
+        double gapOut = 0.0;
+        double trailingInset = 0.0;
+        if (flexSpaceBetween) {
+            // All widths are fixed/auto (fill sliders were rejected above).
+            double sum = 0.0;
+            if (!OrderedTotal(widths, 0.0, sum) || !std::isfinite(sum) || sum < 0.0 ||
+                !(sum < available)) {
+                skipRow("row_no_room");
                 continue;
             }
+            const double slack = available - sum;
+            if (!std::isfinite(slack) || !(slack > 0.0)) {
+                skipRow("row_no_room");
+                continue;
+            }
+            if (planned.size() == 1u) {
+                leadingInset = slack * 0.5;
+                gapOut = 0.0;
+                total = sum;
+                trailingInset = slack - leadingInset;
+                if (!std::isfinite(leadingInset) || !std::isfinite(trailingInset) ||
+                    leadingInset < 0.0 || trailingInset < 0.0) {
+                    skipRow("row_no_room");
+                    continue;
+                }
+            } else {
+                const int gapCount = static_cast<int>(planned.size()) - 1;
+                double distributedGap = slack / static_cast<double>(gapCount);
+                if (!std::isfinite(distributedGap) || distributedGap < 0.0) {
+                    skipRow("row_no_room");
+                    continue;
+                }
+                // Rounding can make sum(widths) + gaps*gap exceed available by
+                // an ulp; shave the distributed gap just enough to stay within
+                // the exact budget (never negative, never changing item widths).
+                bool settled = false;
+                double candidate = 0.0;
+                for (int guard = 0; guard < 64; ++guard) {
+                    if (!OrderedTotal(widths, distributedGap, candidate) ||
+                        !std::isfinite(candidate)) {
+                        break;
+                    }
+                    if (candidate <= available) {
+                        total = candidate;
+                        settled = true;
+                        break;
+                    }
+                    const double next = std::nextafter(distributedGap, 0.0);
+                    if (!(next >= 0.0)) break;
+                    distributedGap = next;
+                }
+                if (!settled) {
+                    skipRow("row_no_room");
+                    continue;
+                }
+                leadingInset = 0.0;
+                gapOut = distributedGap;
+                trailingInset = available - total;
+                if (!std::isfinite(trailingInset) || trailingInset < 0.0) {
+                    skipRow("row_no_room");
+                    continue;
+                }
+            }
+        } else if (fillIndex == kNoFill) {
+            // Fixed template or flex-left without a fill slider: left aligned,
+            // every adjacent pair separated by the caller-injected gap.
+            if (!OrderedTotal(widths, gap, total) || !std::isfinite(total) || total < 0.0 ||
+                total > available) {
+                skipRow("row_no_room");
+                continue;
+            }
+            if (flexStart && !(total < available)) {
+                // Strict flex rule: exact fit has no room and is rejected.
+                skipRow("row_no_room");
+                continue;
+            }
+            leadingInset = 0.0;
+            gapOut = planned.size() > 1u ? gap : 0.0;
+            trailingInset = available - total;
         } else {
+            // Fixed template or flex-left with one fill slider.
             if (fillMin > fillMax) {
                 // Caller metrics and catalog preset narrow the slider range to
                 // an empty intersection: no non-negative width can satisfy both.
-                skipRow();
+                skipRow("row_no_room");
                 continue;
             }
 
             // widths[fillIndex] is still zero here, so this is all other
             // primitive widths plus every inter-item gap, in visual order.
             double sumOther = 0.0;
-            if (!OrderedTotal(widths, gap, sumOther) || sumOther > available) {
-                skipRow();
+            if (!OrderedTotal(widths, gap, sumOther) || !std::isfinite(sumOther) ||
+                sumOther < 0.0 || sumOther > available) {
+                skipRow("row_no_room");
                 continue;
             }
+            if (flexStart) {
+                // Fixed widths + gaps + fill minimum must be strictly less than
+                // available width; exact equality is rejected.
+                const double minRequired = sumOther + fillMin;
+                if (!std::isfinite(minRequired) || !(minRequired < available)) {
+                    skipRow("row_no_room");
+                    continue;
+                }
+            }
             const double residual = available - sumOther;
-            if (!std::isfinite(residual) || residual < fillMin) {
-                skipRow();
+            if (!std::isfinite(residual) || residual < fillMin ||
+                (flexStart && !(residual > fillMin))) {
+                skipRow("row_no_room");
                 continue;
             }
 
@@ -404,15 +519,20 @@ bool PlanCore(const CatalogSnapshot& catalog, const V2Snapshot& snapshot,
                 widths[fillIndex] = next;
             }
             if (!settled) {
-                skipRow();
+                skipRow("row_no_room");
                 continue;
             }
+            leadingInset = 0.0;
+            gapOut = planned.size() > 1u ? gap : 0.0;
+            trailingInset = available - total;
         }
 
-        if (!std::isfinite(total) || total < 0.0 || total > available) {
-            skipRow();
+        if (!std::isfinite(total) || total < 0.0 || total > available ||
+            !std::isfinite(trailingInset) || trailingInset < 0.0) {
+            skipRow("row_no_room");
             continue;
         }
+        double x = leadingInset;
         for (size_t j = 0; j < planned.size(); ++j) {
             if (!std::isfinite(widths[j]) || widths[j] < 0.0) {
                 // Defensive: all width sources were validated above.
@@ -420,6 +540,15 @@ bool PlanCore(const CatalogSnapshot& catalog, const V2Snapshot& snapshot,
                             "computed a non-finite or negative primitive width");
             }
             planned[j].widthDip = widths[j];
+            planned[j].xDip = x;
+            if (j + 1u < planned.size()) {
+                const double nextX = x + widths[j] + gapOut;
+                if (!std::isfinite(nextX)) {
+                    return Fail(e, "layout_internal_error", "$.layout",
+                                "computed a non-finite primitive position");
+                }
+                x = nextX;
+            }
         }
 
         V2RowLayout rl;
@@ -429,9 +558,14 @@ bool PlanCore(const CatalogSnapshot& catalog, const V2Snapshot& snapshot,
         rl.layoutRev = row.layoutRev;
         rl.leaseEpoch = row.leaseEpoch;
         rl.online = row.online;
+        rl.frameHeightDip = static_cast<double>(tmpl->frame.heightDip);
+        rl.justify = flexSpaceBetween ? V2RowJustify::SpaceBetween : V2RowJustify::Start;
         rl.effectiveEnabled = row.online; // row-level gate; items carry their own enabled
         rl.totalWidthDip = total;
         rl.remainingWidthDip = available - total;
+        rl.leadingInsetDip = leadingInset;
+        rl.trailingInsetDip = trailingInset;
+        rl.gapDip = gapOut;
         rl.items = std::move(planned);
         staged.rows.push_back(std::move(rl));
     }

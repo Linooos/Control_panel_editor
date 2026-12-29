@@ -108,7 +108,10 @@ public sealed class LegacyCatalogSnapshot
                         so.Add("length", slot.Length!.DeepClone());
                     row.Add(so);
                 }
-                tpl = new LObject().Add("kind", "fixed").Add("row", row);
+                tpl = new LObject()
+                    .Add("kind", "fixed")
+                    .Add("frame", fixedTemplate.Frame.ToJson())
+                    .Add("row", row);
             }
             else if (kv.Value is LegacyFlexTemplate flexTemplate)
             {
@@ -120,7 +123,12 @@ public sealed class LegacyCatalogSnapshot
                     .Add("maxItems", flexTemplate.MaxItems)
                     .Add("maxSlider", flexTemplate.MaxSlider)
                     .Add("maxButtons", flexTemplate.MaxButtons);
-                tpl = new LObject().Add("kind", "flex").Add("allowed", allowed).Add("limits", limits);
+                tpl = new LObject()
+                    .Add("kind", "flex")
+                    .Add("justify", flexTemplate.Justify)
+                    .Add("frame", flexTemplate.Frame.ToJson())
+                    .Add("allowed", allowed)
+                    .Add("limits", limits);
             }
             else
             {
@@ -178,12 +186,31 @@ internal sealed class LegacyPrimitive
 
 internal abstract class LegacyTemplate
 {
-    protected LegacyTemplate(string kind)
+    protected LegacyTemplate(string kind, LegacyFrameConfig frame)
     {
         Kind = kind;
+        Frame = frame;
     }
 
     public string Kind { get; }
+    public LegacyFrameConfig Frame { get; }
+}
+
+internal sealed class LegacyFrameConfig
+{
+    public LegacyFrameConfig(string mode, long heightDip)
+    {
+        Mode = mode;
+        HeightDip = heightDip;
+    }
+
+    public string Mode { get; }
+    public long HeightDip { get; }
+
+    public LObject ToJson() =>
+        new LObject()
+            .Add("mode", Mode)
+            .Add("heightDip", HeightDip);
 }
 
 internal sealed class LegacyFixedSlot
@@ -206,7 +233,7 @@ internal sealed class LegacyFixedSlot
 
 internal sealed class LegacyFixedTemplate : LegacyTemplate
 {
-    public LegacyFixedTemplate(List<LegacyFixedSlot> row) : base("fixed")
+    public LegacyFixedTemplate(LegacyFrameConfig frame, List<LegacyFixedSlot> row) : base("fixed", frame)
     {
         Row = row;
     }
@@ -216,9 +243,17 @@ internal sealed class LegacyFixedTemplate : LegacyTemplate
 
 internal sealed class LegacyFlexTemplate : LegacyTemplate
 {
-    public LegacyFlexTemplate(List<string> allowed, long minItems, long maxItems, long maxSlider, long maxButtons)
-        : base("flex")
+    public LegacyFlexTemplate(
+        string justify,
+        LegacyFrameConfig frame,
+        List<string> allowed,
+        long minItems,
+        long maxItems,
+        long maxSlider,
+        long maxButtons)
+        : base("flex", frame)
     {
+        Justify = justify;
         Allowed = allowed;
         MinItems = minItems;
         MaxItems = maxItems;
@@ -226,6 +261,7 @@ internal sealed class LegacyFlexTemplate : LegacyTemplate
         MaxButtons = maxButtons;
     }
 
+    public string Justify { get; }
     public List<string> Allowed { get; }
     public long MinItems { get; }
     public long MaxItems { get; }
@@ -278,6 +314,8 @@ internal static class Constants
     public const int KernelFlexMaxSlider = 1;
     public const int KernelFlexMaxButtons = 2;
     public const int KernelFlexMinItems = 1;
+    public const int MinFrameHeightDip = 1;
+    public const int MaxFrameHeightDip = 512;
 
     public static readonly string[] KernelNames = ["icon", "slider", "text.detail", "button.icon"];
     public static readonly string[] TileKinds = ["action", "toggle", "toggle-split"];
@@ -661,7 +699,7 @@ public static class LegacyCatalogLoader
         List<KeyValuePair<string, LegacyPrimitive>> primitives,
         string hash)
     {
-        string[] allowed = ["kind", "row"];
+        string[] allowed = ["kind", "frame", "row"];
         foreach (KeyValuePair<string, LJson> kv in desc.Properties)
         {
             if (!allowed.Contains(kv.Key))
@@ -669,6 +707,9 @@ public static class LegacyCatalogLoader
         }
         if (!desc.TryGetValue("row", out LJson? rowNode))
             throw new LegacyCatalogException("catalog_missing_field", JsonPath(path, "row"), "missing required field");
+        if (!desc.TryGetValue("frame", out LJson? frameNode))
+            throw new LegacyCatalogException("catalog_missing_field", JsonPath(path, "frame"), "missing required field");
+        LegacyFrameConfig frame = ValidateFrame(frameNode!, path);
         string rp = JsonPath(path, "row");
         if (rowNode is not LArray row)
             throw new LegacyCatalogException("catalog_invalid_type", rp, "row must be an array");
@@ -728,7 +769,36 @@ public static class LegacyCatalogLoader
             }
             slots.Add(new LegacyFixedSlot(name, prim, reqBool.Value, hasLength, length));
         }
-        return new LegacyFixedTemplate(slots);
+        return new LegacyFixedTemplate(frame, slots);
+    }
+
+    private static LegacyFrameConfig ValidateFrame(LJson node, string templatePath)
+    {
+        string fp = JsonPath(templatePath, "frame");
+        if (node is not LObject frame)
+            throw new LegacyCatalogException("catalog_invalid_type", fp, "frame must be an object");
+        if (!frame.TryGetValue("mode", out LJson? modeNode))
+            throw new LegacyCatalogException("catalog_missing_field", JsonPath(fp, "mode"), "missing required field");
+        if (modeNode is not LString modeStr)
+            throw new LegacyCatalogException("catalog_invalid_type", JsonPath(fp, "mode"), "frame mode must be a string");
+        if (!string.Equals(modeStr.Value, "row", StringComparison.Ordinal))
+            throw new LegacyCatalogException("catalog_invalid_frame", JsonPath(fp, "mode"), "unsupported frame mode");
+        foreach (KeyValuePair<string, LJson> kv in frame.Properties)
+        {
+            if (kv.Key is not ("mode" or "heightDip"))
+                throw new LegacyCatalogException("catalog_unknown_field", JsonPath(fp, kv.Key), "unknown field");
+        }
+        if (!frame.TryGetValue("heightDip", out LJson? heightNode))
+            throw new LegacyCatalogException("catalog_missing_field", JsonPath(fp, "heightDip"), "missing required field");
+        string hp = JsonPath(fp, "heightDip");
+        if (heightNode is not LNumber heightNum || !heightNum.IsInteger || heightNum.IsNonFinite)
+            throw new LegacyCatalogException("catalog_invalid_type", hp, "frame heightDip must be an integer");
+        if (!heightNum.TryGetInt64(out long height) ||
+            height < Constants.MinFrameHeightDip || height > Constants.MaxFrameHeightDip)
+        {
+            throw new LegacyCatalogException("catalog_invalid_frame", hp, "frame heightDip outside allowed range");
+        }
+        return new LegacyFrameConfig("row", height);
     }
 
     private static LegacyFlexTemplate ValidateFlex(
@@ -737,17 +807,24 @@ public static class LegacyCatalogLoader
         List<KeyValuePair<string, LegacyPrimitive>> primitives,
         string hash)
     {
-        string[] allowedKeys = ["kind", "allowed", "limits"];
+        string[] allowedKeys = ["kind", "justify", "frame", "allowed", "limits"];
         foreach (KeyValuePair<string, LJson> kv in desc.Properties)
         {
             if (!allowedKeys.Contains(kv.Key))
                 throw new LegacyCatalogException("catalog_unknown_field", JsonPath(path, kv.Key), "unknown field");
         }
-        foreach (string key in new[] { "allowed", "limits" })
+        foreach (string key in new[] { "justify", "frame", "allowed", "limits" })
         {
             if (!desc.ContainsKey(key))
                 throw new LegacyCatalogException("catalog_missing_field", JsonPath(path, key), "missing required field");
         }
+        string jp = JsonPath(path, "justify");
+        if (desc["justify"] is not LString justifyStr)
+            throw new LegacyCatalogException("catalog_invalid_type", jp, "justify must be a string");
+        string justify = justifyStr.Value;
+        if (justify is not ("start" or "space-between"))
+            throw new LegacyCatalogException("catalog_invalid_justify", jp, "justify must be 'start' or 'space-between'");
+        LegacyFrameConfig frame = ValidateFrame(desc["frame"]!, path);
         string ap = JsonPath(path, "allowed");
         if (desc["allowed"] is not LArray arr)
             throw new LegacyCatalogException("catalog_invalid_type", ap, "allowed must be an array");
@@ -807,7 +884,7 @@ public static class LegacyCatalogLoader
         if (mb > 0 && !allowed.Any(p => TryGetPrimitive(primitives, p, out LegacyPrimitive? prim) && prim!.Kernel == "button.icon"))
             throw new LegacyCatalogException("catalog_invalid_limits", lp, "maxButtons > 0 requires an allowed button.icon preset");
         _ = hash;
-        return new LegacyFlexTemplate(allowed, mn, mx, ms, mb);
+        return new LegacyFlexTemplate(justify, frame, allowed, mn, mx, ms, mb);
     }
 
     private static bool TryGetPrimitive(

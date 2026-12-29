@@ -125,6 +125,33 @@ internal static class ModelTests
         LObject fs2 = J.AsObj(env.Debug().Body["snapshot"]!, "snapshot");
         Check.Eq(J.S(Fx.SnapItem(fs2, "solo", "main")["length"]!), "fill", "flex default length fill");
 
+        // flex-fill shares flex allowed/limits; frame/justify stay template-owned
+        // and never enter the provider blueprint or public snapshot row.
+        var fillItems = new LArray()
+            .Add(Fx.Icon(slot: "lead"))
+            .Add(Fx.Slider(0, 10, 1, 3, "Level", "", "level", includeLength: true, length: 150))
+            .Add(Fx.Detail("idle", "status"))
+            .Add(Fx.Button("ack", Fx.GlyphButton, "Ack"));
+        Resp ffr = env.Publish(
+            "local.fill",
+            Fx.Manifest(new LArray().Add(Fx.FlexRow("spread", fillItems, "flex-fill"))));
+        Check.RespOk(ffr, 201, "publish flex-fill");
+        LObject ffsnap = J.AsObj(env.Debug().Body["snapshot"]!, "snapshot");
+        LObject ffrow = Fx.SnapRow(ffsnap, "spread");
+        Check.Keys(
+            ffrow,
+            ["provider", "title", "order", "online", "id", "template", "items", "layoutRev", "leaseEpoch"],
+            "flex-fill row keys exclude frame/height/justify");
+        Check.Eq(J.S(ffrow["template"]!), "flex-fill", "flex-fill template preserved");
+        string[] fillSlots = J.AsArr(ffrow["items"], "items").Items
+            .Select(it => J.S(J.AsObj(it, "it")["slot"]!)).ToArray();
+        Check.Eq(string.Join(",", fillSlots), "lead,level,status,ack", "flex-fill order preserved");
+        Check.Eq(J.L(Fx.SnapItem(ffsnap, "spread", "level")["length"]!), 150L, "flex-fill fixed slider length");
+        Check.False(ffrow.ToJsonString().Contains("heightDip", StringComparison.Ordinal),
+            "flex-fill snapshot row has no heightDip");
+        Check.False(ffrow.ToJsonString().Contains("justify", StringComparison.Ordinal),
+            "flex-fill snapshot row has no justify");
+
         // Flex bounds and validations.
         BadRows(
             env,

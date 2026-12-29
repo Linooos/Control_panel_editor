@@ -142,6 +142,8 @@ Spacer（空白透明布局原语）：
 
 模板和 slot 必须完全来自上表；每个 slot 至多 1 个 item；必填 slot 缺失拒绝；额外 slot 拒绝。所有五个模板都声明可选的 `spacer` 槽（`required=false`，只允许 `v4.spacer`），即使当前渲染器尚未在某模板消费该槽，schema 仍接受；`spacer` 槽在序列化顺序中追加在既有槽位之后。除 `spacer` 槽外的任何槽位都不接受 `v4.spacer`。模板不在草稿/Provider 数据中定义，只引用 ID。
 
+**模板 Row 框架（v4 渲染元数据，不属于 wire/blueprint/props）**：五个内置模板均为固定单行 Row 框架，根高度固定，子控件在框架内垂直居中。`v4.slider_row`=42 DIP、`v4.slider_with_state`=42 DIP、`v4.info_row`=60 DIP（容纳既有多行信息）、`v4.action_tile`=48 DIP、`v4.split_tile`=48 DIP。高度不可由 Provider、草稿或 snapshot 状态覆盖。未来自由放置的 Canvas 模板仅固定整体画布宽高，由独立模板规则布局，不继承本 Row 高度/居中约定；本版未实现 Canvas 模板，未知模板继续 fail-closed。
+
 ## 5. 标准事件与权威确认
 
 事件（Renderer→Hub→Provider）：

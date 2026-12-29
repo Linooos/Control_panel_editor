@@ -34,6 +34,25 @@ public static class ControlPreviewTemplates
     public const string SplitTileId = "v4.split_tile";
     public const string InfoRowId = "v4.info_row";
 
+    // Fixed template frame heights shared with the Hook/Control Center layout
+    // contract. Heights are presentation constants and never travel in draft
+    // envelopes or snapshot payloads.
+    public const double SliderRowHeight = 42;
+    public const double SliderWithStateHeight = 42;
+    public const double InfoRowHeight = 60;
+    public const double ActionTileHeight = 48;
+    public const double SplitTileHeight = 48;
+
+    public static double TemplateFrameHeight(ControlPreviewTemplateKind kind) => kind switch
+    {
+        ControlPreviewTemplateKind.SliderRow => SliderRowHeight,
+        ControlPreviewTemplateKind.SliderWithState => SliderWithStateHeight,
+        ControlPreviewTemplateKind.InfoRow => InfoRowHeight,
+        ControlPreviewTemplateKind.ActionTile => ActionTileHeight,
+        ControlPreviewTemplateKind.SplitTile => SplitTileHeight,
+        _ => 0,
+    };
+
     public static ControlPreviewTemplateKind Classify(string? template) => template switch
     {
         SliderRowId => ControlPreviewTemplateKind.SliderRow,

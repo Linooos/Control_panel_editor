@@ -1,0 +1,21 @@
+=== v2_catalog_tests === 
+v2_catalog_tests.cpp
+deck_catalog_v2.cpp
+正在生成代码...
+v2_catalog_tests: PASS (1336 checks)
+=== v2_layout_tests === 
+v2_layout_tests.cpp
+deck_layout_v2.cpp
+正在生成代码...
+PASS: 4291 checks, 0 failure(s)
+=== v2_snapshot_tests === 
+v2_snapshot_tests.cpp
+deck_snapshot_v2.cpp
+正在生成代码...
+v2_snapshot_tests: PASS (987 checks)
+=== v2_outbox_tests === 
+v2_outbox_tests.cpp
+deck_outbox_v2.cpp
+正在生成代码...
+v2_outbox_tests: PASS (5018 checks)
+ALL_LEGACY_NATIVE_TESTS_OK 

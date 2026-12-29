@@ -9,6 +9,7 @@
 #include "deck_control_v4.h"
 #include "deck_snapshot_v4.h"
 #include "deck_v4_model.h"
+#include "deck_v4_wait.h"
 
 namespace {
 
@@ -905,6 +906,174 @@ void TestOfflineRecoveryAndTimeout() {
     }
 }
 
+void TestTemplateFrameContract() {
+    using namespace wcbv4;
+    const TemplateFrameV4 slider = TemplateFrameForV4("v4.slider_row");
+    CHECK(slider.known && slider.height == 42.0);
+    const TemplateFrameV4 sliderState = TemplateFrameForV4("v4.slider_with_state");
+    CHECK(sliderState.known && sliderState.height == 42.0);
+    const TemplateFrameV4 info = TemplateFrameForV4("v4.info_row");
+    CHECK(info.known && info.height == 60.0);
+    const TemplateFrameV4 action = TemplateFrameForV4("v4.action_tile");
+    CHECK(action.known && action.height == 48.0);
+    const TemplateFrameV4 split = TemplateFrameForV4("v4.split_tile");
+    CHECK(split.known && split.height == 48.0);
+
+    CHECK(kTemplateSliderRowHeightV4 == 42.0);
+    CHECK(kTemplateSliderWithStateHeightV4 == 42.0);
+    CHECK(kTemplateInfoRowHeightV4 == 60.0);
+    CHECK(kTemplateActionTileHeightV4 == 48.0);
+    CHECK(kTemplateSplitTileHeightV4 == 48.0);
+
+    // Unknown templates are not rows: no fallback row height is assumed.
+    const TemplateFrameV4 unknown = TemplateFrameForV4("v4.canvas_tile");
+    CHECK(!unknown.known && unknown.height == 0.0);
+    CHECK(!TemplateFrameForV4("").known);
+    CHECK(!TemplateFrameForV4("v4.slider_row ").known);
+}
+
+void TestProviderSectionPlan() {
+    using namespace wcbv4;
+    auto provider = [](const std::string& id, bool online, std::size_t groupCount) {
+        ProviderModelV4 p;
+        p.id = id;
+        p.title = id;
+        p.online = online;
+        for (std::size_t i = 0; i < groupCount; ++i) {
+            GroupModelV4 g;
+            g.id = id + "-g" + std::to_string(i);
+            g.title = g.id;
+            g.template_id = "v4.info_row";
+            p.groups.push_back(g);
+        }
+        return p;
+    };
+
+    // Provider order preserved; provider without groups produces no section;
+    // offline provider still owns a full section.
+    std::vector<ProviderModelV4> providers;
+    providers.push_back(provider("p1", true, 2));
+    providers.push_back(provider("empty", true, 0));
+    providers.push_back(provider("p2", false, 3));
+    providers.push_back(provider("p3", true, 1));
+    const auto plan = PlanProviderSectionsV4(providers);
+    CHECK(plan.size() == 3);
+    CHECK(plan[0].provider_index == 0 && plan[1].provider_index == 2 &&
+          plan[2].provider_index == 3);
+    CHECK(plan[0].group_indices.size() == 2);
+    CHECK(plan[1].group_indices.size() == 3);
+    CHECK(plan[2].group_indices.size() == 1);
+    CHECK(plan[0].group_indices[0] == 0 && plan[0].group_indices[1] == 1);
+    CHECK(plan[1].group_indices[0] == 0 && plan[1].group_indices[1] == 1 &&
+          plan[1].group_indices[2] == 2);
+    CHECK(!providers[plan[1].provider_index].online);
+    CHECK(providers[plan[1].provider_index].id == "p2");
+
+    // Divider belongs only between sections (never before the first, never in
+    // a single-provider layout).
+    CHECK(!ProviderSectionHasDividerBeforeV4(plan, 0));
+    CHECK(ProviderSectionHasDividerBeforeV4(plan, 1));
+    CHECK(ProviderSectionHasDividerBeforeV4(plan, 2));
+    CHECK(!ProviderSectionHasDividerBeforeV4(plan, 3));
+    const auto single = PlanProviderSectionsV4({ provider("solo", true, 3) });
+    CHECK(single.size() == 1);
+    CHECK(!ProviderSectionHasDividerBeforeV4(single, 0));
+    const auto none = PlanProviderSectionsV4({ provider("a", true, 0), provider("b", false, 0) });
+    CHECK(none.empty());
+    CHECK(!ProviderSectionHasDividerBeforeV4(none, 0));
+
+    CHECK(kProviderSectionDividerThicknessV4 == 1.0);
+    CHECK(kProviderSectionDividerGapV4 >= 8.0 && kProviderSectionDividerGapV4 <= 10.0);
+    CHECK(kProviderSectionInnerGroupGapV4 < kProviderSectionDividerGapV4);
+}
+
+void TestGlobalActivityAggregation() {
+    using namespace wcbv4;
+    ActivityItemV4 idle;
+    CHECK(!ItemContributesActivityV4(idle));
+    CHECK(CountActivityItemsV4({}) == 0);
+    CHECK(!ActivityIndicatorVisibleV4(0));
+
+    ActivityItemV4 shown;
+    shown.online = true;
+    shown.visible = true;
+    shown.enabled = true;
+    CHECK(!ItemContributesActivityV4(shown));
+    shown.pending_for_display = true;
+    CHECK(ItemContributesActivityV4(shown));
+    shown.pending_for_display = false;
+    shown.busy = true;
+    CHECK(ItemContributesActivityV4(shown));
+
+    // Hidden, disabled or offline items never contribute, even when busy or
+    // pending (pending state is invalidated/not displayed in those cases).
+    ActivityItemV4 x = shown;
+    x.online = false;
+    CHECK(!ItemContributesActivityV4(x));
+    x = shown;
+    x.visible = false;
+    CHECK(!ItemContributesActivityV4(x));
+    x = shown;
+    x.enabled = false;
+    CHECK(!ItemContributesActivityV4(x));
+
+    // Two pending items aggregate to one visible indicator; clearing only one
+    // keeps the indicator visible until the last one finishes.
+    std::vector<ActivityItemV4> items(3);
+    items[0].online = items[0].visible = items[0].enabled = true;
+    items[0].pending_for_display = true;
+    items[1].online = items[1].visible = items[1].enabled = true;
+    items[1].pending_for_display = true;
+    items[2] = idle;
+    CHECK(CountActivityItemsV4(items) == 2);
+    CHECK(ActivityIndicatorVisibleV4(2));
+    items[0].pending_for_display = false;
+    CHECK(CountActivityItemsV4(items) == 1);
+    CHECK(ActivityIndicatorVisibleV4(1));
+    items[1].pending_for_display = false;
+    CHECK(CountActivityItemsV4(items) == 0);
+    CHECK(!ActivityIndicatorVisibleV4(0));
+
+    // End-to-end with per-item model state: concurrent pendings stay
+    // independent and each item's ack only clears its own contribution.
+    ItemStateV4 a(MakeModel("v4.state_button", StateButtonProps(false), 1, "a"));
+    ItemStateV4 b(MakeModel("v4.state_button", StateButtonProps(false), 1, "b"));
+    a.ApplySnapshot(a.item, true, 100, 1);
+    b.ApplySnapshot(b.item, true, 100, 1);
+    EventV4 ev; std::string err;
+    CHECK(a.AdoptToggle(110, "op:a", true, &ev, &err));
+    CHECK(b.AdoptToggle(110, "op:b", true, &ev, &err));
+    CHECK(a.local_pending && b.local_pending);
+    auto contribution = [](const ItemStateV4& st) {
+        ActivityItemV4 c;
+        c.online = st.online;
+        c.visible = st.item.props.visible;
+        c.enabled = st.item.props.enabled;
+        c.busy = st.item.props.busy;
+        c.pending_for_display = st.PendingForDisplay();
+        return c;
+    };
+    std::vector<ActivityItemV4> live = { contribution(a), contribution(b) };
+    CHECK(CountActivityItemsV4(live) == 2);
+    CHECK(ActivityIndicatorVisibleV4(CountActivityItemsV4(live)));
+    ItemModelV4 ackA = MakeModel("v4.state_button", StateButtonProps(true), 2, "a");
+    ackA.has_ack = true;
+    ackA.ack_op_id = "op:a";
+    a.ApplySnapshot(ackA, true, 200, 1);
+    CHECK(!a.local_pending && b.local_pending);
+    live = { contribution(a), contribution(b) };
+    CHECK(CountActivityItemsV4(live) == 1);
+    CHECK(ActivityIndicatorVisibleV4(CountActivityItemsV4(live)));
+    ItemModelV4 ackB = MakeModel("v4.state_button", StateButtonProps(true), 2, "b");
+    ackB.has_ack = true;
+    ackB.ack_op_id = "op:b";
+    b.ApplySnapshot(ackB, true, 200, 1);
+    CHECK(!b.local_pending);
+    live = { contribution(a), contribution(b) };
+    CHECK(CountActivityItemsV4(live) == 0);
+    CHECK(!ActivityIndicatorVisibleV4(CountActivityItemsV4(live)));
+}
+
 } // namespace
 
 int main() {
@@ -921,6 +1090,9 @@ int main() {
     TestPrimitiveAdapters();
     TestSpacerLayoutPlan();
     TestOfflineRecoveryAndTimeout();
+    TestTemplateFrameContract();
+    TestProviderSectionPlan();
+    TestGlobalActivityAggregation();
     if (g_failures != 0) {
         std::cerr << "v4_model_tests: FAIL (" << g_failures << " of " << g_checks << " checks failed)\n";
         return 1;

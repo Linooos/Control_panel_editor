@@ -55,7 +55,7 @@ static const char* kSlotMain = R"({"slot":"main","primitive":"slider.main","requ
 static const char* kSlotDetail = R"({"slot":"detail","primitive":"text.detail","required":false})";
 
 static const char* kFixedValue =
-    R"({"kind":"fixed","row":[{"slot":"lead","primitive":"icon.lead","required":false},)"
+    R"({"kind":"fixed","frame":{"mode":"row","heightDip":42},"row":[{"slot":"lead","primitive":"icon.lead","required":false},)"
     R"({"slot":"main","primitive":"slider.main","required":true,"length":"fill"},)"
     R"({"slot":"detail","primitive":"text.detail","required":false}]})";
 
@@ -63,7 +63,12 @@ static const char* kAllowedList = R"(["icon.lead","slider.main","button.icon","t
 static const char* kLimitsValue = R"({"minItems":1,"maxItems":4,"maxSlider":1,"maxButtons":2})";
 static const char* kFlexValue =
     R"({"kind":"flex","allowed":["icon.lead","slider.main","button.icon","text.detail"],)"
-    R"("limits":{"minItems":1,"maxItems":4,"maxSlider":1,"maxButtons":2}})";
+    R"("limits":{"minItems":1,"maxItems":4,"maxSlider":1,"maxButtons":2},)"
+    R"("justify":"start","frame":{"mode":"row","heightDip":42}})";
+static const char* kFlexFillValue =
+    R"({"kind":"flex","allowed":["icon.lead","slider.main","button.icon","text.detail"],)"
+    R"("limits":{"minItems":1,"maxItems":4,"maxSlider":1,"maxButtons":2},)"
+    R"("justify":"space-between","frame":{"mode":"row","heightDip":42}})";
 
 static const char* kPrimitivesValue =
     R"({"icon.lead":{"kernel":"icon"},)"
@@ -72,16 +77,20 @@ static const char* kPrimitivesValue =
     R"("button.icon":{"kernel":"button.icon"}})";
 
 static const char* kTemplatesValue =
-    R"({"inline-slider":{"kind":"fixed","row":[)"
+    R"({"inline-slider":{"kind":"fixed","frame":{"mode":"row","heightDip":42},"row":[)"
     R"({"slot":"lead","primitive":"icon.lead","required":false},)"
     R"({"slot":"main","primitive":"slider.main","required":true,"length":"fill"},)"
     R"({"slot":"detail","primitive":"text.detail","required":false}]},)"
     R"("flex-left":{"kind":"flex","allowed":["icon.lead","slider.main","button.icon","text.detail"],)"
-    R"("limits":{"minItems":1,"maxItems":4,"maxSlider":1,"maxButtons":2}}})";
+    R"("limits":{"minItems":1,"maxItems":4,"maxSlider":1,"maxButtons":2},)"
+    R"("justify":"start","frame":{"mode":"row","heightDip":42}},)"
+    R"("flex-fill":{"kind":"flex","allowed":["icon.lead","slider.main","button.icon","text.detail"],)"
+    R"("limits":{"minItems":1,"maxItems":4,"maxSlider":1,"maxButtons":2},)"
+    R"("justify":"space-between","frame":{"mode":"row","heightDip":42}}})";
 
 // Tokens used with Rep() against Base().
 static const std::string kSchemaToken = "\"schemaVersion\":2";
-static const std::string kVersionToken = "\"catalogVersion\":\"2026.12.26.2\"";
+static const std::string kVersionToken = "\"catalogVersion\":\"2026.12.29.1\"";
 static const std::string kIconEntryToken = std::string("\"icon.lead\":") + kIconPrimitive;
 static const std::string kSliderEntryToken = std::string("\"slider.main\":") + kSliderPrimitive;
 static const std::string kSliderLengthToken = std::string("\"length\":") + kSliderLength;
@@ -91,9 +100,10 @@ static const std::string kAllowedToken = std::string("\"allowed\":") + kAllowedL
 static const std::string kLimitsToken = std::string("\"limits\":") + kLimitsValue;
 static const std::string kFixedEntryToken = std::string("\"inline-slider\":") + kFixedValue;
 static const std::string kFlexEntryToken = std::string("\"flex-left\":") + kFlexValue;
+static const std::string kFlexFillEntryToken = std::string("\"flex-fill\":") + kFlexFillValue;
 
 static std::string RootDoc(const std::string& primitivesJson, const std::string& templatesJson) {
-    return std::string("{\"schemaVersion\":2,\"catalogVersion\":\"2026.12.26.2\",\"primitives\":") + primitivesJson +
+    return std::string("{\"schemaVersion\":2,\"catalogVersion\":\"2026.12.29.1\",\"primitives\":") + primitivesJson +
            ",\"templates\":" + templatesJson + "}";
 }
 
@@ -169,8 +179,11 @@ static std::string WithFixedValue(const std::string& token) {
 static std::string WithFlexValue(const std::string& token) {
     return Rep(Base(), kFlexEntryToken, "\"flex-left\":" + token);
 }
+static std::string WithFlexFillValue(const std::string& token) {
+    return Rep(Base(), kFlexFillEntryToken, "\"flex-fill\":" + token);
+}
 static std::string Fixed(const std::string& rowJson) {
-    return WithFixedValue("{\"kind\":\"fixed\",\"row\":" + rowJson + "}");
+    return WithFixedValue("{\"kind\":\"fixed\",\"frame\":{\"mode\":\"row\",\"heightDip\":42},\"row\":" + rowJson + "}");
 }
 static std::string Row(const std::string& slot0, const std::string& slot1, const std::string& slot2) {
     return "[" + slot0 + "," + slot1 + "," + slot2 + "]";
@@ -212,6 +225,8 @@ static bool ModelEqual(const CatalogSnapshot& a, const CatalogSnapshot& b) {
         const CatalogTemplate& x = a.templates[i];
         const CatalogTemplate& y = b.templates[i];
         if (x.id != y.id || x.kind != y.kind || x.allowed != y.allowed) return false;
+        if (x.frame.mode != y.frame.mode || x.frame.heightDip != y.frame.heightDip) return false;
+        if (x.justify != y.justify) return false;
         if (x.limits.minItems != y.limits.minItems || x.limits.maxItems != y.limits.maxItems ||
             x.limits.maxSlider != y.limits.maxSlider || x.limits.maxButtons != y.limits.maxButtons) {
             return false;
@@ -429,8 +444,8 @@ static void TestDefaultCatalogFile() {
         std::printf("FAIL default catalog not found near %s\n", catalogPath.string().c_str());
         return;
     }
-    CHECK(raw.size() == 966u);
-    CHECK(CatalogSha256Hex(raw) == "42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0");
+    CHECK(raw.size() == 1386u);
+    CHECK(CatalogSha256Hex(raw) == "10e5e97057042ca6706afbf45f61e79136ee1f859a2738bae24dd68a57cfc08a");
 
     CatalogSnapshot snap;
     CatalogError err;
@@ -444,8 +459,8 @@ static void TestDefaultCatalogFile() {
     CHECK(err.Ok() && err.code.empty() && err.path.empty() && err.detail.empty() && err.rawSha256.empty());
     CHECK(err.line == 0 && err.column == 0);
     CHECK(snap.schemaVersion == 2u);
-    CHECK(snap.catalogVersion == "2026.12.26.2");
-    CHECK(snap.hash == "42fc1b1fba4dbad7e41a3bb2b90a67c952de2f03ac0558fe7f0b3a46926119a0");
+    CHECK(snap.catalogVersion == "2026.12.29.1");
+    CHECK(snap.hash == "10e5e97057042ca6706afbf45f61e79136ee1f859a2738bae24dd68a57cfc08a");
     CHECK(snap.hash == CatalogSha256Hex(raw));
     CHECK(snap.hash.size() == 64u);
 
@@ -479,21 +494,34 @@ static void TestDefaultCatalogFile() {
               text.length.maxDip == 0 && !text.length.allowFixed);
     }
 
-    // Templates are normalized in byte-wise id order: flex-left, inline-slider.
-    CHECK(snap.templates.size() == 2u);
-    if (snap.templates.size() == 2u) {
-        const CatalogTemplate& flex = snap.templates[0];
+    // Templates are normalized in byte-wise id order: flex-fill, flex-left, inline-slider.
+    CHECK(snap.templates.size() == 3u);
+    if (snap.templates.size() == 3u) {
+        const CatalogTemplate& flexFill = snap.templates[0];
+        CHECK(flexFill.id == "flex-fill");
+        CHECK(flexFill.kind == CatalogTemplateKind::Flex);
+        CHECK(flexFill.justify == CatalogFlexJustify::SpaceBetween);
+        CHECK(flexFill.frame.mode == CatalogFrameMode::Row && flexFill.frame.heightDip == 42);
+        CHECK(flexFill.slots.empty());
+        const std::vector<std::string> allowed = { "icon.lead", "slider.main", "button.icon", "text.detail" };
+        CHECK(flexFill.allowed == allowed);
+        CHECK(flexFill.limits.minItems == 1 && flexFill.limits.maxItems == 4);
+        CHECK(flexFill.limits.maxSlider == 1 && flexFill.limits.maxButtons == 2);
+
+        const CatalogTemplate& flex = snap.templates[1];
         CHECK(flex.id == "flex-left");
         CHECK(flex.kind == CatalogTemplateKind::Flex);
+        CHECK(flex.justify == CatalogFlexJustify::Start);
+        CHECK(flex.frame.mode == CatalogFrameMode::Row && flex.frame.heightDip == 42);
         CHECK(flex.slots.empty());
-        const std::vector<std::string> allowed = { "icon.lead", "slider.main", "button.icon", "text.detail" };
         CHECK(flex.allowed == allowed);
         CHECK(flex.limits.minItems == 1 && flex.limits.maxItems == 4);
         CHECK(flex.limits.maxSlider == 1 && flex.limits.maxButtons == 2);
 
-        const CatalogTemplate& fixed = snap.templates[1];
+        const CatalogTemplate& fixed = snap.templates[2];
         CHECK(fixed.id == "inline-slider");
         CHECK(fixed.kind == CatalogTemplateKind::Fixed);
+        CHECK(fixed.frame.mode == CatalogFrameMode::Row && fixed.frame.heightDip == 42);
         CHECK(fixed.allowed.empty());
         CHECK(fixed.limits.minItems == 0 && fixed.limits.maxItems == 0 && fixed.limits.maxSlider == 0 &&
               fixed.limits.maxButtons == 0);
@@ -517,7 +545,7 @@ static void TestDefaultCatalogFile() {
     CHECK(snap.FindPrimitive("flex-left") == nullptr); // a template id is never a primitive
     CHECK(snap.FindPrimitive("nope.preset") == nullptr);
     CHECK(snap.FindTemplate("inline-slider") != nullptr);
-    if (const CatalogTemplate* t = snap.FindTemplate("inline-slider")) CHECK(t == &snap.templates[1]);
+    if (const CatalogTemplate* t = snap.FindTemplate("inline-slider")) CHECK(t == &snap.templates[2]);
     CHECK(snap.FindTemplate("slider.main") == nullptr);
     CHECK(snap.FindTemplate("nope") == nullptr);
 
@@ -530,7 +558,7 @@ static void TestDefaultCatalogFile() {
     CatalogSnapshot compact = ExpectOk(Base(), "compact base fixture");
     CHECK(ModelEqual(compact, snap));
     CHECK(compact.hash != snap.hash);
-    CHECK(compact.hash == "528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7");
+    CHECK(compact.hash == "db7502272501ac394b7876484b945f697e5a3088a3b8722f182935a363825337");
 }
 
 // ---------------------------------------------------------------------------
@@ -603,38 +631,48 @@ static void TestCapabilityTable() {
 // ---------------------------------------------------------------------------
 static void TestInlineCatalogAndIdentity() {
     const std::string baseRaw = Base();
-    CHECK(baseRaw.size() == 680u);
+    CHECK(baseRaw.size() == 998u);
     CatalogSnapshot base = ExpectOk(baseRaw, "base compact");
-    CHECK(base.hash == "528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7");
+    CHECK(base.hash == "db7502272501ac394b7876484b945f697e5a3088a3b8722f182935a363825337");
     CHECK(base.schemaVersion == 2u);
-    CHECK(base.catalogVersion == "2026.12.26.2");
-    CHECK(base.primitives.size() == 4u && base.templates.size() == 2u);
+    CHECK(base.catalogVersion == "2026.12.29.1");
+    CHECK(base.primitives.size() == 4u && base.templates.size() == 3u);
     CHECK(base.primitives.size() == 4u && base.primitives[0].id == "button.icon" &&
           base.primitives[1].id == "icon.lead" && base.primitives[2].id == "slider.main" &&
           base.primitives[3].id == "text.detail");
-    CHECK(base.templates.size() == 2u && base.templates[0].id == "flex-left" &&
-          base.templates[1].id == "inline-slider");
+    CHECK(base.templates.size() == 3u && base.templates[0].id == "flex-fill" &&
+          base.templates[1].id == "flex-left" && base.templates[2].id == "inline-slider");
+    if (base.templates.size() == 3u) {
+        CHECK(base.templates[0].justify == CatalogFlexJustify::SpaceBetween);
+        CHECK(base.templates[1].justify == CatalogFlexJustify::Start);
+        CHECK(base.templates[0].frame.mode == CatalogFrameMode::Row && base.templates[0].frame.heightDip == 42);
+        CHECK(base.templates[1].frame.mode == CatalogFrameMode::Row && base.templates[1].frame.heightDip == 42);
+        CHECK(base.templates[2].frame.mode == CatalogFrameMode::Row && base.templates[2].frame.heightDip == 42);
+    }
 
     // Same model written with object members in a different order: identical
     // normalized snapshot, different raw-byte identity.
     const std::string reordered =
         std::string("{\"templates\":{\"flex-left\":") + kFlexValue + ",\"inline-slider\":" + kFixedValue +
+        ",\"flex-fill\":" + kFlexFillValue +
         "},\"primitives\":{\"text.detail\":{\"kernel\":\"text.detail\"},\"button.icon\":{\"kernel\":\"button.icon\"},"
         "\"slider.main\":{\"length\":{\"allowFixed\":true,\"max\":480,\"min\":96,\"default\":\"fill\"},"
         "\"kernel\":\"slider\"},\"icon.lead\":{\"kernel\":\"icon\"}},"
-        "\"catalogVersion\":\"2026.12.26.2\",\"schemaVersion\":2}";
+        "\"catalogVersion\":\"2026.12.29.1\",\"schemaVersion\":2}";
     CatalogSnapshot re = ExpectOk(reordered, "reordered members");
     CHECK(ModelEqual(re, base));
     CHECK(re.hash != base.hash);
     CHECK(re.hash == CatalogSha256Hex(reordered));
     // Declared order inside templates is preserved even though primitives are sorted.
-    if (re.templates.size() == 2u) {
+    if (re.templates.size() == 3u) {
         const std::vector<std::string> allowed = { "icon.lead", "slider.main", "button.icon", "text.detail" };
-        CHECK(re.templates[0].allowed == allowed);
-        CHECK(re.templates[1].slots.size() == 3u);
-        if (re.templates[1].slots.size() == 3u) {
-            CHECK(re.templates[1].slots[0].slot == "lead" && re.templates[1].slots[1].slot == "main" &&
-                  re.templates[1].slots[2].slot == "detail");
+        CHECK(re.templates[1].allowed == allowed);
+        CHECK(re.templates[1].justify == CatalogFlexJustify::Start);
+        CHECK(re.templates[0].justify == CatalogFlexJustify::SpaceBetween);
+        CHECK(re.templates[2].slots.size() == 3u);
+        if (re.templates[2].slots.size() == 3u) {
+            CHECK(re.templates[2].slots[0].slot == "lead" && re.templates[2].slots[1].slot == "main" &&
+                  re.templates[2].slots[2].slot == "detail");
         }
     }
 
@@ -646,9 +684,9 @@ static void TestInlineCatalogAndIdentity() {
     CatalogSnapshot sSpace = ExpectOk(padSpace, "trailing space");
     CatalogSnapshot sMixed = ExpectOk(padMixed, "trailing mixed whitespace");
     CatalogSnapshot sNewline = ExpectOk(padNewline, "trailing newline");
-    CHECK(sSpace.hash == "18ad7f7de7c27f5fb9e594b3e78169555013d19edffdedc1abba912d084a1941");
-    CHECK(sMixed.hash == "ca12cd8c8148a95ecdc9f362d9c75aedae5e51da1b84f965ef992f129758c2f3");
-    CHECK(sNewline.hash == "780ac960535c57587411cd4f51411ce80519f4e246abc0cbcdb0bee29ee48d3d");
+    CHECK(sSpace.hash == "7d3da5798a4bf41040caa5f1574038057751b8822d785131400fe1be395badac");
+    CHECK(sMixed.hash == "65e4c828aa0df4fe152e4614e55065973f1ab263148156e0d9e863287e14b086");
+    CHECK(sNewline.hash == "7b28ec8a44240796f9d90c64d053cc32d824942280a4be4a13ef74e907a51c26");
     CHECK(ModelEqual(sSpace, base) && ModelEqual(sMixed, base) && ModelEqual(sNewline, base));
     CHECK(sSpace.hash != base.hash && sMixed.hash != base.hash && sNewline.hash != base.hash);
     ExpectBad(baseRaw + "x", "trailing garbage x", "catalog_invalid_json", "$");
@@ -660,15 +698,15 @@ static void TestInlineCatalogAndIdentity() {
     const std::string v3 = Rep(Base(), kVersionToken, "\"catalogVersion\":\"2026.12.26.3\"");
     CatalogSnapshot s3 = ExpectOk(v3, "version .3");
     CHECK(s3.catalogVersion == "2026.12.26.3");
-    CHECK(s3.hash == "cb5e09c86735f42f67a2f1a58c7e1cdee4b1ecbf386ceaf5ed555bb2dc80ab50");
+    CHECK(s3.hash == "d72bc49b2f196159e198f48b40fe8e80a590a9bfcd4d7d50439a163bced1e0d7");
     CHECK(s3.hash != base.hash);
     CHECK(s3.FindPrimitive("slider.main") != nullptr && s3.FindTemplate("flex-left") != nullptr);
 
     // \u escapes decode before validation (Python json semantics).
     const std::string escVersion =
-        Rep(Base(), kVersionToken, R"("catalogVersion":"\u0032026.12.26.2")");
+        Rep(Base(), kVersionToken, R"("catalogVersion":"\u0032026.12.29.1")");
     CatalogSnapshot sEsc = ExpectOk(escVersion, "escaped version");
-    CHECK(sEsc.catalogVersion == "2026.12.26.2");
+    CHECK(sEsc.catalogVersion == "2026.12.29.1");
     CHECK(ModelEqual(sEsc, base));
     CHECK(sEsc.hash != base.hash);
     CHECK(sEsc.hash == CatalogSha256Hex(escVersion));
@@ -680,7 +718,7 @@ static void TestInlineCatalogAndIdentity() {
     CHECK(sEscId.hash != base.hash);
 
     // Valid catalogVersion boundaries.
-    const std::string validVersions[] = { "a", "0", "A.b-c_0", RepeatChar('x', 32), "2026.12.26.2", "Z9-._" };
+    const std::string validVersions[] = { "a", "0", "A.b-c_0", RepeatChar('x', 32), "2026.12.29.1", "Z9-._" };
     for (const std::string& v : validVersions) {
         CatalogSnapshot s = ExpectOk(WithVersion(v), "valid catalogVersion");
         CHECK(s.catalogVersion == v);
@@ -840,10 +878,10 @@ static void TestFileLoader() {
               err.column == 0 && err.rawSha256.empty());
         if (ok) {
             CHECK(err.Ok());
-            CHECK(snap.hash == "528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7");
+            CHECK(snap.hash == "db7502272501ac394b7876484b945f697e5a3088a3b8722f182935a363825337");
             CatalogSnapshot expected = ExpectOk(raw, "in-memory base for file compare");
             CHECK(SnapshotEqual(snap, expected));
-            CHECK(snap.catalogVersion == "2026.12.26.2");
+            CHECK(snap.catalogVersion == "2026.12.29.1");
         }
         // error == nullptr is accepted.
         CatalogSnapshot snap2;
@@ -906,7 +944,7 @@ static void TestFileLoader() {
             CHECK(err.Ok());
             CHECK(err.Ok() && err.code.empty() && err.rawSha256.empty());
             CHECK(snap.hash == CatalogSha256Hex(padded));
-            CHECK(snap.hash != "528c4cd9d2f562b62b155b57805dfe36f02204987001c0b39ffb0ca7dcad52f7");
+            CHECK(snap.hash != "db7502272501ac394b7876484b945f697e5a3088a3b8722f182935a363825337");
             CatalogSnapshot mem = ExpectOk(padded, "max in-memory");
             CHECK(SnapshotEqual(snap, mem));
         }
@@ -925,8 +963,8 @@ static void TestSizeLimits() {
     CHECK(padded.size() == kCatalogV2MaxBytes);
     CatalogSnapshot atLimit = ExpectOk(padded, "exactly 131072 bytes");
     CHECK(atLimit.hash == CatalogSha256Hex(padded));
-    CHECK(atLimit.catalogVersion == "2026.12.26.2");
-    CHECK(atLimit.primitives.size() == 4u && atLimit.templates.size() == 2u);
+    CHECK(atLimit.catalogVersion == "2026.12.29.1");
+    CHECK(atLimit.primitives.size() == 4u && atLimit.templates.size() == 3u);
 
     const std::string over = padded + " ";
     CHECK(over.size() == kCatalogV2MaxBytes + 1);
@@ -1010,7 +1048,7 @@ static void TestRawEncodingAndJsonSyntax() {
               "$.catalogVersion");
     ExpectBad(WithVersionLiteral(R"("\ud83d")"), "unpaired high surrogate version", "catalog_invalid_version",
               "$.catalogVersion");
-    ExpectBad(WithVersionLiteral(R"("2026.12.26.2\u0000")"), "decoded NUL in version", "catalog_invalid_version",
+    ExpectBad(WithVersionLiteral(R"("2026.12.29.1\u0000")"), "decoded NUL in version", "catalog_invalid_version",
               "$.catalogVersion");
     ExpectBad(WithVersionLiteral(R"("abc\n")"), "decoded newline in version", "catalog_invalid_version",
               "$.catalogVersion");
@@ -1060,22 +1098,22 @@ static void TestRawEncodingAndJsonSyntax() {
 
     // Unescaped control characters inside strings are not valid JSON.
     {
-        std::string ctrl = "2026.12.26.2";
+        std::string ctrl = "2026.12.29.1";
         ctrl.push_back('\0');
-        CatalogError e = ExpectBad(Rep(Base(), "2026.12.26.2", ctrl), "raw NUL in string", "catalog_invalid_json", "$");
+        CatalogError e = ExpectBad(Rep(Base(), "2026.12.29.1", ctrl), "raw NUL in string", "catalog_invalid_json", "$");
         CHECK(e.detail == "unescaped control character in string");
-        std::string nl = "2026.12.26.2";
+        std::string nl = "2026.12.29.1";
         nl.push_back('\n');
-        ExpectBad(Rep(Base(), "2026.12.26.2", nl), "raw newline in string", "catalog_invalid_json", "$");
-        std::string tab = "2026.12.26.2";
+        ExpectBad(Rep(Base(), "2026.12.29.1", nl), "raw newline in string", "catalog_invalid_json", "$");
+        std::string tab = "2026.12.29.1";
         tab.push_back('\t');
-        ExpectBad(Rep(Base(), "2026.12.26.2", tab), "raw tab in string", "catalog_invalid_json", "$");
-        std::string cr = "2026.12.26.2";
+        ExpectBad(Rep(Base(), "2026.12.29.1", tab), "raw tab in string", "catalog_invalid_json", "$");
+        std::string cr = "2026.12.29.1";
         cr.push_back('\r');
-        ExpectBad(Rep(Base(), "2026.12.26.2", cr), "raw CR in string", "catalog_invalid_json", "$");
-        std::string del = "2026.12.26.2";
+        ExpectBad(Rep(Base(), "2026.12.29.1", cr), "raw CR in string", "catalog_invalid_json", "$");
+        std::string del = "2026.12.29.1";
         del.push_back('\x7f'); // DEL is allowed raw by RFC 8259 and decodes, then fails the version regex
-        ExpectBad(Rep(Base(), "2026.12.26.2", del), "raw DEL in version", "catalog_invalid_version",
+        ExpectBad(Rep(Base(), "2026.12.29.1", del), "raw DEL in version", "catalog_invalid_version",
                   "$.catalogVersion");
     }
 
@@ -1091,9 +1129,9 @@ static void TestRawEncodingAndJsonSyntax() {
     ExpectBad(std::string("{\"a\":\"abc\\u12"), "unicode escape at EOF1", "catalog_invalid_json", "$");
 
     // Valid escape forms decode as Python's json module does.
-    CatalogSnapshot esc = ExpectOk(Rep(Base(), kVersionToken, R"("catalogVersion":"\u0032026.12.26.2")"),
+    CatalogSnapshot esc = ExpectOk(Rep(Base(), kVersionToken, R"("catalogVersion":"\u0032026.12.29.1")"),
                                    "valid escaped version");
-    CHECK(esc.catalogVersion == "2026.12.26.2");
+    CHECK(esc.catalogVersion == "2026.12.29.1");
     // Escaped solidus / backslash escapes inside a field NAME are decoded before duplicate detection.
     const std::string dupEsc = Rep(Base(), kIconEntryToken,
                                    R"("icon.lead":{"kernel":"icon","\u006bernel":"icon"})");
@@ -1119,8 +1157,8 @@ static void TestDuplicateKeysAndDepth() {
               "duplicate required in slot", "catalog_duplicate_key", "$");
     ExpectBad(Rep(Base(), "\"kind\":\"fixed\",", "\"kind\":\"fixed\",\"kind\":\"fixed\","),
               "duplicate kind in template", "catalog_duplicate_key", "$");
-    ExpectBad(Rep(Base(), "\"catalogVersion\":\"2026.12.26.2\"",
-                   "\"catalogVersion\":\"2026.12.26.2\",\"catalogV\\u0065rsion\":\"x\""),
+    ExpectBad(Rep(Base(), "\"catalogVersion\":\"2026.12.29.1\"",
+                   "\"catalogVersion\":\"2026.12.29.1\",\"catalogV\\u0065rsion\":\"x\""),
               "duplicate version key via escape", "catalog_duplicate_key", "$");
     // A key may repeat inside different objects.
     {
@@ -1184,7 +1222,7 @@ static void TestRootSchemaAndVersion() {
               "$.primitives");
     ExpectBad(R"({"schemaVersion":2,"catalogVersion":"v","primitives":{}})", "missing templates",
               "catalog_missing_field", "$.templates");
-    ExpectBad(Rep(Base(), "\"catalogVersion\":\"2026.12.26.2\",", ""), "remove catalogVersion",
+    ExpectBad(Rep(Base(), "\"catalogVersion\":\"2026.12.29.1\",", ""), "remove catalogVersion",
               "catalog_missing_field", "$.catalogVersion");
 
     // Closed root: every field outside the frozen schema is rejected, including
@@ -1376,12 +1414,11 @@ static void TestPrimitiveIdsAndCounts() {
         const std::string raw = AllowedIn(WithExtraPrimitives(extras), allowed);
         CatalogSnapshot s = ExpectOk(raw, "128 allowed entries accepted");
         CHECK(s.primitives.size() == 128u);
-        if (s.templates.size() == 2u) {
-            CHECK(s.templates[0].id == "flex-left");
-            CHECK(s.templates[0].allowed.size() == 128u);
-            CHECK(s.templates[0].allowed == ids);
-        } else {
-            CHECK(false);
+        const CatalogTemplate* flexLeft = s.FindTemplate("flex-left");
+        CHECK(flexLeft != nullptr);
+        if (flexLeft != nullptr) {
+            CHECK(flexLeft->allowed.size() == 128u);
+            CHECK(flexLeft->allowed == ids);
         }
     }
 }
@@ -1687,20 +1724,20 @@ static void TestTemplateIdsKindsAndCounts() {
                             kSlotDetail + "]}"),
               "fixed wrap unknown", "catalog_unknown_field", "$.templates['inline-slider'].wrap");
 
-    // Count limit: 64 templates accepted (2 base + 62 copies), 65 rejected.
+    // Count limit: 64 templates accepted (3 base + 61 copies), 65 rejected.
     {
         std::string extras;
-        for (int i = 0; i < 62; ++i) extras += "\"extra-" + std::to_string(i) + "\":" + kFlexValue + ",";
+        for (int i = 0; i < 61; ++i) extras += "\"extra-" + std::to_string(i) + "\":" + kFlexValue + ",";
         CatalogSnapshot s = ExpectOk(WithExtraTemplates(extras), "64 templates accepted");
         CHECK(s.templates.size() == 64u);
-        CHECK(s.FindTemplate("extra-0") != nullptr && s.FindTemplate("extra-61") != nullptr);
-        CHECK(s.FindTemplate("extra-62") == nullptr);
+        CHECK(s.FindTemplate("extra-0") != nullptr && s.FindTemplate("extra-60") != nullptr);
+        CHECK(s.FindTemplate("extra-61") == nullptr);
         bool sorted = true;
         for (size_t i = 1; i < s.templates.size(); ++i) {
             if (!(s.templates[i - 1].id < s.templates[i].id)) sorted = false;
         }
         CHECK(sorted);
-        ExpectBad(WithExtraTemplates(extras + "\"extra-62\":" + kFlexValue + ","), "65 templates rejected",
+        ExpectBad(WithExtraTemplates(extras + "\"extra-61\":" + kFlexValue + ","), "65 templates rejected",
                   "catalog_limit_exceeded", "$.templates");
     }
 }
@@ -1794,7 +1831,8 @@ static void TestFixedTemplateValidation() {
     ExpectBad(WithFixedValue(R"({"kind":"fixed"})"), "fixed missing row", "catalog_missing_field", rowPath.c_str());
     const char* badRows[] = { "\"nope\"", R"("nope")", "{}", "5", "null", "true", "false" };
     for (const char* token : badRows) {
-        ExpectBad(WithFixedValue(std::string("{\"kind\":\"fixed\",\"row\":") + token + "}"), "row not array",
+        ExpectBad(WithFixedValue(std::string("{\"kind\":\"fixed\",\"frame\":{\"mode\":\"row\",\"heightDip\":42},\"row\":") + token + "}"),
+                  "row not array",
                   "catalog_invalid_type", rowPath.c_str());
     }
     ExpectBad(fixedRow("[]"), "empty fixed row", "catalog_invalid_limits", rowPath.c_str());
@@ -2027,6 +2065,175 @@ static void TestFixedTemplateValidation() {
     }
 }
 
+static void TestFrameAndJustifyValidation() {
+    const std::string fixedPath = "$.templates['inline-slider']";
+    const std::string flexPath = "$.templates['flex-left']";
+    const std::string fixedRow = Row(kSlotLead, kSlotMain, kSlotDetail);
+
+    auto fixedObj = [&](const std::string& frameJson) {
+        return std::string("{\"kind\":\"fixed\",\"frame\":") + frameJson + ",\"row\":" + fixedRow + "}";
+    };
+    auto flexObj = [&](const std::string& justifyJson, const std::string& frameJson) {
+        return std::string("{\"kind\":\"flex\",\"justify\":") + justifyJson + ",\"frame\":" + frameJson +
+               ",\"allowed\":" + kAllowedList + ",\"limits\":" + kLimitsValue + "}";
+    };
+
+    // ---- fixed template frame: required, closed, mode-discriminated ----
+    ExpectBad(WithFixedValue(std::string("{\"kind\":\"fixed\",\"row\":") + fixedRow + "}"),
+              "fixed missing frame", "catalog_missing_field", (fixedPath + ".frame").c_str());
+    ExpectBad(WithFixedValue("{\"kind\":\"fixed\",\"justify\":\"start\",\"frame\":{\"mode\":\"row\","
+                             "\"heightDip\":42},\"row\":" + fixedRow + "}"),
+              "fixed template justify unknown", "catalog_unknown_field",
+              (fixedPath + ".justify").c_str());
+
+    const char* nonObjectFrames[] = { "5", "\"row\"", "null", "true", "false", "[]" };
+    for (const char* token : nonObjectFrames) {
+        ExpectBad(WithFixedValue(fixedObj(token)), "fixed frame not object", "catalog_invalid_type",
+                  (fixedPath + ".frame").c_str());
+    }
+    ExpectBad(WithFixedValue(fixedObj(R"({"heightDip":42})")), "frame missing mode",
+              "catalog_missing_field", (fixedPath + ".frame.mode").c_str());
+    const char* nonStringModes[] = { "5", "null", "true", "false", "[]", "{}" };
+    for (const char* token : nonStringModes) {
+        ExpectBad(WithFixedValue(fixedObj(std::string("{\"mode\":") + token + ",\"heightDip\":42}")),
+                  "frame mode not string", "catalog_invalid_type", (fixedPath + ".frame.mode").c_str());
+    }
+    const char* badModes[] = { "canvas", "Row", "column", "row ", "ROW", "grid", "" };
+    for (const char* bad : badModes) {
+        ExpectBad(WithFixedValue(fixedObj("{\"mode\":" + JsonQuote(bad) + ",\"heightDip\":42}")),
+                  "frame mode unknown fail-closed", "catalog_invalid_frame",
+                  (fixedPath + ".frame.mode").c_str());
+    }
+    // A future canvas frame with extra fields is still rejected at the mode
+    // discriminator (fail-closed, never interpreted as a row).
+    ExpectBad(WithFixedValue(fixedObj(R"({"mode":"canvas","widthDip":120,"heightDip":42})")),
+              "canvas frame rejected before fields", "catalog_invalid_frame",
+              (fixedPath + ".frame.mode").c_str());
+    ExpectBad(WithFixedValue(fixedObj(R"({"mode":"row","heightDip":42,"widthDip":100})")),
+              "row frame extra widthDip unknown", "catalog_unknown_field",
+              (fixedPath + ".frame.widthDip").c_str());
+    ExpectBad(WithFixedValue(fixedObj(R"({"mode":"row"})")), "frame missing heightDip",
+              "catalog_missing_field", (fixedPath + ".frame.heightDip").c_str());
+    const char* badHeightTypes[] = { "\"42\"", "true", "false", "null", "[]", "{}",
+                                     "42.0", "4e1", "4.2e1", "42.5", "-0.0" };
+    for (const char* token : badHeightTypes) {
+        ExpectBad(WithFixedValue(fixedObj(std::string("{\"mode\":\"row\",\"heightDip\":") + token + "}")),
+                  "frame heightDip bad type", "catalog_invalid_type",
+                  (fixedPath + ".frame.heightDip").c_str());
+    }
+    const char* badHeights[] = { "0", "-0", "-1", "513", "2147483648",
+                                 "1000000000000000000000000000000",
+                                 "-1000000000000000000000000000000" };
+    for (const char* token : badHeights) {
+        ExpectBad(WithFixedValue(fixedObj(std::string("{\"mode\":\"row\",\"heightDip\":") + token + "}")),
+                  "frame heightDip out of range", "catalog_invalid_frame",
+                  (fixedPath + ".frame.heightDip").c_str());
+    }
+    const int goodHeights[] = { 1, 42, 512 };
+    for (int height : goodHeights) {
+        const std::string frame = "{\"mode\":\"row\",\"heightDip\":" + std::to_string(height) + "}";
+        CatalogSnapshot s = ExpectOk(WithFixedValue(fixedObj(frame)), "frame height boundary accepted");
+        const CatalogTemplate* t = s.FindTemplate("inline-slider");
+        CHECK(t != nullptr);
+        if (t != nullptr) {
+            CHECK(t->kind == CatalogTemplateKind::Fixed);
+            CHECK(t->justify == CatalogFlexJustify::Start);
+            CHECK(t->frame.mode == CatalogFrameMode::Row);
+            CHECK(t->frame.heightDip == height);
+            CHECK(t->slots.size() == 3u);
+            if (t->slots.size() == 3u) {
+                CHECK(t->slots[1].slot == "main" && t->slots[1].lengthFill);
+            }
+        }
+    }
+
+    // ---- flex template justify: required and closed ----
+    const std::string startFrame = R"({"mode":"row","heightDip":42})";
+    ExpectBad(WithFlexValue(std::string("{\"kind\":\"flex\",\"frame\":") + startFrame +
+                            ",\"allowed\":" + kAllowedList + ",\"limits\":" + kLimitsValue + "}"),
+              "flex missing justify", "catalog_missing_field", (flexPath + ".justify").c_str());
+    for (const char* token : nonStringModes) {
+        ExpectBad(WithFlexValue(flexObj(token, startFrame)), "flex justify not string",
+                  "catalog_invalid_type", (flexPath + ".justify").c_str());
+    }
+    const char* badJustifies[] = { "end", "center", "Space-Between", " start", "space-between ",
+                                   "space_between", "", "START", "SpaceBetween" };
+    for (const char* bad : badJustifies) {
+        ExpectBad(WithFlexValue(flexObj(JsonQuote(bad), startFrame)), "flex justify unknown",
+                  "catalog_invalid_justify", (flexPath + ".justify").c_str());
+    }
+
+    // ---- flex template frame: required, closed, fail-closed modes ----
+    ExpectBad(WithFlexValue(std::string("{\"kind\":\"flex\",\"justify\":\"start\",\"allowed\":") +
+                            kAllowedList + ",\"limits\":" + kLimitsValue + "}"),
+              "flex missing frame", "catalog_missing_field", (flexPath + ".frame").c_str());
+    ExpectBad(WithFlexValue(flexObj("\"start\"", "5")), "flex frame not object",
+              "catalog_invalid_type", (flexPath + ".frame").c_str());
+    ExpectBad(WithFlexValue(flexObj("\"start\"", R"({"mode":"canvas","heightDip":42})")),
+              "flex canvas frame rejected", "catalog_invalid_frame",
+              (flexPath + ".frame.mode").c_str());
+    ExpectBad(WithFlexValue(flexObj("\"start\"", R"({"mode":"row","heightDip":42,"widthDip":100})")),
+              "flex row frame extra widthDip unknown", "catalog_unknown_field",
+              (flexPath + ".frame.widthDip").c_str());
+    ExpectBad(WithFlexValue(flexObj("\"start\"", R"({"mode":"row","heightDip":0})")),
+              "flex frame height below range", "catalog_invalid_frame",
+              (flexPath + ".frame.heightDip").c_str());
+    ExpectBad(WithFlexValue(flexObj("\"start\"", R"({"mode":"row","heightDip":513})")),
+              "flex frame height above range", "catalog_invalid_frame",
+              (flexPath + ".frame.heightDip").c_str());
+    ExpectBad(WithFlexValue(flexObj("\"start\"", R"({"mode":"row","heightDip":"42"})")),
+              "flex frame height bad type", "catalog_invalid_type",
+              (flexPath + ".frame.heightDip").c_str());
+
+    // ---- accepted justify values and flex-fill template ----
+    for (const char* justify : { "start", "space-between" }) {
+        const std::string token = std::string("\"") + justify + "\"";
+        CatalogSnapshot s = ExpectOk(WithFlexValue(flexObj(token, startFrame)), "flex justify accepted");
+        const CatalogTemplate* t = s.FindTemplate("flex-left");
+        CHECK(t != nullptr);
+        if (t != nullptr) {
+            CHECK(t->kind == CatalogTemplateKind::Flex);
+            CHECK(t->frame.mode == CatalogFrameMode::Row && t->frame.heightDip == 42);
+            CHECK(t->justify == (std::string(justify) == "start" ? CatalogFlexJustify::Start
+                                                                 : CatalogFlexJustify::SpaceBetween));
+            CHECK(t->allowed.size() == 4u);
+            CHECK(t->limits.minItems == 1 && t->limits.maxItems == 4);
+            CHECK(t->limits.maxSlider == 1 && t->limits.maxButtons == 2);
+        }
+    }
+    {
+        CatalogSnapshot s = ExpectOk(Base(), "default base fixture");
+        const CatalogTemplate* left = s.FindTemplate("flex-left");
+        const CatalogTemplate* fill = s.FindTemplate("flex-fill");
+        CHECK(left != nullptr && fill != nullptr);
+        if (left != nullptr && fill != nullptr) {
+            CHECK(left->justify == CatalogFlexJustify::Start);
+            CHECK(fill->justify == CatalogFlexJustify::SpaceBetween);
+            CHECK(left->frame.mode == CatalogFrameMode::Row && left->frame.heightDip == 42);
+            CHECK(fill->frame.mode == CatalogFrameMode::Row && fill->frame.heightDip == 42);
+            CHECK(left->allowed == fill->allowed);
+            CHECK(left->limits.minItems == fill->limits.minItems &&
+                  left->limits.maxItems == fill->limits.maxItems &&
+                  left->limits.maxSlider == fill->limits.maxSlider &&
+                  left->limits.maxButtons == fill->limits.maxButtons);
+        }
+    }
+    {
+        const std::string customFrame = R"({"mode":"row","heightDip":50})";
+        CatalogSnapshot s = ExpectOk(WithFlexFillValue(flexObj("\"space-between\"", customFrame)),
+                                     "flex-fill custom frame accepted");
+        const CatalogTemplate* t = s.FindTemplate("flex-fill");
+        CHECK(t != nullptr);
+        if (t != nullptr) {
+            CHECK(t->justify == CatalogFlexJustify::SpaceBetween);
+            CHECK(t->frame.mode == CatalogFrameMode::Row && t->frame.heightDip == 50);
+            CHECK(t->allowed.size() == 4u && t->limits.maxSlider == 1 && t->limits.maxButtons == 2);
+        }
+        const CatalogTemplate* left = s.FindTemplate("flex-left");
+        CHECK(left != nullptr && left->frame.heightDip == 42);
+    }
+}
+
 int main() {
     TestSha256Vectors();
     TestDefaultCatalogFile();
@@ -2041,6 +2248,7 @@ int main() {
     TestPrimitiveKernelsAndLengths();
     TestTemplateIdsKindsAndCounts();
     TestFixedTemplateValidation();
+    TestFrameAndJustifyValidation();
     if (fails == 0) std::printf("v2_catalog_tests: PASS (%lld checks)\n", checks);
     else std::printf("v2_catalog_tests: FAIL count=%d (%lld checks)\n", fails, checks);
     return fails ? 1 : 0;

@@ -690,7 +690,7 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
     struct V2RowUi {
         std::string provider, rowId;
         bool online = false;
-        wuxc::StackPanel root{ nullptr }; // one flat horizontal row in the native vertical host
+        wuxc::Grid root{ nullptr }; // fixed-height row frame in the native vertical host
         std::vector<std::shared_ptr<V2SliderUi>> sliders;
         std::vector<std::shared_ptr<V2ButtonUi>> buttons;
         std::vector<V2TextUi> texts;
@@ -2707,18 +2707,76 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
 
                 std::wstring pW = V2Widen(pr.provider);
                 std::wstring rW = V2Widen(pr.rowId);
-                wuxc::StackPanel row;
+                wuxc::Grid row;
                 row.Name(L"WinControlBar_V2Row_" + std::to_wstring(ri));
-                row.Orientation(wuxc::Orientation::Horizontal);
-                row.Spacing(gap);
-                row.Width(pr.totalWidthDip);
-                row.MinHeight(36.0);
+                const double rowWidth = pr.leadingInsetDip + pr.totalWidthDip + pr.trailingInsetDip;
+                row.Width((std::isfinite(rowWidth) && rowWidth > 0.0) ? rowWidth : hostW);
+                row.Height((std::isfinite(pr.frameHeightDip) && pr.frameHeightDip > 0.0)
+                               ? pr.frameHeightDip
+                               : 42.0);
                 row.HorizontalAlignment(wux::HorizontalAlignment::Left);
                 row.VerticalAlignment(wux::VerticalAlignment::Center);
                 row.Opacity(pr.online ? 1.0 : 0.5);
                 wuxa::AutomationProperties::SetAutomationId(row, winrt::hstring(L"WinControlBar.V2.Row." + pW + L"." + rW));
 
+                // Row geometry comes from the layout plan. Space-between uses
+                // star spacer columns so item widths stay fixed and all slack
+                // is distributed evenly (a single item is centered by two
+                // equal star columns). Start templates use fixed pixel columns
+                // for items and the planned uniform gap.
+                const size_t itemCount = pr.items.size();
+                std::vector<double> columnWidths;
+                columnWidths.reserve(itemCount);
                 for (const auto& pp : pr.items) {
+                    columnWidths.push_back((std::isfinite(pp.widthDip) && pp.widthDip > 0.0) ? pp.widthDip : 0.0);
+                }
+                std::vector<int> itemColumns(itemCount, 0);
+                auto appendPixelColumn = [&](double w) {
+                    wuxc::ColumnDefinition cd;
+                    cd.Width(wux::GridLengthHelper::FromValueAndType(
+                        (std::isfinite(w) && w > 0.0) ? w : 0.0, wux::GridUnitType::Pixel));
+                    row.ColumnDefinitions().Append(cd);
+                };
+                auto appendStarColumn = [&]() {
+                    wuxc::ColumnDefinition cd;
+                    cd.Width(wux::GridLengthHelper::FromValueAndType(1.0, wux::GridUnitType::Star));
+                    row.ColumnDefinitions().Append(cd);
+                };
+                if (pr.justify == V2RowJustify::SpaceBetween) {
+                    if (itemCount == 1u) {
+                        appendStarColumn();
+                        itemColumns[0] = 1;
+                        appendPixelColumn(columnWidths[0]);
+                        appendStarColumn();
+                    } else {
+                        int col = 0;
+                        for (size_t j = 0; j < itemCount; ++j) {
+                            if (j > 0u) {
+                                appendStarColumn();
+                                ++col;
+                            }
+                            appendPixelColumn(columnWidths[j]);
+                            itemColumns[j] = col;
+                            ++col;
+                        }
+                    }
+                } else {
+                    int col = 0;
+                    const double planGap = (std::isfinite(pr.gapDip) && pr.gapDip >= 0.0) ? pr.gapDip : gap;
+                    for (size_t j = 0; j < itemCount; ++j) {
+                        appendPixelColumn(columnWidths[j]);
+                        itemColumns[j] = col;
+                        ++col;
+                        if (j + 1u < itemCount) {
+                            appendPixelColumn(planGap);
+                            ++col;
+                        }
+                    }
+                }
+
+                size_t pi = 0;
+                for (const auto& pp : pr.items) {
+                    const size_t itemIndex = pi++;
                     const V2SnapshotItem* si = nullptr;
                     for (const auto& cand : sr->items) {
                         if (cand.slot == pp.slot) { si = &cand; break; }
@@ -2726,7 +2784,8 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
                     if (!si) continue;
                     std::wstring sW = V2Widen(pp.slot);
                     std::wstring autoBase = L"WinControlBar.V2." + pW + L"." + rW + L"." + sW;
-                    const double widthDip = (std::isfinite(pp.widthDip) && pp.widthDip > 0.0) ? pp.widthDip : 1.0;
+                    const int gridCol = itemIndex < itemColumns.size() ? itemColumns[itemIndex] : 0;
+                    const double widthDip = itemIndex < columnWidths.size() ? columnWidths[itemIndex] : 0.0;
                     if (pp.kind == V2SnapshotKernel::Icon) {
                         wuxc::FontIcon icon;
                         icon.FontFamily(iconFont);
@@ -2736,6 +2795,7 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
                         icon.HorizontalAlignment(wux::HorizontalAlignment::Center);
                         icon.VerticalAlignment(wux::VerticalAlignment::Center);
                         wuxa::AutomationProperties::SetAutomationId(icon, winrt::hstring(L"WinControlBar.V2.Icon." + pW + L"." + rW + L"." + sW));
+                        wuxc::Grid::SetColumn(icon, gridCol);
                         row.Children().Append(icon);
                     } else if (pp.kind == V2SnapshotKernel::Slider) {
                         wuxc::Grid cluster;
@@ -2849,6 +2909,7 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
                         cluster.Children().Append(label);
                         cluster.Children().Append(slider);
                         cluster.Children().Append(valueText);
+                        wuxc::Grid::SetColumn(cluster, gridCol);
                         row.Children().Append(cluster);
                         ru->sliders.push_back(st);
                     } else if (pp.kind == V2SnapshotKernel::TextDetail) {
@@ -2864,6 +2925,7 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
                         tb.TextTrimming(wux::TextTrimming::CharacterEllipsis);
                         tb.MaxLines(1);
                         wuxa::AutomationProperties::SetAutomationId(tb, winrt::hstring(autoBase));
+                        wuxc::Grid::SetColumn(tb, gridCol);
                         row.Children().Append(tb);
                         V2TextUi tu;
                         tu.slot = pp.slot;
@@ -2922,6 +2984,7 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
                             ev.leaseEpoch = b->leaseEpoch;
                             try { m_v2Client->EnqueueEvent(ev); } catch (...) {}
                         });
+                        wuxc::Grid::SetColumn(btn, gridCol);
                         row.Children().Append(btn);
                         ru->buttons.push_back(bu);
                     }
@@ -3070,6 +3133,7 @@ class WinControlBarHook : public IObjectWithSite, public IVisualTreeServiceCallb
             }
             LogLine("v2_rows_built rows=" + std::to_string(m_v2Rows.size()) +
                     " hostW=" + std::to_string(hostW) +
+                    " frameHeight=" + std::to_string(plan.rows.empty() ? 0.0 : plan.rows[0].frameHeightDip) +
                     " nativeStyle=" + (nativeStyle ? "1" : "0") +
                     " nativeSample=" + (haveNative ? "1" : "0") +
                     " palette=engineering_placeholder");

@@ -38,6 +38,7 @@ internal static class Program
         Run("draft.source_unified_renderer_and_spacer", TestDraftSourceContract);
         Run("draft.loader_fail_closed_states_and_corruption", TestDraftFailClosedStates);
         Run("draft.loader_permission_denied_fail_closed", TestDraftPermissionDenied);
+        Run("deployed.provider_groups_order_and_actions", TestDeployedProviderGroups);
         Run("lifecycle.thin_app_background_hub_contract", TestLifecycleThinAppContract);
         Console.WriteLine($"SUMMARY: {_passed} passed, {_failed} failed, {_passed + _failed} total");
         return _failed == 0 ? 0 : 1;
@@ -1200,16 +1201,37 @@ internal static class Program
             Check(renderer.Contains(token, StringComparison.Ordinal), "renderer maps template kind: " + token);
         }
 
-        // Geometry aligned to the Hook/Control Center L1 host measurements.
+        // Geometry aligned to the Hook/Control Center L1 host measurements and
+        // the fixed template frame heights (42/42/60/48/48 DIP).
         Check(renderer.Contains("PreviewSurfaceWidth = 358", StringComparison.Ordinal) &&
               renderer.Contains("PreviewSurfacePadding = 17", StringComparison.Ordinal) &&
               renderer.Contains("PreviewContentWidth = 324", StringComparison.Ordinal) &&
               renderer.Contains("TileSurfaceWidth = 300", StringComparison.Ordinal) &&
               renderer.Contains("RowSpacerMaxWidth = 64", StringComparison.Ordinal) &&
               renderer.Contains("TileSpacerMaxWidth = 32", StringComparison.Ordinal) &&
-              renderer.Contains("RowHeight = 36", StringComparison.Ordinal) &&
-              renderer.Contains("TileHeight = 48", StringComparison.Ordinal),
-            "preview geometry constants match the Control Center host");
+              renderer.Contains("SliderRowHeight = ControlPreviewTemplates.SliderRowHeight", StringComparison.Ordinal) &&
+              renderer.Contains("SliderWithStateHeight = ControlPreviewTemplates.SliderWithStateHeight", StringComparison.Ordinal) &&
+              renderer.Contains("InfoRowHeight = ControlPreviewTemplates.InfoRowHeight", StringComparison.Ordinal) &&
+              renderer.Contains("ActionTileHeight = ControlPreviewTemplates.ActionTileHeight", StringComparison.Ordinal) &&
+              renderer.Contains("SplitTileHeight = ControlPreviewTemplates.SplitTileHeight", StringComparison.Ordinal) &&
+              model.Contains("public const double SliderRowHeight = 42;", StringComparison.Ordinal) &&
+              model.Contains("public const double SliderWithStateHeight = 42;", StringComparison.Ordinal) &&
+              model.Contains("public const double InfoRowHeight = 60;", StringComparison.Ordinal) &&
+              model.Contains("public const double ActionTileHeight = 48;", StringComparison.Ordinal) &&
+              model.Contains("public const double SplitTileHeight = 48;", StringComparison.Ordinal),
+            "preview geometry constants match the Control Center host and fixed template frame contract");
+        Check(ControlPreviewTemplates.TemplateFrameHeight(ControlPreviewTemplateKind.SliderRow) == 42 &&
+              ControlPreviewTemplates.TemplateFrameHeight(ControlPreviewTemplateKind.SliderWithState) == 42 &&
+              ControlPreviewTemplates.TemplateFrameHeight(ControlPreviewTemplateKind.InfoRow) == 60 &&
+              ControlPreviewTemplates.TemplateFrameHeight(ControlPreviewTemplateKind.ActionTile) == 48 &&
+              ControlPreviewTemplates.TemplateFrameHeight(ControlPreviewTemplateKind.SplitTile) == 48 &&
+              ControlPreviewTemplates.TemplateFrameHeight(ControlPreviewTemplateKind.Unsupported) == 0,
+            "pure template frame metadata exposes the 42/42/60/48/48 DIP contract");
+        Check(!ExtractMethodBody(model, "private static byte[] SerializeDraftGroupForValidation(")
+                  .Contains("Height", StringComparison.Ordinal) &&
+              !ExtractMethodBody(model, "private static void WriteProps(")
+                  .Contains("Height", StringComparison.Ordinal),
+            "template frame heights stay presentation constants and are never serialized into draft data");
         Check(renderer.Contains("surface.Width = PreviewSurfaceWidth;", StringComparison.Ordinal) &&
               renderer.Contains("surface.MaxWidth = PreviewSurfaceWidth;", StringComparison.Ordinal) &&
               renderer.Contains("surface.Padding = new Thickness(PreviewSurfacePadding);", StringComparison.Ordinal) &&
@@ -1229,6 +1251,11 @@ internal static class Program
         string sliderBody = ExtractMethodBody(renderer, "private static FrameworkElement? BuildSliderTemplate(");
         Check(sliderBody.Length > 0 && sliderBody.Contains("withState", StringComparison.Ordinal),
             "slider row and slider_with_state share one layout method");
+        Check(sliderBody.Contains("grid.Height = withState ? SliderWithStateHeight : SliderRowHeight;", StringComparison.Ordinal) &&
+              sliderBody.Contains("grid.VerticalAlignment = VerticalAlignment.Center;", StringComparison.Ordinal) &&
+              !sliderBody.Contains("grid.MinHeight", StringComparison.Ordinal) &&
+              sliderBody.Contains("actionHeight: RowActionHeight", StringComparison.Ordinal),
+            "slider templates use a fixed 42-DIP root height with vertically centered intrinsic controls");
         int iLead = sliderBody.IndexOf("BuildItem(lead)", StringComparison.Ordinal);
         int iSpacer = sliderBody.IndexOf("BuildSpacerElement(spacer", StringComparison.Ordinal);
         int iMain = sliderBody.IndexOf("BuildItem(main", StringComparison.Ordinal);
@@ -1254,6 +1281,11 @@ internal static class Program
 
         // Info row: lead, spacer, text, action.
         string infoBody = ExtractMethodBody(renderer, "private static FrameworkElement? BuildInfoTemplate(");
+        Check(infoBody.Contains("grid.Height = InfoRowHeight;", StringComparison.Ordinal) &&
+              infoBody.Contains("grid.VerticalAlignment = VerticalAlignment.Center;", StringComparison.Ordinal) &&
+              !infoBody.Contains("grid.MinHeight", StringComparison.Ordinal) &&
+              infoBody.Contains("actionHeight: RowActionHeight", StringComparison.Ordinal),
+            "info row uses a fixed 60-DIP root height with centered multiline content and intrinsic action");
         int iInfoLead = infoBody.IndexOf("BuildItem(lead)", StringComparison.Ordinal);
         int iInfoSpacer = infoBody.IndexOf("BuildSpacerElement(spacer", StringComparison.Ordinal);
         int iInfoText = infoBody.IndexOf("BuildItem(text", StringComparison.Ordinal);
@@ -1266,6 +1298,11 @@ internal static class Program
 
         // Tiles: title, spacer, action, badge, caption in one horizontal row.
         string tileBody = ExtractMethodBody(renderer, "private static FrameworkElement? BuildTileTemplate(");
+        Check(tileBody.Contains("double tileHeight = split ? SplitTileHeight : ActionTileHeight;", StringComparison.Ordinal) &&
+              tileBody.Contains("row.Height = tileHeight;", StringComparison.Ordinal) &&
+              tileBody.Contains("row.VerticalAlignment = VerticalAlignment.Center;", StringComparison.Ordinal) &&
+              !tileBody.Contains("row.MinHeight", StringComparison.Ordinal),
+            "tile templates use a fixed 48-DIP root height with centered content");
         int iTileTitle = tileBody.IndexOf("BuildSurfaceTitle(group, TileTitleMaxWidth)", StringComparison.Ordinal);
         int iTileSpacer = tileBody.IndexOf("BuildSpacerElement(spacer", StringComparison.Ordinal);
         int iTileAction = tileBody.IndexOf("BuildItem(action", StringComparison.Ordinal);
@@ -1314,18 +1351,24 @@ internal static class Program
               renderer.Contains("L(\"cg_draft_untitled\")", StringComparison.Ordinal) &&
               renderer.Contains("L(\"cg_unnamed\")", StringComparison.Ordinal) &&
               renderer.Contains("DraftStatusText(entry.DraftStatus)", StringComparison.Ordinal) &&
-              renderer.Contains("L(\"cg_draft_status_ready\")", StringComparison.Ordinal),
-            "card header shows group title, small ID line, provider line and draft badge only");
+              renderer.Contains("L(\"cg_draft_status_ready\")", StringComparison.Ordinal) &&
+              !ExtractMethodBody(renderer, "private static FrameworkElement BuildCardHeader(")
+                  .Contains("BuildProviderLine", StringComparison.Ordinal),
+            "card header shows group title, small ID line and draft badge only; provider line lives in the provider header");
         Check(renderer.Contains("NewText(DisplayTitle(entry), CardTitleFontSize, PrimaryBrush(), wrap: true, maxLines: 2)", StringComparison.Ordinal) &&
               renderer.Contains("CardIdFontSize, SecondaryBrush(), wrap: false, maxLines: 1)", StringComparison.Ordinal) &&
               renderer.Contains("ApplyStrong(title);", StringComparison.Ordinal) &&
               renderer.Contains("TextTrimming.CharacterEllipsis", StringComparison.Ordinal),
             "group title is the primary 16 semibold text and the ID line is small/muted");
         Check(renderer.Contains("BuildProviderEmptyCard(V4LiveProviderView provider)", StringComparison.Ordinal) &&
+              renderer.Contains("BuildProviderGroup(DeployedProviderGroup group, FrameworkElement? actions = null)", StringComparison.Ordinal) &&
+              renderer.Contains("BuildProviderLine(group.ProviderTitle, group.ProviderOnline)", StringComparison.Ordinal) &&
+              renderer.Contains("online ? L(\"cg_online\") : L(\"cg_offline\")", StringComparison.Ordinal) &&
+              renderer.Contains("group.ProviderOnline ? L(\"cg_online\") : L(\"cg_offline\")", StringComparison.Ordinal) &&
               !renderer.Contains("BuildMetadataHead", StringComparison.Ordinal) &&
               !renderer.Contains("BuildProviderHeader", StringComparison.Ordinal) &&
-              renderer.Contains("provider.Online ? L(\"cg_online\") : L(\"cg_offline\")", StringComparison.Ordinal),
-            "deployed entries carry compact provider online status inside the card");
+              renderer.Contains("BuildProviderGroupHeader(DeployedProviderGroup group, FrameworkElement? actions)", StringComparison.Ordinal),
+            "provider bucket carries the compact provider line and actions once in its header");
 
         // Pure model exposes template keys and fail-closed draft validation.
         Check(model.Contains("ControlV4Validator.ValidateGroup(groupBytes)", StringComparison.Ordinal) &&
@@ -1345,6 +1388,7 @@ internal static class Program
         string page = ReadSource("src/app-v3/Views/SliderAreaPage.xaml.cs");
         string renderer = ReadSource("src/app-v3/Views/V4ReadOnlyRenderer.cs");
         string loader = ReadSource("src/app-v3/Views/ControlDraftPreviewLoader.cs");
+        string grouping = ReadSource("src/app-v3/Views/DeployedProviderGroupModel.cs");
 
         foreach (string removed in new[]
                  {
@@ -1368,13 +1412,14 @@ internal static class Program
 
         string liveRender = ExtractMethodBody(page, "private void RenderV4Live(V4LiveSnapshotView live)");
         Check(liveRender.Length > 0 &&
-              liveRender.Contains("DeploymentManagement.FindForProvider(deployments, provider.Id, groupIds)", StringComparison.Ordinal) &&
-              liveRender.Contains("ControlPreviewBuilder.FromPublished(provider, group)", StringComparison.Ordinal) &&
+              liveRender.Contains("DeployedProviderGrouping.FromLive(live, deployments)", StringComparison.Ordinal) &&
               liveRender.Contains("BuildDeploymentActions(deployment)", StringComparison.Ordinal) &&
-              liveRender.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry, actions)", StringComparison.Ordinal) &&
-              liveRender.Contains("V4ReadOnlyRenderer.BuildProviderEmptyCard(provider)", StringComparison.Ordinal) &&
+              liveRender.Contains("V4ReadOnlyRenderer.BuildProviderGroup(providerGroup, actions)", StringComparison.Ordinal) &&
+              liveRender.Contains("V4ReadOnlyRenderer.BuildProviderDivider()", StringComparison.Ordinal) &&
+              grouping.Contains("DeploymentManagement.FindForProvider(activeDeployments, provider.Id, groupIds)", StringComparison.Ordinal) &&
+              grouping.Contains("ControlPreviewBuilder.FromPublished(provider, group)", StringComparison.Ordinal) &&
               !liveRender.Contains("BuildGroupCard", StringComparison.Ordinal),
-            "deployed section uses shared preview cards and provider-matched management actions");
+            "deployed section groups shared preview cards by provider with matched management actions");
 
         string entryMethod = ExtractMethodBody(renderer, "public static FrameworkElement BuildPreviewEntry(");
         Check(entryMethod.Length > 0 &&
@@ -1487,9 +1532,12 @@ internal static class Program
               renderer.Contains("SecondaryBrush(), wrap: false, maxLines: 1)", StringComparison.Ordinal),
             "entry header renders the group title at 16 semibold and the ID as small muted text");
         Check(renderer.Contains("BuildDraftBadge(DraftStatusText(entry.DraftStatus)", StringComparison.Ordinal) &&
-              renderer.Contains("BuildProviderLine(entry.ProviderTitle, entry.ProviderOnline)", StringComparison.Ordinal) &&
-              renderer.Contains("L(\"cg_provider_line_fmt\")", StringComparison.Ordinal),
-            "draft badge and compact provider status line are the only secondary status");
+              renderer.Contains("BuildProviderLine(string? providerTitle, bool online)", StringComparison.Ordinal) &&
+              renderer.Contains("BuildProviderGroupHeader(DeployedProviderGroup group, FrameworkElement? actions)", StringComparison.Ordinal) &&
+              renderer.Contains("L(\"cg_provider_line_fmt\")", StringComparison.Ordinal) &&
+              !ExtractMethodBody(renderer, "private static FrameworkElement BuildCardHeader(")
+                  .Contains("BuildProviderLine", StringComparison.Ordinal),
+            "draft badge lives on draft cards and the compact provider status line appears only in provider headers");
 
         // Outer labelled card wraps each group, preview surface stays the second layer.
         Check(renderer.Contains("CardCornerRadius = 10", StringComparison.Ordinal) &&
@@ -1531,10 +1579,14 @@ internal static class Program
               !actionsMethod.Contains("其他功能", StringComparison.Ordinal),
             "deployed card actions are only Roll back (revision>1) and Retire");
         string liveRender = ExtractMethodBody(page, "private void RenderV4Live(V4LiveSnapshotView live)");
-        Check(liveRender.Contains("bool actionsPlaced = false;", StringComparison.Ordinal) &&
-              liveRender.Contains("if (!actionsPlaced && deployment != null && deployment.IsActive)", StringComparison.Ordinal) &&
-              liveRender.Contains("actionsPlaced = true;", StringComparison.Ordinal),
-            "multi-group deployments place management actions on the first group card only");
+        Check(liveRender.Contains("for (int i = 0; i < providerGroups.Count; i++)", StringComparison.Ordinal) &&
+              liveRender.Contains("if (i > 0) SaGroupsPanel.Children.Add(V4ReadOnlyRenderer.BuildProviderDivider());", StringComparison.Ordinal) &&
+              Regex.Matches(liveRender, "BuildProviderDivider").Count == 1 &&
+              liveRender.Contains("FrameworkElement? actions = null;", StringComparison.Ordinal) &&
+              liveRender.Contains("if (providerGroup.Deployment is HubDeploymentRecord deployment && deployment.IsActive)", StringComparison.Ordinal) &&
+              liveRender.Contains("actions = BuildDeploymentActions(deployment);", StringComparison.Ordinal) &&
+              liveRender.Contains("V4ReadOnlyRenderer.BuildProviderGroup(providerGroup, actions)", StringComparison.Ordinal),
+            "provider buckets render one action host per provider and dividers only between providers");
         Check(page.Contains("private static Button CreateActionButton(string text) => new Button", StringComparison.Ordinal) &&
               Regex.Matches(page, @"\bnew\s+Button\b").Count == 1 &&
               !Regex.IsMatch(page, @"\bnew\s+(ToggleButton|SplitButton|ToggleSwitch|Slider|CheckBox|RadioButton|HyperlinkButton)\b"),
@@ -1565,16 +1617,19 @@ internal static class Program
         Check(Regex.Matches(xaml, "<Button\\b").Count == 2, "page XAML has only two chrome buttons");
 
         string page = ReadSource("src/app-v3/Views/SliderAreaPage.xaml.cs");
+        string grouping = ReadSource("src/app-v3/Views/DeployedProviderGroupModel.cs");
         Check(page.Contains("V4HubClient _v4Hub = new();", StringComparison.Ordinal), "page owns V4HubClient");
         Check(page.Contains("_v4Hub.FetchSnapshotAsync(ct)", StringComparison.Ordinal), "page polls v4 snapshot");
         Check(page.Contains("V4LiveViewBuilder.Build(", StringComparison.Ordinal), "page builds safe live view");
         Check(page.Contains("V4LiveViewBuilder.ChooseDisplay(", StringComparison.Ordinal),
             "page uses v4/legacy priority decision");
-        Check(page.Contains("DeploymentManagement.FindForProvider(deployments, provider.Id, groupIds)", StringComparison.Ordinal) &&
+        Check(grouping.Contains("DeploymentManagement.FindForProvider(activeDeployments, provider.Id, groupIds)", StringComparison.Ordinal) &&
               page.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry, actions)", StringComparison.Ordinal) &&
-              page.Contains("V4ReadOnlyRenderer.BuildProviderEmptyCard(provider)", StringComparison.Ordinal) &&
-              page.Contains("ControlPreviewBuilder.FromPublished(provider, group)", StringComparison.Ordinal),
-            "page renders deployed preview cards and provider-matched management actions via static renderer");
+              page.Contains("DeployedProviderGrouping.FromLive(live, deployments)", StringComparison.Ordinal) &&
+              page.Contains("V4ReadOnlyRenderer.BuildProviderGroup(providerGroup, actions)", StringComparison.Ordinal) &&
+              page.Contains("V4ReadOnlyRenderer.BuildProviderDivider()", StringComparison.Ordinal) &&
+              page.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry, actions)", StringComparison.Ordinal),
+            "page renders draft cards plus provider-grouped deployed previews through static renderers");
         Check(page.Contains("ControlPreviewBuilder.FromDrafts(result.Drafts)", StringComparison.Ordinal),
             "page maps drafts into the shared preview entry model");
         Check(page.Contains("CancellationTokenSource", StringComparison.Ordinal), "page uses cancellation token");
@@ -1698,10 +1753,11 @@ internal static class Program
             "missing provider title renders localized unnamed fallback");
         Check(renderer.Contains("string.IsNullOrWhiteSpace(group.Title) ? L(\"cg_unnamed\")", StringComparison.Ordinal),
             "missing group title renders localized unnamed fallback");
-        Check(page.Contains("if (provider.Groups.Count == 0)", StringComparison.Ordinal) &&
-              page.Contains("V4ReadOnlyRenderer.BuildProviderEmptyCard(provider)", StringComparison.Ordinal) &&
-              renderer.Contains("L(\"cg_group_empty\")", StringComparison.Ordinal),
-            "empty provider groups render localized empty fallback, not blank");
+        Check(renderer.Contains("if (group.Entries.Count == 0)", StringComparison.Ordinal) &&
+              renderer.Contains("BuildProviderEmptyCard(group.Provider)", StringComparison.Ordinal) &&
+              renderer.Contains("L(\"cg_group_empty\")", StringComparison.Ordinal) &&
+              page.Contains("DeployedProviderGrouping.FromLive(live, deployments)", StringComparison.Ordinal),
+            "empty provider groups render a localized empty fallback inside their provider bucket, not blank");
         Check(!renderer.Contains("DesiredToggle", StringComparison.Ordinal) &&
               !renderer.Contains("DesiredValue", StringComparison.Ordinal),
             "renderer never consumes optimistic pending desired values");
@@ -1755,6 +1811,7 @@ internal static class Program
                      "ControlFillColorDefaultBrush", "ControlStrokeColorDefaultBrush",
                      "SubtleFillColorSecondaryBrush", "SystemFillColorSuccessBrush",
                      "SystemFillColorCautionBrush", "SystemFillColorCriticalBrush",
+                     "DividerStrokeColorDefaultBrush", "LayerFillColorDefaultBrush",
                  })
         {
             Check(renderer.Contains("\"" + key + "\"", StringComparison.Ordinal), "renderer uses theme key " + key);
@@ -1801,9 +1858,12 @@ internal static class Program
         Check(!Regex.IsMatch(xaml, @"\bWidth=""[0-9]"), "page XAML has no fixed numeric widths");
         string page = ReadSource("src/app-v3/Views/SliderAreaPage.xaml.cs");
         Check(page.Contains("SaGroupsPanel", StringComparison.Ordinal) &&
-              page.Contains("V4ReadOnlyRenderer.BuildProviderEmptyCard(provider)", StringComparison.Ordinal) &&
-              page.Contains("V4ReadOnlyRenderer.BuildPreviewEntry(entry, actions)", StringComparison.Ordinal),
-            "page hosts labelled preview cards in the stretchable vertical panel");
+              page.Contains("DeployedProviderGrouping.FromLive(live, deployments)", StringComparison.Ordinal) &&
+              page.Contains("V4ReadOnlyRenderer.BuildProviderGroup(providerGroup, actions)", StringComparison.Ordinal) &&
+              page.Contains("V4ReadOnlyRenderer.BuildProviderDivider()", StringComparison.Ordinal) &&
+              renderer.Contains("BuildProviderEmptyCard(V4LiveProviderView provider)", StringComparison.Ordinal) &&
+              renderer.Contains("BuildPreviewEntry(entry, null)", StringComparison.Ordinal),
+            "page hosts provider buckets with labelled preview cards in the stretchable vertical panel");
     }
 
     private static void TestThemeRuntimeRefresh()
@@ -2581,6 +2641,143 @@ internal static class Program
               !aboutCode.Contains("Text =", StringComparison.Ordinal) &&
               !aboutCode.Contains("Loc.", StringComparison.Ordinal),
             "thin app: About remains blank");
+    }
+
+    private static void TestDeployedProviderGroups()
+    {
+        V4LiveGroupView Group(string id, string template = "v4.info_row") =>
+            new() { Id = id, Title = id.ToUpperInvariant(), Template = template };
+        HubDeploymentRecord Deployment(string deploymentId, string providerId, string providerTitle, int order,
+            params ControlGroupV4[] groups) => new()
+        {
+            DeploymentId = deploymentId,
+            Revision = 2,
+            Status = "active",
+            Blueprint = new DeploymentBlueprintPayload
+            {
+                Provider = new DeploymentProviderBinding { Id = providerId, Title = providerTitle, Order = order },
+                Groups = groups,
+            },
+        };
+        ControlGroupV4 BlueprintGroup(string id) => new() { Id = id, Title = id, Template = "v4.info_row" };
+
+        // Provider order stays the live order (Order, then title); groups keep
+        // provider.Groups order and each provider picks its own deployment.
+        var live = new V4LiveSnapshotView
+        {
+            Providers = new[]
+            {
+                new V4LiveProviderView
+                {
+                    Id = "beta", Title = "Beta", Online = false, Order = 200,
+                    Groups = new[] { Group("b1", "v4.action_tile"), Group("b2", "v4.split_tile") },
+                },
+                new V4LiveProviderView
+                {
+                    Id = "alpha", Title = "Alpha", Online = true, Order = 100,
+                    Groups = new[] { Group("a2", "v4.info_row"), Group("a1", "v4.slider_row") },
+                },
+            },
+        };
+        var betaRecord = Deployment("deploy.beta", "beta", "Beta", 200,
+            BlueprintGroup("b1"), BlueprintGroup("b2"));
+        var alphaRecord = Deployment("deploy.alpha", "alpha", "Alpha", 100,
+            BlueprintGroup("a2"), BlueprintGroup("a1"));
+        var inactive = Deployment("deploy.old", "beta", "Beta", 200, BlueprintGroup("old"));
+        inactive = new HubDeploymentRecord
+        {
+            DeploymentId = inactive.DeploymentId, Revision = 1, Status = "retired",
+            Blueprint = inactive.Blueprint,
+        };
+
+        IReadOnlyList<DeployedProviderGroup> groups = DeployedProviderGrouping.FromLive(
+            live, new[] { betaRecord, inactive, alphaRecord });
+        Check(groups.Count == 2, "two live providers collapse into two provider buckets");
+        Check(groups[0].ProviderId == "alpha" && groups[0].ProviderOrder == 100 &&
+              groups[0].ProviderTitle == "Alpha" && groups[0].ProviderOnline,
+            "first provider bucket keeps provider metadata and online state");
+        Check(groups[1].ProviderId == "beta" && groups[1].ProviderOrder == 200 && !groups[1].ProviderOnline,
+            "second provider bucket keeps provider order and offline state");
+        Check(groups[0].Entries.Count == 2 &&
+              groups[0].Entries[0].GroupId == "a2" && groups[0].Entries[1].GroupId == "a1",
+            "multi-group provider preserves live/blueprint group order");
+        Check(groups[1].Entries.Count == 2 &&
+              groups[1].Entries[0].GroupId == "b1" && groups[1].Entries[1].GroupId == "b2",
+            "second multi-group provider preserves its group order");
+        Check(groups[0].DeploymentId == "deploy.alpha" && groups[1].DeploymentId == "deploy.beta",
+            "each provider bucket maps exactly one active deployment id");
+
+        // Single provider bucket has one entry and no extra providers.
+        var single = new V4LiveSnapshotView
+        {
+            Providers = new[]
+            {
+                new V4LiveProviderView
+                {
+                    Id = "solo", Title = "Solo", Online = true, Order = 1,
+                    Groups = new[] { Group("only") },
+                },
+            },
+        };
+        IReadOnlyList<DeployedProviderGroup> singleGroups = DeployedProviderGrouping.FromLive(single, null);
+        Check(singleGroups.Count == 1 && singleGroups[0].Entries.Count == 1 &&
+              singleGroups[0].Deployment == null && singleGroups[0].DeploymentId == "",
+            "single provider with no management surface still renders its live group without actions");
+
+        // Empty providers still get a bucket, with no matched deployment.
+        var emptyProviderLive = new V4LiveSnapshotView
+        {
+            Providers = new[]
+            {
+                new V4LiveProviderView { Id = "empty", Title = "", Online = false, Order = 5 },
+            },
+        };
+        IReadOnlyList<DeployedProviderGroup> emptyGroups =
+            DeployedProviderGrouping.FromLive(emptyProviderLive, new[] { alphaRecord });
+        Check(emptyGroups.Count == 1 && emptyGroups[0].Entries.Count == 0 &&
+              emptyGroups[0].Deployment == null && emptyGroups[0].ProviderTitle == "",
+            "provider with zero groups stays a bucket with no actions");
+
+        // Active deployment grouping: one deployment can carry several groups;
+        // provider order is Order/title and blueprint group order is preserved.
+        var betaMulti = Deployment("deploy.beta.multi", "beta", "Beta", 200,
+            BlueprintGroup("b1"), BlueprintGroup("b2"));
+        IReadOnlyList<DeployedProviderRecordGroup> records =
+            DeployedProviderGrouping.ActiveDeploymentsByProvider(
+                new[] { betaMulti, inactive, alphaRecord, betaRecord });
+        Check(records.Count == 2 && records[0].ProviderId == "alpha" && records[1].ProviderId == "beta",
+            "active deployments group by Blueprint.Provider in provider order and drop inactive records");
+        Check(records[1].Deployments.Count == 2 &&
+              records[1].Deployments[0].DeploymentId == "deploy.beta.multi" &&
+              records[1].Deployments[1].DeploymentId == "deploy.beta",
+            "multiple active deployments for one provider collapse into one provider bucket");
+        Check(records[1].Groups.Count == 4 &&
+              records[1].Groups[0].Id == "b1" && records[1].Groups[1].Id == "b2" &&
+              records[1].Groups[2].Id == "b1" && records[1].Groups[3].Id == "b2",
+            "blueprint group order is preserved inside each active deployment");
+        Check(DeployedProviderGrouping.FromLive(null).Count == 0 &&
+              DeployedProviderGrouping.ActiveDeploymentsByProvider(null).Count == 0,
+            "null live/deployment inputs fail closed to empty buckets");
+
+        string page = ReadSource("src/app-v3/Views/SliderAreaPage.xaml.cs");
+        string renderer = ReadSource("src/app-v3/Views/V4ReadOnlyRenderer.cs");
+        string liveRender = ExtractMethodBody(page, "private void RenderV4Live(V4LiveSnapshotView live)");
+        Check(Regex.Matches(liveRender, "BuildDeploymentActions\\(").Count == 1 &&
+              !liveRender.Contains("foreach (V4LiveGroupView group in provider.Groups)", StringComparison.Ordinal),
+            "management actions are constructed once per provider, never per group");
+        string providerGroup = ExtractMethodBody(renderer, "public static FrameworkElement BuildProviderGroup(");
+        Check(providerGroup.Contains("BuildProviderGroupHeader(group, actions)", StringComparison.Ordinal) &&
+              providerGroup.Contains("BuildPreviewEntry(entry, null)", StringComparison.Ordinal) &&
+              Regex.Matches(providerGroup, "BuildCardHeader\\(").Count == 0,
+            "provider bucket puts its action host once in the header and nested group cards stay action-free");
+        Check(providerGroup.IndexOf("BuildProviderGroupHeader(group, actions)", StringComparison.Ordinal) <
+              providerGroup.IndexOf("BuildPreviewEntry(entry, null)", StringComparison.Ordinal),
+            "provider header precedes all nested group cards");
+        string actionsMethod = ExtractMethodBody(page, "private FrameworkElement BuildDeploymentActions(HubDeploymentRecord deployment)");
+        Check(actionsMethod.Contains("string deploymentId = deployment.DeploymentId;", StringComparison.Ordinal) &&
+              actionsMethod.Contains("BeginRollbackAsync(deploymentId)", StringComparison.Ordinal) &&
+              actionsMethod.Contains("BeginRetireAsync(deploymentId)", StringComparison.Ordinal),
+            "rollback/retire handlers bind the deploymentId of the provider bucket's active deployment");
     }
 
     // ------------------------------------------------------------------ helpers

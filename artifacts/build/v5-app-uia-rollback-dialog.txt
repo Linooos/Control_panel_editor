@@ -1,0 +1,123 @@
+pid=5496 hwnd=590008 rect=-8,-8,1492,842 descendants=120
+001 Pane | name=Non Client Input Sink Window | aid= | en=True | off=False | rect=1338,0 138x32
+002 Pane | name=AppWindow Custom Title Bar | aid= | en=True | off=False | rect=1338,0 138x32
+003 Button | name=Minimize | aid=Minimize | en=True | off=False | rect=1338,0 46x32
+004 Button | name=Restore | aid=Restore | en=True | off=False | rect=1384,0 46x32
+005 Button | name=Close | aid=Close | en=True | off=False | rect=1430,0 46x32
+006 Pane | name= | aid= | en=True | off=False | rect=0,0 1476x826
+007 Pane | name= | aid= | en=True | off=False | rect=0,0 1476x826
+008 Window | name=弹出窗口 | aid= | en=True | off=False | rect=0,0 1476x826
+009 Window | name=回滚 | aid= | en=True | off=False | rect=0,0 1476x826
+010 Pane | name= | aid=ContentScrollViewer | en=True | off=False | rect=579,264 318x218
+011 Text | name=回滚 | aid= | en=True | off=False | rect=603,288 41x27
+012 Pane | name= | aid= | en=True | off=False | rect=603,327 270x130
+013 Text | name=选择要恢复的版本。 | aid= | en=True | off=False | rect=603,327 270x18
+014 Text | name=当前：第 3 版 | aid= | en=True | off=False | rect=603,353 270x16
+015 Group | name= | aid= | en=True | off=False | rect=603,385 191x72
+016 RadioButton | name=第 2 版 · 2026-12-29 17:57 | aid= | en=True | off=False | rect=603,385 191x32
+017 RadioButton | name=第 1 版 · 2026-12-29 17:57 | aid= | en=True | off=False | rect=603,425 191x32
+018 Button | name=回滚到此版本 | aid=PrimaryButton | en=False | off=False | rect=603,506 131x32
+019 Button | name=取消 | aid=CloseButton | en=True | off=False | rect=742,506 131x32
+020 Image | name= | aid=TitleBarIcon | en=True | off=False | rect=14,14 18x18
+021 Text | name=WinControlBar | aid= | en=True | off=False | rect=40,13 94x19
+022 Text | name=适用于24H2-26H2 | aid=TitleBadgeText | en=True | off=False | rect=148,15 89x15
+023 Custom | name= | aid=NavView | en=True | off=False | rect=0,44 1476x782
+024 Button | name=关闭导航 | aid=TogglePaneButton | en=True | off=False | rect=4,50 40x36
+025 Text | name= | aid=PaneTitleTextBlock | en=True | off=True | rect=(no-rect)
+026 Window | name= | aid=PaneRoot | en=True | off=False | rect=0,44 188x782
+027 Pane | name= | aid=MenuItemsScrollViewer | en=True | off=False | rect=0,88 188x650
+028 Group | name= | aid=MenuItemsHost | en=True | off=False | rect=4,90 180x196
+029 ListItem | name=总览与预览 | aid=NavOverview | en=True | off=False | rect=4,90 180x36
+030 ListItem | name=系统卡片 | aid=NavTiles | en=True | off=False | rect=4,130 180x36
+031 ListItem | name=自定义按钮 | aid=NavActions | en=True | off=False | rect=4,170 180x36
+032 ListItem | name=控件组 | aid=NavSliderArea | en=True | off=False | rect=4,210 180x36
+033 ListItem | name=连接 Agent | aid=NavMcp | en=True | off=False | rect=4,250 180x36
+034 Pane | name= | aid=FooterItemsScrollViewer | en=True | off=False | rect=0,742 188x80
+035 Group | name= | aid=FooterMenuItemsHost | en=True | off=False | rect=4,744 180x76
+036 ListItem | name=关于 | aid=NavAbout | en=True | off=False | rect=4,744 180x36
+037 ListItem | name=设置 | aid=SettingsItem | en=True | off=False | rect=4,784 180x36
+038 Pane | name= | aid= | en=True | off=False | rect=189,45 1287x781
+039 Text | name=控件组 | aid=SaTitleText | en=True | off=True | rect=(no-rect)
+040 Text | name=预览 | aid=SaPreviewSectionTitle | en=True | off=True | rect=(no-rect)
+041 Text | name=4 | aid=SaPreviewCountText | en=True | off=True | rect=(no-rect)
+042 Button | name=刷新 | aid=SaDraftsRefreshButton | en=True | off=True | rect=(no-rect)
+043 Group | name=Fan preview 待审 | aid= | en=True | off=True | rect=(no-rect)
+044 Text | name=Fan preview | aid= | en=True | off=True | rect=(no-rect)
+045 Text | name=待审 | aid= | en=True | off=True | rect=(no-rect)
+046 Text | name=ID fan_preview | aid= | en=True | off=True | rect=(no-rect)
+047 Button | name=批准并部署… | aid= | en=True | off=True | rect=(no-rect)
+048 Text | name=Fan preview | aid= | en=True | off=True | rect=(no-rect)
+049 Text | name=40% | aid= | en=True | off=True | rect=(no-rect)
+050 Text | name=40% | aid= | en=True | off=True | rect=(no-rect)
+051 Group | name=Night shift (updated) 待审 | aid= | en=True | off=True | rect=(no-rect)
+052 Text | name=Night shift (updated) | aid= | en=True | off=True | rect=(no-rect)
+053 Text | name=待审 | aid= | en=True | off=True | rect=(no-rect)
+054 Text | name=ID night_shift | aid= | en=True | off=True | rect=(no-rect)
+055 Button | name=批准并部署… | aid= | en=True | off=True | rect=(no-rect)
+056 Text | name=Night shift (updated) | aid= | en=True | off=True | rect=(no-rect)
+057 Text | name=Start night shift | aid= | en=True | off=True | rect=(no-rect)
+058 Text | name=Updated via MCP; preview only | aid= | en=True | off=True | rect=(no-rect)
+059 Group | name=Power preview 待审 | aid= | en=True | off=True | rect=(no-rect)
+060 Text | name=Power preview | aid= | en=True | off=True | rect=(no-rect)
+061 Text | name=待审 | aid= | en=True | off=True | rect=(no-rect)
+062 Text | name=ID power_preview | aid= | en=True | off=True | rect=(no-rect)
+063 Button | name=批准并部署… | aid= | en=True | off=True | rect=(no-rect)
+064 Text | name=Power preview | aid= | en=True | off=True | rect=(no-rect)
+065 Text | name=7 | aid= | en=True | off=True | rect=(no-rect)
+066 Text | name=Power | aid= | en=True | off=True | rect=(no-rect)
+067 Group | name=Wi-Fi quick toggle 待审 | aid= | en=True | off=False | rect=213,45 1239x24
+068 Text | name=Wi-Fi quick toggle | aid= | en=True | off=True | rect=(no-rect)
+069 Text | name=待审 | aid= | en=True | off=True | rect=(no-rect)
+070 Text | name=ID wifi_preview | aid= | en=True | off=True | rect=(no-rect)
+071 Button | name=批准并部署… | aid= | en=True | off=True | rect=(no-rect)
+072 Text | name=Wi-Fi quick toggle | aid= | en=True | off=True | rect=(no-rect)
+073 Text | name=Wi-Fi | aid= | en=True | off=True | rect=(no-rect)
+074 Text | name=Tap chevron for more | aid= | en=True | off=True | rect=(no-rect)
+075 Text | name=已部署 | aid=SaDeployedSectionTitle | en=True | off=False | rect=213,91 56x24
+076 Text | name=5 | aid=SaDeployedCountText | en=True | off=False | rect=277,97 7x16
+077 Group | name=Native Power Demo 在线 | aid= | en=True | off=False | rect=213,125 1239x406
+078 Text | name=Native Power Demo · 在线 | aid= | en=True | off=False | rect=241,143 1070x16
+079 Button | name=回滚… | aid= | en=True | off=False | rect=1323,138 55x26
+080 Button | name=停用… | aid= | en=True | off=False | rect=1384,138 55x26
+081 Group | name=Power preview | aid= | en=True | off=False | rect=226,176 1213x165
+082 Text | name=Power preview | aid= | en=True | off=False | rect=243,193 1167x22
+083 Text | name=ID power_preview | aid= | en=True | off=False | rect=243,218 1167x16
+084 Text | name=Power preview | aid= | en=True | off=False | rect=261,277 77x16
+085 Text | name=7 | aid= | en=True | off=False | rect=464,277 32x16
+086 Text | name=Power | aid= | en=True | off=False | rect=535,276 37x18
+087 Group | name=Fan preview | aid= | en=True | off=False | rect=226,353 1213x165
+088 Text | name=Fan preview | aid= | en=True | off=False | rect=243,370 1167x22
+089 Text | name=ID fan_preview | aid= | en=True | off=False | rect=243,395 1167x16
+090 Text | name=Fan preview | aid= | en=True | off=False | rect=261,454 63x16
+091 Text | name=60% | aid= | en=True | off=False | rect=481,454 32x16
+092 Text | name=40% | aid= | en=True | off=False | rect=519,453 26x18
+093 Group | name=Offline Demo 离线 | aid= | en=True | off=False | rect=213,556 1239x269
+094 Text | name=Offline Demo · 离线 | aid= | en=True | off=False | rect=241,574 1131x16
+095 Button | name=停用… | aid= | en=True | off=False | rect=1384,569 55x26
+096 Group | name=Night shift | aid= | en=True | off=False | rect=226,607 1213x171
+097 Text | name=Night shift | aid= | en=True | off=False | rect=243,624 1167x22
+098 Text | name=ID night_shift | aid= | en=True | off=False | rect=243,649 1167x16
+099 Text | name=Night shift | aid= | en=True | off=False | rect=261,711 56x16
+100 Text | name=Start night shift | aid= | en=True | off=False | rect=357,710 83x18
+101 Text | name=Offline preview only | aid= | en=True | off=False | rect=475,712 86x15
+102 Group | name=Wi-Fi quick toggle | aid= | en=True | off=False | rect=226,790 1213x35
+103 Text | name=Wi-Fi quick toggle | aid= | en=True | off=False | rect=243,807 1167x18
+104 Text | name=ID wifi_preview | aid= | en=True | off=True | rect=(no-rect)
+105 Text | name=Wi-Fi quick toggle | aid= | en=True | off=True | rect=(no-rect)
+106 Text | name=Wi-Fi | aid= | en=True | off=True | rect=(no-rect)
+107 Text | name=Tap chevron for more | aid= | en=True | off=True | rect=(no-rect)
+108 Group | name=Status Demo 离线 | aid= | en=True | off=True | rect=(no-rect)
+109 Text | name=Status Demo · 离线 | aid= | en=True | off=True | rect=(no-rect)
+110 Button | name=停用… | aid= | en=True | off=True | rect=(no-rect)
+111 Group | name=All systems | aid= | en=True | off=True | rect=(no-rect)
+112 Text | name=All systems | aid= | en=True | off=True | rect=(no-rect)
+113 Text | name=ID system_info | aid= | en=True | off=True | rect=(no-rect)
+114 Text | name=All systems ready | aid= | en=True | off=True | rect=(no-rect)
+115 Text | name=Details | aid= | en=True | off=True | rect=(no-rect)
+116 ScrollBar | name=垂直 | aid=VerticalScrollBar | en=True | off=False | rect=1463,46 12x779
+117 Button | name=垂直小幅下降 | aid=VerticalSmallDecrease | en=True | off=False | rect=1463,46 12x12
+118 Button | name=垂直大幅下降 | aid=VerticalLargeDecrease | en=True | off=False | rect=1463,58 12x297
+119 Button | name=垂直大幅增长 | aid=VerticalLargeIncrease | en=True | off=False | rect=1463,646 12x167
+120 Button | name=垂直小幅增长 | aid=VerticalSmallIncrease | en=True | off=False | rect=1463,813 12x12
+
+--- guest exit=0 dur=380ms timedout=False truncated=False ---

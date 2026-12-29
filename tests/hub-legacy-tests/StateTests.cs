@@ -710,7 +710,12 @@ internal static class StateTests
         var slots = new LArray();
         for (int i = 1; i <= 4; i++)
             slots.Add(new LObject().Add("slot", $"s{i}").Add("primitive", "slider.main").Add("required", true));
-        J.AsObj(doc["templates"]!, "templates").Add("quad-slider", new LObject().Add("kind", "fixed").Add("row", slots));
+        J.AsObj(doc["templates"]!, "templates").Add(
+            "quad-slider",
+            new LObject()
+                .Add("kind", "fixed")
+                .Add("frame", new LObject().Add("mode", "row").Add("heightDip", 42))
+                .Add("row", slots));
         return doc;
     }
 }

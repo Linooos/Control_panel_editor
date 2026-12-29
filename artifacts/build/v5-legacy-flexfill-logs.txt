@@ -1,0 +1,26 @@
+=== legacy status log ===
+{"ts":"2026-12-29T10:23:16.316313+00:00","kind":"hub_discovered","pid":4700,"catalogVersion":"2026.12.29.1","catalogHash":"10e5e97057042ca6706afbf45f61e79136ee1f859a2738bae24dd68a57cfc08a"}
+{"ts":"2026-12-29T10:23:16.316604+00:00","kind":"row_model","id":"fill-4","template":"flex-fill","items":[["lead","Icon",null],["duty","Slider",160],["boost","Button",null],["reset","Button",null]]}
+{"ts":"2026-12-29T10:23:16.316695+00:00","kind":"row_model","id":"fill-1","template":"flex-fill","items":[["solo","Button",null]]}
+{"ts":"2026-12-29T10:23:16.316748+00:00","kind":"row_model","id":"fixed-1","template":"inline-slider","items":[["lead","Icon",null],["main","Slider","fill"],["detail","Text",null]]}
+{"ts":"2026-12-29T10:23:16.330048+00:00","kind":"published","provider":"local.flexfill.v2","title":"Flex Fill v2","order":30,"leaseEpoch":1,"layoutRevision":1,"stateRev":0,"responseKeys":["acceptedRows","acceptedTiles","layoutRevision","leaseEpoch","leaseTtlSec","ok","provider","revision","stateRev"]}
+{"ts":"2026-12-29T10:26:17.509924+00:00","kind":"event","seq":1,"row":"fill-4","item":"boost","type":"click","value":null}
+{"ts":"2026-12-29T10:26:29.027712+00:00","kind":"event","seq":2,"row":"fixed-1","item":"main","type":"change","value":60}
+{"ts":"2026-12-29T10:26:29.151225+00:00","kind":"event","seq":3,"row":"fixed-1","item":"main","type":"change","value":65}
+{"ts":"2026-12-29T10:26:29.244727+00:00","kind":"event","seq":4,"row":"fixed-1","item":"main","type":"change","value":70}
+{"ts":"2026-12-29T10:26:29.400375+00:00","kind":"event","seq":5,"row":"fixed-1","item":"main","type":"change","value":75}
+{"ts":"2026-12-29T10:26:29.494081+00:00","kind":"event","seq":6,"row":"fixed-1","item":"main","type":"change","value":80}
+{"ts":"2026-12-29T10:26:29.761704+00:00","kind":"event","seq":7,"row":"fixed-1","item":"main","type":"commit","value":80}
+{"ts":"2026-12-29T10:27:49.394559+00:00","kind":"retiring","reason":"stop_file"}
+{"ts":"2026-12-29T10:27:49.411667+00:00","kind":"retired","ok":true,"resultKeys":["ok","provider","retired"]}
+{"ts":"2026-12-29T10:27:49.412490+00:00","kind":"closed"}
+=== legacy events log ===
+{"ts":"2026-12-29T10:26:17.509589+00:00","seq":1,"provider":"local.flexfill.v2","row":"fill-4","tile":null,"item":"boost","type":"click","value":null}
+{"ts":"2026-12-29T10:26:29.027368+00:00","seq":2,"provider":"local.flexfill.v2","row":"fixed-1","tile":null,"item":"main","type":"change","value":60}
+{"ts":"2026-12-29T10:26:29.151061+00:00","seq":3,"provider":"local.flexfill.v2","row":"fixed-1","tile":null,"item":"main","type":"change","value":65}
+{"ts":"2026-12-29T10:26:29.244309+00:00","seq":4,"provider":"local.flexfill.v2","row":"fixed-1","tile":null,"item":"main","type":"change","value":70}
+{"ts":"2026-12-29T10:26:29.400007+00:00","seq":5,"provider":"local.flexfill.v2","row":"fixed-1","tile":null,"item":"main","type":"change","value":75}
+{"ts":"2026-12-29T10:26:29.493918+00:00","seq":6,"provider":"local.flexfill.v2","row":"fixed-1","tile":null,"item":"main","type":"change","value":80}
+{"ts":"2026-12-29T10:26:29.761556+00:00","seq":7,"provider":"local.flexfill.v2","row":"fixed-1","tile":null,"item":"main","type":"commit","value":80}
+
+--- guest exit=0 dur=129ms timedout=False truncated=False ---

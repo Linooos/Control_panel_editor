@@ -37,7 +37,7 @@
 | 选项 | 默认 | 语义 |
 |---|---|---|
 | `--state-dir DIR` | `%LOCALAPPDATA%\WinControlBarDeck\v2` | 状态/发现/部署存储根目录 |
-| `--catalog-file FILE` | 现有 legacy 路径：`%ProgramFiles%\WinControlBar\renderer\catalog.json`（若不可用则 legacy catalog 不可用） | legacy v2 只读 catalog，语义与 Python Hub 相同，失败 fail-closed |
+| `--catalog-file FILE` | 现有 legacy 路径：`%ProgramFiles%\WinControlBar\renderer\catalog.json`（若不可用则 legacy catalog 不可用） | legacy v2 只读 catalog；`LegacyCatalog.cs` 的解析/序列化/错误码与 native `deck_catalog_v2` 一致（含 template `frame` 与 flex `justify`），失败 fail-closed |
 | `--v4-catalog-file FILE` | 编译内置 v4 catalog（版本 `2026.12.27.1`） | 可选 v4 catalog，只允许收窄编译能力；须满足 Control Model v4，≤128 KiB；启动时非法则退出码 `2` |
 | `--port N` | `0` | HTTP 端口；`0` 表示 OS 分配随机回环端口；合法 `0..65535` |
 | `--lease-ttl SEC` | `6.0` | Provider 租约 TTL；有限数，`0.5..300.0`（pending 固定 10 秒，不由此改变） |
@@ -572,6 +572,8 @@ Legacy v2 与 v4 状态/队列/snapshot 完全隔离（不读不写对方对象�
 | `GET /v2/app/snapshot` | `readToken` only | legacy v2 App 白名单投影 `schemaVersion:1,seq,capturedAt,hookConnected,catalog,leaseTtlSec,providers,rows,tiles,truncated`；≤~256 KiB；不混入 v4 |
 | `GET /v2/snapshot` | Provider `token` only | legacy debug snapshot（含 `hookConnected,catalogAvailable`），不混入 v4 |
 | legacy TCP proto2 bridge | `bridgeToken`（hello frame） | 与 Python `BridgeServer` 冻结线缆兼容；只发布 legacy snapshot/处理 legacy 事件；`--no-bridge` 时不监听/不写 bridge.json |
+
+Legacy v2 catalog（默认 `catalogVersion 2026.12.29.1`）的每个模板声明 `frame: {mode:"row", heightDip}`；`flex` 模板额外声明 `justify: "start" | "space-between"`，并提供 `flex-fill`（space-between）模板。frame/justify 仅属于 catalog 模板：`GET /v2/catalog` 归一化文档保留它们，`GET /v2/snapshot`、`GET /v2/app/snapshot` 的 row/item 不新增高度或 justify 字段。布局器按 justify 生成共享几何（`row_no_room` / `row_fill_slider_not_allowed` 行级诊断见 `docs/API-v2.md`），细节与测试见 `docs/reviews/v4-legacy-rowframes-flexfill.md`。
 
 ### 8.2 Legacy Provider 写路由（默认全部禁止）
 

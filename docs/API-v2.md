@@ -21,13 +21,17 @@
 
 ## Catalog JSON（仅收窄 kernel）
 
-默认 [catalog.json](../renderer/catalog/catalog.json)：
+默认 [catalog.json](../renderer/catalog/catalog.json)（`catalogVersion: "2026.12.29.1"`）：
 
 - primitives：`icon.lead`、`slider.main`、`text.detail`、`button.icon`。只有 `slider.main` 可以声明 `length`（`fill` 或 96..480 DIP）。
+- 每个 template 必须声明模板自有的判别式 frame：`{"mode":"row","heightDip":42}`。`mode` 当前只接受 `"row"`，未知 mode（包括未来 `"canvas"`）按 `catalog_invalid_frame` fail-closed；`heightDip` 是 1..512 的整数 DIP。行高只属于 catalog 模板，不写入 provider blueprint、snapshot row、primitive props 或布局 metrics；布局器把 `frame.heightDip` 复制到 `V2RowLayout.frameHeightDip` 供 Hook 固定行高。
 - templates：
-  - `inline-slider` 固定 `lead / main / detail`；
-  - `flex-left` 保序、1..4 项、最多 1 slider + 2 button。
+  - `inline-slider`：`kind:"fixed"`、`frame:{mode:"row",heightDip:42}`，固定 `lead / main / detail`；沿用旧版固定行几何（8 DIP 间隔、fill slider 吸收剩余宽度、允许恰好填满）。
+  - `flex-left`：`kind:"flex"`、`justify:"start"`、`frame:{mode:"row",heightDip:42}`，保序、1..4 项、最多 1 slider + 2 button；左对齐、相邻项固定 8 DIP 间隔。严格房间规则：固定项宽度 + 间隔 +（若有）fill slider 最小值必须 **严格小于** 可用宽度，相等或溢出均以 `row_no_room` 省略该行；fill slider 仍可取剩余宽度直至上限。
+  - `flex-fill`：`kind:"flex"`、`justify:"space-between"`、`frame:{mode:"row",heightDip:42}`，allowed/limits 与 `flex-left` 相同；不接受 `length:"fill"` 的 slider（布局诊断 `row_fill_slider_not_allowed`，不会当作 0/min）。所有项宽度和 S 必须严格小于可用宽度 W（S >= W 时 `row_no_room`）；n>1 时首项贴左、末项贴右，n-1 个空白各为 `(W-S)/(n-1)` 且不额外加 8 DIP；n==1 时左右各 `(W-w1)/2` 居中。
+- 布局诊断（非致命、按行省略，其他行继续布局）：`row_no_room`（空间不足或算术溢出）与 `row_fill_slider_not_allowed`（space-between 行含 fill slider）。
 - 文件原始 UTF-8 字节的 SHA-256 是 `catalogHash`；每进程只读一次，不热重载；坏目录整份拒绝、动态 rows 不加载；Provider 没有任何写接口。
+- 该 schema 由 native C++ `deck_catalog_v2` 与 C# `LegacyCatalog` 实现并保持解析/错误码一致；历史 Python `deckhub2` 参考包及其 draft-2 夹具保持冻结，不用于加载本文件。
 
 ## Publish
 

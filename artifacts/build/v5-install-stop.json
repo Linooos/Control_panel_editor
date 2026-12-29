@@ -1,0 +1,23 @@
+﻿{
+  "isError": false,
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"ok\":true,\"exit_code\":0,\"signal\":null,\"stdout\":\"=== stop old processes 2026-12-29 17:55:51 ===\\r\\nclosing app pid=5524\\r\\nstopping python pid=6932\\r\\nstopping ShellHost pid=6788\\r\\nstopping WinControlBar.Hub pid=3652\\r\\n--- remaining ---\\r\\n2560 ShellHost.exe ppid=3768 cmd=\\\"C:\\\\Windows\\\\System32\\\\ShellHost.exe\\\"\\r\\n--- backup state ---\\r\\nbacked up: deployments-native3.json:4341, hub-native3.json:620, hub-native3.log:979613, hub-native3.log.1:1048682\\r\\nv2 dir now: bridge.json, bridge.json.before-native, hub.json, hub.json.before-native, hub.lock\\r\\n--- hook log line count baseline ---\\r\\n748\\r\\n=== backup native3 install ===\\r\\nrobocopy backup exit=1\\r\\nbackup files=453\\r\\n\",\"stderr\":\"\",\"timed_out\":false,\"duration_ms\":4548,\"truncated\":false,\"output_limit_chars\":480000,\"powershell_version\":\"5.1.26100.9168\",\"powershell_edition\":\"Desktop\"}"
+    }
+  ],
+  "structuredContent": {
+    "ok": true,
+    "exit_code": 0,
+    "signal": null,
+    "stdout": "=== stop old processes 2026-12-29 17:55:51 ===\r\nclosing app pid=5524\r\nstopping python pid=6932\r\nstopping ShellHost pid=6788\r\nstopping WinControlBar.Hub pid=3652\r\n--- remaining ---\r\n2560 ShellHost.exe ppid=3768 cmd=\"C:\\Windows\\System32\\ShellHost.exe\"\r\n--- backup state ---\r\nbacked up: deployments-native3.json:4341, hub-native3.json:620, hub-native3.log:979613, hub-native3.log.1:1048682\r\nv2 dir now: bridge.json, bridge.json.before-native, hub.json, hub.json.before-native, hub.lock\r\n--- hook log line count baseline ---\r\n748\r\n=== backup native3 install ===\r\nrobocopy backup exit=1\r\nbackup files=453\r\n",
+    "stderr": "",
+    "timed_out": false,
+    "duration_ms": 4548,
+    "truncated": false,
+    "output_limit_chars": 480000,
+    "powershell_version": "5.1.26100.9168",
+    "powershell_edition": "Desktop"
+  }
+}
+

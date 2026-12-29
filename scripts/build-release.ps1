@@ -13,7 +13,7 @@ param(
 # Compatible with Windows PowerShell 5.1 and PowerShell 7+.
 #
 # Defaults:
-#   -HookDll   artifacts/build/WinControlBar.Hook-v4-p3-theme.dll
+#   -HookDll   artifacts/build/WinControlBar.Hook-v4-p5.dll
 #   -OutputDir .runtime/release-v4   (ignored by .gitignore; not committed)
 #
 # Package layout:
@@ -182,7 +182,7 @@ $hubStageRoot = Join-Path $RepoRoot '.runtime'
 try {
     # -----------------------------------------------------------------------
     Write-Section 'Step 1/10 - Resolve inputs and prerequisites'
-    if (-not $HookDll) { $HookDll = 'artifacts/build/WinControlBar.Hook-v4-p3-theme.dll' }
+    if (-not $HookDll) { $HookDll = 'artifacts/build/WinControlBar.Hook-v4-p5.dll' }
     if (-not $OutputDir) { $OutputDir = '.runtime/release-v4' }
     if ($Configuration -notmatch '^(Release|Debug)$') { throw ('Unsupported Configuration: ' + $Configuration) }
     if ($ReleaseVersion -notmatch '^[0-9A-Za-z._-]+$') { throw ('Invalid ReleaseVersion: ' + $ReleaseVersion) }

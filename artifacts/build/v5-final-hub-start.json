@@ -1,0 +1,14 @@
+=== stop legacy hub / shellhost 18:28:28 ===
+stopping ShellHost pid=6584
+stopping WinControlBar.Hub pid=7116
+--- respawned shellhost/processes ---
+3784 ShellHost.exe ppid=3768 start=18:28:28 cmd="C:\Windows\System32\ShellHost.exe"
+--- start normal hub ---
+wmi hub rv=0 pid=6224
+hub fresh=True pid=6224 port=57594 catalogVersion=2026.12.29.1 catalogHash=10e5e97057042ca6706afbf45f61e79136ee1f859a2738bae24dd68a57cfc08a
+status: legacyProviderPublish=False hook.injected=True targetPid=3784 bridge.hookConnected=True deployments={"active":2,"retired":1,"revisionsRetained":6} providers=s1s2.demo:online=False,status.demo:online=False
+--- procs ---
+3784 ShellHost.exe ppid=3768 start=18:28:28 cmd="C:\Windows\System32\ShellHost.exe"
+6224 WinControlBar.Hub.exe ppid=3300 start=18:28:30 cmd="C:\Program Files\WinControlBar\WinControlBar.Hub.exe" --background
+
+--- guest exit=0 dur=6973ms timedout=False truncated=False ---

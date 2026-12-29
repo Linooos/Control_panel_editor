@@ -111,7 +111,7 @@ internal static class HttpTests
             Check.Eq(J.L(h.Body["api"]!), 2L, "health api");
             Check.Eq(J.B(h.Body["catalogAvailable"]!), true, "health catalogAvailable");
             Check.Eq(J.L(h.Body["schemaVersion"]!), 2L, "health schemaVersion");
-            Check.Eq(J.S(h.Body["catalogVersion"]!), "2026.12.26.2", "health catalogVersion");
+            Check.Eq(J.S(h.Body["catalogVersion"]!), "2026.12.29.1", "health catalogVersion");
             Check.Eq(J.S(h.Body["catalogHash"]!), env.CatalogHash, "health catalogHash");
             Check.Eq(h.Header("Content-Type"), "application/json; charset=utf-8", "health content-type");
             Check.Eq(h.Header("Cache-Control"), "no-store", "health cache-control");
@@ -124,7 +124,7 @@ internal static class HttpTests
             Check.Eq(J.S(cat.Body["catalogHash"]!), env.CatalogHash, "catalog response hash");
             Check.Eq(J.L(cat.Body["schemaVersion"]!), 2L, "catalog response schema");
             Check.Eq(env.Runtime.SchemaVersion, 2, "runtime SchemaVersion");
-            Check.Eq(env.Runtime.CatalogVersion, "2026.12.26.2", "runtime CatalogVersion");
+            Check.Eq(env.Runtime.CatalogVersion, "2026.12.29.1", "runtime CatalogVersion");
             Check.Eq(env.Runtime.CatalogHash, env.CatalogHash, "runtime CatalogHash");
         }
 
@@ -201,7 +201,7 @@ internal static class HttpTests
         Check.True(captured.EndsWith('Z'), "capturedAt UTC Z");
         Check.True(DateTimeOffset.TryParse(captured, out _), "capturedAt parseable");
         Check.Eq(J.B(app0.Body["hookConnected"]!), false, "app hookConnected false");
-        Check.JsonEq(J.AsObj(app0.Body["catalog"], "catalog"), new LObject().Add("available", true).Add("version", "2026.12.26.2").Add("hash", env.CatalogHash), "app catalog summary");
+        Check.JsonEq(J.AsObj(app0.Body["catalog"], "catalog"), new LObject().Add("available", true).Add("version", "2026.12.29.1").Add("hash", env.CatalogHash), "app catalog summary");
         Check.Eq(J.D(app0.Body["leaseTtlSec"]!), 30.0, "app leaseTtlSec");
         Check.Eq(J.AsArr(app0.Body["providers"], "providers").Count, 0, "app providers empty");
         Check.Eq(J.AsArr(app0.Body["rows"], "rows").Count, 0, "app rows empty");

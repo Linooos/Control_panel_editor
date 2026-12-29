@@ -1,0 +1,23 @@
+﻿{
+  "isError": false,
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"ok\":true,\"exit_code\":0,\"signal\":null,\"stdout\":\"\\r\\nName        Length\\r\\n----        ------\\r\\npython.exe  103696\\r\\npythonw.exe 102160\\r\\n\\r\\n\\r\\n\\r\\npython pid=4584 mainHwnd=262320 title=C:\\\\WCB\\\\python\\\\python.exe\\r\\n262320 pid=4584 class=ConsoleWindowClass title=C:\\\\WCB\\\\python\\\\python.exe rect=130,130 993x519\\r\\n\",\"stderr\":\"\",\"timed_out\":false,\"duration_ms\":227,\"truncated\":false,\"output_limit_chars\":480000,\"powershell_version\":\"5.1.26100.9168\",\"powershell_edition\":\"Desktop\"}"
+    }
+  ],
+  "structuredContent": {
+    "ok": true,
+    "exit_code": 0,
+    "signal": null,
+    "stdout": "\r\nName        Length\r\n----        ------\r\npython.exe  103696\r\npythonw.exe 102160\r\n\r\n\r\n\r\npython pid=4584 mainHwnd=262320 title=C:\\WCB\\python\\python.exe\r\n262320 pid=4584 class=ConsoleWindowClass title=C:\\WCB\\python\\python.exe rect=130,130 993x519\r\n",
+    "stderr": "",
+    "timed_out": false,
+    "duration_ms": 227,
+    "truncated": false,
+    "output_limit_chars": 480000,
+    "powershell_version": "5.1.26100.9168",
+    "powershell_edition": "Desktop"
+  }
+}
+

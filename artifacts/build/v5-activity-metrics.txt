@@ -1,0 +1,99 @@
+== per-frame pixel metrics (1476x874 screenshot, 100% DPI: 1 DIP = 1 px) ==
+
+-- idle [v5-cc-idle-after-reset.png]
+  badge(24x24 rect x1429..1452,y110..133): accent dot clusters=[] accent_px=0
+  CC region diff vs idle: total_px=0  (badge_rect=0, power_rect=0, fan_region=0, other=0)
+  Power button non-bg bbox: (1360, 410, 1455, 449, 2847)
+  Power button bright ink (min>225) px=105 bbox=(1378, 426, 1434, 439, 105)
+  Power button fill sample (x1372..1385,y420..424) mean RGB=5,94,170
+  Fan slider cluster (track+thumb) non-bg bbox: (1213, 467, 1335, 488, 538)
+  Fan slider built-in value text ink bbox: (1353, 475, 1375, 482, 106)
+  Fan separate 'value' text-slot ink bbox: (1382, 475, 1407, 483, 142)
+
+-- a04 single-pending(1dot) [v5-activity-r2-a04-00754ms.png]
+  badge(24x24 rect x1429..1452,y110..133): accent dot clusters=[(1440, 1442)] accent_px=9
+  CC region diff vs idle: total_px=3112  (badge_rect=386, power_rect=2726, fan_region=0, other=0)
+  Power button non-bg bbox: (1360, 410, 1455, 449, 2824)
+  Power button bright ink (min>225) px=121 bbox=(1378, 426, 1435, 439, 121)
+  Power button fill sample (x1372..1385,y420..424) mean RGB=78,141,193
+  Fan slider cluster (track+thumb) non-bg bbox: (1213, 467, 1335, 488, 538)
+  Fan slider built-in value text ink bbox: (1353, 475, 1375, 482, 106)
+  Fan separate 'value' text-slot ink bbox: (1382, 475, 1407, 483, 142)
+
+-- a05 single-pending(2dot) [v5-activity-r2-a05-00911ms.png]
+  badge(24x24 rect x1429..1452,y110..133): accent dot clusters=[(1438, 1440), (1442, 1444)] accent_px=18
+  CC region diff vs idle: total_px=3113  (badge_rect=387, power_rect=2726, fan_region=0, other=0)
+  Power button non-bg bbox: (1360, 410, 1455, 449, 2824)
+  Power button bright ink (min>225) px=121 bbox=(1378, 426, 1435, 439, 121)
+  Power button fill sample (x1372..1385,y420..424) mean RGB=78,141,193
+  Fan slider cluster (track+thumb) non-bg bbox: (1213, 467, 1335, 488, 538)
+  Fan slider built-in value text ink bbox: (1353, 475, 1375, 482, 106)
+  Fan separate 'value' text-slot ink bbox: (1382, 475, 1407, 483, 142)
+
+-- a07 single-pending(2dot) [v5-activity-r2-a07-01194ms.png]
+  badge(24x24 rect x1429..1452,y110..133): accent dot clusters=[(1438, 1440), (1442, 1444)] accent_px=18
+  CC region diff vs idle: total_px=3113  (badge_rect=387, power_rect=2726, fan_region=0, other=0)
+  Power button non-bg bbox: (1360, 410, 1455, 449, 2824)
+  Power button bright ink (min>225) px=121 bbox=(1378, 426, 1435, 439, 121)
+  Power button fill sample (x1372..1385,y420..424) mean RGB=78,141,193
+  Fan slider cluster (track+thumb) non-bg bbox: (1213, 467, 1335, 488, 538)
+  Fan slider built-in value text ink bbox: (1353, 475, 1375, 482, 106)
+  Fan separate 'value' text-slot ink bbox: (1382, 475, 1407, 483, 142)
+
+-- b04 dual-pending(1dot) [v5-activity-r2-b04-02543ms.png]
+  badge(24x24 rect x1429..1452,y110..133): accent dot clusters=[(1440, 1442)] accent_px=9
+  CC region diff vs idle: total_px=4112  (badge_rect=386, power_rect=2726, fan_region=1000, other=0)
+  Power button non-bg bbox: (1360, 410, 1455, 449, 2824)
+  Power button bright ink (min>225) px=121 bbox=(1378, 426, 1435, 439, 121)
+  Power button fill sample (x1372..1385,y420..424) mean RGB=78,141,193
+  Fan slider cluster (track+thumb) non-bg bbox: (1213, 467, 1335, 488, 590)
+  Fan slider built-in value text ink bbox: (1353, 475, 1375, 482, 111)
+  Fan separate 'value' text-slot ink bbox: (1382, 475, 1407, 483, 142)
+
+-- b06 dual-pending(2dot) [v5-activity-r2-b06-02829ms.png]
+  badge(24x24 rect x1429..1452,y110..133): accent dot clusters=[(1438, 1440), (1442, 1444)] accent_px=18
+  CC region diff vs idle: total_px=4113  (badge_rect=387, power_rect=2726, fan_region=1000, other=0)
+  Power button non-bg bbox: (1360, 410, 1455, 449, 2824)
+  Power button bright ink (min>225) px=121 bbox=(1378, 426, 1435, 439, 121)
+  Power button fill sample (x1372..1385,y420..424) mean RGB=78,141,193
+  Fan slider cluster (track+thumb) non-bg bbox: (1213, 467, 1335, 488, 590)
+  Fan slider built-in value text ink bbox: (1353, 475, 1375, 482, 111)
+  Fan separate 'value' text-slot ink bbox: (1382, 475, 1407, 483, 142)
+
+-- b09 dual-pending(3dot) [v5-activity-r2-b09-03268ms.png]
+  badge(24x24 rect x1429..1452,y110..133): accent dot clusters=[(1436, 1438), (1440, 1442), (1444, 1446)] accent_px=27
+  CC region diff vs idle: total_px=4112  (badge_rect=386, power_rect=2726, fan_region=1000, other=0)
+  Power button non-bg bbox: (1360, 410, 1455, 449, 2824)
+  Power button bright ink (min>225) px=121 bbox=(1378, 426, 1435, 439, 121)
+  Power button fill sample (x1372..1385,y420..424) mean RGB=78,141,193
+  Fan slider cluster (track+thumb) non-bg bbox: (1213, 467, 1335, 488, 590)
+  Fan slider built-in value text ink bbox: (1353, 475, 1375, 482, 111)
+  Fan separate 'value' text-slot ink bbox: (1382, 475, 1407, 483, 142)
+
+-- b17 fan-only-pending(2dot) [v5-activity-r2-b17-04396ms.png]
+  badge(24x24 rect x1429..1452,y110..133): accent dot clusters=[(1438, 1440), (1442, 1444)] accent_px=18
+  CC region diff vs idle: total_px=4018  (badge_rect=387, power_rect=2631, fan_region=1000, other=0)
+  Power button non-bg bbox: (1360, 410, 1455, 449, 2847)
+  Power button bright ink (min>225) px=105 bbox=(1378, 426, 1434, 439, 105)
+  Power button fill sample (x1372..1385,y420..424) mean RGB=5,106,193
+  Fan slider cluster (track+thumb) non-bg bbox: (1213, 467, 1335, 488, 590)
+  Fan slider built-in value text ink bbox: (1353, 475, 1375, 482, 111)
+  Fan separate 'value' text-slot ink bbox: (1382, 475, 1407, 483, 142)
+
+-- b30 after-all-ack [v5-activity-r2-b30-06309ms.png]
+  badge(24x24 rect x1429..1452,y110..133): accent dot clusters=[] accent_px=0
+  CC region diff vs idle: total_px=3290  (badge_rect=0, power_rect=2631, fan_region=659, other=0)
+  Power button non-bg bbox: (1360, 410, 1455, 449, 2847)
+  Power button bright ink (min>225) px=105 bbox=(1378, 426, 1434, 439, 105)
+  Power button fill sample (x1372..1385,y420..424) mean RGB=5,106,193
+  Fan slider cluster (track+thumb) non-bg bbox: (1213, 467, 1335, 488, 537)
+  Fan slider built-in value text ink bbox: (1353, 475, 1375, 482, 111)
+  Fan separate 'value' text-slot ink bbox: (1382, 475, 1407, 483, 142)
+
+== pairwise diffs within CC region (threshold >8) ==
+a04 single-pending(1dot) vs a07 single-pending(2dot): diff_px=19 bbox=(1438, 122, 1444, 124) | outside badge rect: px=0 bbox=None
+b04 dual-pending(1dot) vs b06 dual-pending(2dot): diff_px=19 bbox=(1438, 122, 1444, 124) | outside badge rect: px=0 bbox=None
+b06 dual-pending(2dot) vs b09 dual-pending(3dot): diff_px=29 bbox=(1436, 122, 1446, 124) | outside badge rect: px=0 bbox=None
+b17 fan-only-pending(2dot) vs b30 after-all-ack: diff_px=961 bbox=(1213, 110, 1452, 484) | outside badge rect: px=574 bbox=(1213, 471, 1335, 484)
+b06 dual-pending(2dot) vs b30 after-all-ack: diff_px=3688 bbox=(1213, 110, 1452, 484) | outside badge rect: px=3301 bbox=(1213, 414, 1445, 484)
+idle vs b30 after-all-ack: diff_px=3290 bbox=(1253, 414, 1445, 488) | outside badge rect: px=3290 bbox=(1253, 414, 1445, 488)

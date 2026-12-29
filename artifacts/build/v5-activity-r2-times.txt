@@ -1,0 +1,73 @@
+﻿    10ms BEGIN
+   157ms vm_mouse_click returned: { "isError": false, "content": [ { "type": "text", "text": "{\"ok\":true,\"action\":\"click\",\"display\":0,\"x\":1406,\"y\":432,\"absolute_x\":1406,\"absolute_y\":432,\"button\":\
+   217ms vm_mouse_move neutral returned
+   405ms shot v5-activity-r2-a01-00223ms done
+   568ms shot v5-activity-r2-a02-00440ms done
+   720ms shot v5-activity-r2-a03-00597ms done
+   877ms shot v5-activity-r2-a04-00754ms done
+  1020ms shot v5-activity-r2-a05-00911ms done
+  1162ms shot v5-activity-r2-a06-01053ms done
+  1299ms shot v5-activity-r2-a07-01194ms done
+  1334ms BEFORE_DRAG
+  2050ms vm_mouse_drag returned
+  2110ms vm_mouse_move neutral after drag returned
+  2228ms shot v5-activity-r2-b01-02110ms done
+  2371ms shot v5-activity-r2-b02-02259ms done
+  2508ms shot v5-activity-r2-b03-02400ms done
+  2649ms shot v5-activity-r2-b04-02543ms done
+  2795ms shot v5-activity-r2-b05-02686ms done
+  2938ms shot v5-activity-r2-b06-02829ms done
+  3076ms shot v5-activity-r2-b07-02970ms done
+  3237ms shot v5-activity-r2-b08-03111ms done
+  3393ms shot v5-activity-r2-b09-03268ms done
+  3528ms shot v5-activity-r2-b10-03424ms done
+  3655ms shot v5-activity-r2-b11-03549ms done
+  3805ms shot v5-activity-r2-b12-03676ms done
+  3940ms shot v5-activity-r2-b13-03831ms done
+  4077ms shot v5-activity-r2-b14-03972ms done
+  4207ms shot v5-activity-r2-b15-04098ms done
+  4367ms shot v5-activity-r2-b16-04239ms done
+  4518ms shot v5-activity-r2-b17-04396ms done
+  4659ms shot v5-activity-r2-b18-04554ms done
+  4805ms shot v5-activity-r2-b19-04695ms done
+  4943ms shot v5-activity-r2-b20-04838ms done
+  5101ms shot v5-activity-r2-b21-04980ms done
+  5261ms shot v5-activity-r2-b22-05135ms done
+  5419ms shot v5-activity-r2-b23-05293ms done
+  5557ms shot v5-activity-r2-b24-05449ms done
+  5702ms shot v5-activity-r2-b25-05589ms done
+  5838ms shot v5-activity-r2-b26-05729ms done
+  5975ms shot v5-activity-r2-b27-05870ms done
+  6116ms shot v5-activity-r2-b28-06012ms done
+  6281ms shot v5-activity-r2-b29-06154ms done
+  6414ms shot v5-activity-r2-b30-06309ms done
+  6555ms shot v5-activity-r2-b31-06450ms done
+  6703ms shot v5-activity-r2-b32-06592ms done
+  6845ms shot v5-activity-r2-b33-06734ms done
+  7012ms shot v5-activity-r2-b34-06876ms done
+  7157ms shot v5-activity-r2-b35-07047ms done
+  7315ms shot v5-activity-r2-b36-07190ms done
+  7454ms shot v5-activity-r2-b37-07346ms done
+  7593ms shot v5-activity-r2-b38-07488ms done
+  7724ms shot v5-activity-r2-b39-07613ms done
+  7862ms shot v5-activity-r2-b40-07757ms done
+  8004ms shot v5-activity-r2-b41-07899ms done
+  8150ms shot v5-activity-r2-b42-08043ms done
+  8293ms shot v5-activity-r2-b43-08184ms done
+  8433ms shot v5-activity-r2-b44-08325ms done
+  8583ms shot v5-activity-r2-b45-08468ms done
+  8734ms shot v5-activity-r2-b46-08611ms done
+  8890ms shot v5-activity-r2-b47-08769ms done
+  9046ms shot v5-activity-r2-b48-08925ms done
+  9176ms shot v5-activity-r2-b49-09066ms done
+  9318ms shot v5-activity-r2-b50-09208ms done
+  9454ms shot v5-activity-r2-b51-09350ms done
+  9584ms shot v5-activity-r2-b52-09475ms done
+  9741ms shot v5-activity-r2-b53-09617ms done
+  9878ms shot v5-activity-r2-b54-09774ms done
+ 10026ms shot v5-activity-r2-b55-09916ms done
+ 10166ms shot v5-activity-r2-b56-10058ms done
+ 10306ms shot v5-activity-r2-b57-10200ms done
+ 10448ms shot v5-activity-r2-b58-10343ms done
+ 10592ms shot v5-activity-r2-b59-10485ms done
+ 10626ms END

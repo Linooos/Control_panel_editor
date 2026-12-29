@@ -34,6 +34,13 @@
 4. **关闭 App 后**：后台服务、Hook、已批准并部署的控件和 Provider 继续运行；已部署的不可变 blueprint 持久化在 `%LOCALAPPDATA%\WinControlBarDeck\v2\deployments.json`，不依赖 App 进程。App 不会在退出时停止 Hub 或结束由 Hub 管理的控制中心进程。
 5. **重新打开 App**：总览继续显示后台服务状态，可刷新状态、启动（若未运行）或切换登录自启；MCP、Agent 接入、草稿、预览、审批、部署、升级、回滚和停用都在 App 内进行。
 
+### 3.0 控件组页与本版布局
+
+- 控件组页只保留 **预览** 与 **已部署** 两个分区；每个控件组以标签卡显示组标题、弱化 ID 和简短状态。待审草稿与已部署组共用只读模板预览，不显示模板原语代码或长说明。
+- **预览**下的草稿可批准部署；同一 Provider 的第二张草稿会自动并入其已有部署（同一 blueprint 多组，revision 递增），不会重复创建冲突部署。**已部署**按 Provider 聚合为大组，同组内保留全部控件组卡，不同 Provider 大组间以细分隔线区分；回滚/停用动作位于 Provider 大组头部，每个 Provider 只出现一次。
+- v4 固定模板高度由模板 Row 框架统一：`slider_row`/`slider_with_state` 42 DIP、`info_row` 60 DIP（保留多行信息）、`action_tile`/`split_tile` 48 DIP，内容垂直居中。legacy v2 catalog `2026.12.29.1` 的 `inline-slider`、`flex-left` 与 `flex-fill` 也采用 42 DIP Row 框架；`flex-fill` 将正余量均分到项间，单项时左右均分居中。
+- 拖动/点击后的等待三点只显示在 Control Center 的**唯一全局徽标**中，不占任何控件布局；没有全局输入锁，多个控件可同时等待并各自完成，徽标在最后一个活动结束后消失。
+
 ### 3.1 控制面与运行面的边界
 
 - **App 是唯一审批与部署主体**：App 读取 `hub.json` 中的 `manageToken`，通过仅限管理角色的 `/control/v1/*` 部署/升级/回滚/停用 blueprint。MCP、Agent、草稿、预览、人工/Operator 审批都在 App 进程内；**只有 App 审批并部署的 blueprint 才会生效**并出现在 v4 snapshot 中。草稿或预览本身不会改变运行时布局。

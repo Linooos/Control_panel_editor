@@ -37,7 +37,19 @@
 //                 allowFixed boolean; an integer default requires allowFixed
 //                            and min <= default <= max
 //   templates   { <templateId>: template }     (0..64 entries)
-//   template    kind "fixed": { kind, row }    row 1..4 slot objects, unique slot names
+//   template    every template declares a template-owned frame object:
+//               kind "fixed": { kind, frame, row }
+//               kind "flex":  { kind, justify, frame, allowed, limits }
+//   frame       mode "row": { mode, heightDip } (closed object)
+//                 mode       exactly "row"; unknown modes fail closed with
+//                            catalog_invalid_frame. A future "canvas" mode may
+//                            add widthDip without forcing height onto non-row
+//                            templates or changing the renderer core.
+//                 heightDip  integer DIP, 1..512. The row root is fixed to
+//                            this height and children are vertically centered.
+//                            Height never enters provider blueprints, snapshot
+//                            items or primitive props.
+//               row 1..4 slot objects, unique slot names
 //               slot { slot, primitive, required, length? }
 //                 slot       ^[a-z][a-z0-9_-]{0,23}$
 //                 primitive  must name an entry of "primitives" (never a template)
@@ -46,7 +58,10 @@
 //                            "slider": "fill" or an integer DIP. An integer is
 //                            accepted only if that primitive has allowFixed and
 //                            min <= length <= max.
-//               kind "flex": { kind, allowed, limits }
+//               justify    only on kind "flex", required: "start" | "space-between"
+//                          "start" = left aligned with the runtime gap;
+//                          "space-between" = all slack distributed between items
+//                          (a single item is centered).
 //                 allowed    non-empty array (1..128) of unique primitive ids
 //                            (existing primitives only; never template ids)
 //                 limits     { minItems, maxItems, maxSlider, maxButtons } all required
@@ -88,6 +103,8 @@ inline constexpr int kCatalogV2MaxFlexSlider = 1;
 inline constexpr int kCatalogV2MaxFlexButtons = 2;
 inline constexpr int kCatalogV2MaxFlexAllowed = 128;
 inline constexpr int kCatalogV2MaxJsonDepth = 16;
+inline constexpr int kCatalogV2MinFrameHeightDip = 1;
+inline constexpr int kCatalogV2MaxFrameHeightDip = 512;
 
 // ---------------------------------------------------------------------------
 // Compiled kernel capability table: the only capability / security ceiling.
@@ -149,6 +166,15 @@ struct CatalogSlot {
 
 enum class CatalogTemplateKind : uint8_t { Fixed = 0, Flex = 1 };
 
+enum class CatalogFrameMode : uint8_t { Row = 0 };
+
+struct CatalogFrame {
+    CatalogFrameMode mode = CatalogFrameMode::Row;
+    int heightDip = 0; // fixed height; positive after a successful parse
+};
+
+enum class CatalogFlexJustify : uint8_t { Start = 0, SpaceBetween = 1 };
+
 struct CatalogFlexLimits {
     int minItems = 0;
     int maxItems = 0;
@@ -159,6 +185,12 @@ struct CatalogFlexLimits {
 struct CatalogTemplate {
     std::string id;
     CatalogTemplateKind kind = CatalogTemplateKind::Fixed;
+    // Template-owned frame. Every legacy v2 template declares one; future
+    // non-row modes stay discriminated by frame.mode instead of being forced
+    // onto non-row templates.
+    CatalogFrame frame;
+    // kind == Flex: explicit justify. Fixed templates leave this at Start.
+    CatalogFlexJustify justify = CatalogFlexJustify::Start;
     // kind == Fixed: slots in declared row order.
     std::vector<CatalogSlot> slots;
     // kind == Flex: allowed primitive ids in declared order (unique); limits.
@@ -210,6 +242,8 @@ struct CatalogSnapshot {
 //   catalog_invalid_length       "length"/"default"/min/max semantic error, or
 //                                length used on/for a non-slider kernel
 //   catalog_invalid_kind         template kind not "fixed" | "flex"
+//   catalog_invalid_frame        unsupported frame mode or bad frame heightDip
+//   catalog_invalid_justify      flex justify not "start" | "space-between"
 //   catalog_invalid_limits       bad fixed-row / allowed emptiness or any flex
 //                                limits constraint violation
 //   catalog_duplicate_entry      duplicate slot name in a row or duplicate id

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "catalogVersion": "2026.12.26.2",
+  "catalogVersion": "2026.12.29.1",
   "primitives": {
     "icon.lead": {
       "kernel": "icon"
@@ -24,6 +24,7 @@
   "templates": {
     "inline-slider": {
       "kind": "fixed",
+      "frame": { "mode": "row", "heightDip": 42 },
       "row": [
         { "slot": "lead", "primitive": "icon.lead", "required": false },
         { "slot": "main", "primitive": "slider.main", "required": true, "length": "fill" },
@@ -32,6 +33,15 @@
     },
     "flex-left": {
       "kind": "flex",
+      "justify": "start",
+      "frame": { "mode": "row", "heightDip": 42 },
+      "allowed": ["icon.lead", "slider.main", "button.icon", "text.detail"],
+      "limits": { "minItems": 1, "maxItems": 4, "maxSlider": 1, "maxButtons": 2 }
+    },
+    "flex-fill": {
+      "kind": "flex",
+      "justify": "space-between",
+      "frame": { "mode": "row", "heightDip": 42 },
       "allowed": ["icon.lead", "slider.main", "button.icon", "text.detail"],
       "limits": { "minItems": 1, "maxItems": 4, "maxSlider": 1, "maxButtons": 2 }
     }

@@ -11,7 +11,9 @@
 // Threading: every function, including dispose(), must be called on the UI
 // thread that owns the XAML objects. No XAML, script, URL, image, or remote
 // resource is loaded. Controls are built from native Button, Slider, Grid,
-// Border, StackPanel, FontIcon, TextBlock, and ProgressRing elements.
+// Border, StackPanel, FontIcon, and TextBlock elements. No control owns a
+// waiting ring/dots marker or animates its layout while pending; the host
+// renderer owns one global activity badge for the whole Control Center.
 //
 // Quick start (per item, in a template slot):
 //   wcbv4::PrimitiveCallbacks cb;
@@ -25,7 +27,7 @@
 //   // On authoritative update:
 //   visual->update(newItem);                  // props only, never reads item.pending
 //   visual->set_offline(!providerOnline);
-//   visual->set_pending(displayPending);      // std::nullopt clears main waiting UI
+//   visual->set_pending(displayPending);      // std::nullopt clears main pending guard
 //   visual->set_more_pending(morePending);    // split secondary region, independent
 //
 //   // On unload / slot replacement (before dropping the last shared_ptr):
@@ -36,19 +38,28 @@
 //   It also accepts locally constructed PendingV4 values with type "click" so
 //   the renderer can mirror its own in-flight click slot without inventing
 //   another DTO. "click"/"more" never travel in a snapshot.
-//   * v4.button: "click" (blocks click, shows spinner).
-//   * v4.state_button: "toggle" or "click" (blocks click, shows spinner).
+//   * v4.button: "click" (blocks re-entry; layout/glyph stay unchanged).
+//   * v4.state_button: "toggle" or "click" (blocks re-entry; layout/glyph stay
+//     unchanged).
 //   * v4.split_state_button: `set_pending` controls the main region
 //     ("toggle"/"click"); `set_more_pending` controls the secondary region
-//     ("more"). The two regions, their spinners and their re-entrancy guards
-//     are independent, so main pending and more in-flight can coexist
-//     (model `busy` and main pending never block an enabled more region).
-//   * v4.slider: "commit" (keeps the local/preview value and shows a spinner;
-//     the slider is temporarily non-interactive while the commit is pending,
-//     and becomes draggable again on ack, rejection or timeout).
+//     ("more"). The two regions and their re-entrancy guards are independent,
+//     so main pending and more in-flight can coexist (model `busy` and main
+//     pending never block an enabled more region). Neither region changes
+//     glyph visibility, content alignment or layout columns while waiting.
+//   * v4.slider: "commit" (keeps the local/preview value; the slider is
+//     temporarily non-interactive while the commit is pending, and becomes
+//     draggable again on ack, rejection or timeout). No trailing wait column
+//     is added or shown.
 //   * v4.slider_trailing_button: "click" or "toggle" matching its mode.
 //   * v4.spacer: transparent, non-hit-test, non-focusable blank layout element;
 //     fixed DIP width or star-grow stretch; no events or pending semantics.
+//
+// Global activity feedback:
+//   Controls only retain disabled/opacity/pending guards. While any displayed
+//   interactive item is busy or PendingForDisplay(), the host renderer shows
+//   one fixed-size overlay badge cycling •/••/••• every 300 ms (deck_v4_wait.h).
+//   Multiple items may be pending concurrently; the badge never blocks input.
 //
 // Local state:
 //   * checked is always the last authoritative value. Clicking a state button
@@ -167,19 +178,21 @@ public:
     // pending or preview.
     virtual void set_offline(bool offline) = 0;
 
-    // Local waiting feedback for the main region, see the pending rules at the
-    // top of this file. nullopt clears waiting UI. A non-matching type also
-    // clears it. For split_state_button this never changes the more region.
+    // Local pending guard for the main region, see the pending rules at the
+    // top of this file. nullopt clears pending. A non-matching type also
+    // clears it. Waiting never changes control geometry, glyphs or columns;
+    // global waiting feedback is the host's single activity badge. For
+    // split_state_button this never changes the more region.
     virtual void set_pending(const std::optional<PendingV4>& pending) = 0;
 
-    // Lightweight waiting animation phase driven by the renderer tick. Only the
-    // text of the fixed-width wait mark changes (safe TextBlock update); no
-    // ProgressRing/Storyboard is created. No-op when nothing is waiting.
+    // Deprecated no-op kept for source compatibility. Controls never render
+    // per-control waiting markers; the host renderer drives its own global
+    // activity indicator with deck_v4_wait.h.
     virtual void set_wait_phase(unsigned phase) {}
 
     // Independent secondary-region waiting feedback for split_state_button
     // (type "more"). No-op for every other primitive. nullopt clears only the
-    // more spinner/guard; the main pending state is untouched.
+    // more guard; the main pending state is untouched.
     virtual void set_more_pending(const std::optional<PendingV4>&) {}
 
     // Lightweight per-tick hook driven by the renderer's UI tick (same cadence
