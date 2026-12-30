@@ -5,10 +5,18 @@
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <RootNamespace>WinControlBar.App</RootNamespace>
     <AssemblyName>WinControlBar</AssemblyName>
-    <Version>11.26300.2612.2503</Version>
-    <InformationalVersion>11.26300.2612.2503-appv3</InformationalVersion>
-    <AssemblyVersion>11.26300.2612.2503</AssemblyVersion>
-    <FileVersion>11.26300.2612.2503</FileVersion>
+    <!-- Single product-version source: the repository-root version.json.
+         ProductVersion is parsed at evaluation time (stable SemVer x.y.z);
+         explicit CLI -p:ProductVersion=... still overrides it for release
+         script overrides. The internal Hub API version and v4 schema are
+         independent and are not read from this file. -->
+    <_ProductVersionJson>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\..\version.json'))</_ProductVersionJson>
+    <ProductVersion>$([System.Text.RegularExpressions.Regex]::Match('$(_ProductVersionJson)', '&quot;version&quot;\s*:\s*&quot;([0-9]+\.[0-9]+\.[0-9]+)&quot;').Groups[1].Value)</ProductVersion>
+    <Version>$(ProductVersion)</Version>
+    <InformationalVersion>$(ProductVersion)</InformationalVersion>
+    <AssemblyVersion>$(ProductVersion).0</AssemblyVersion>
+    <FileVersion>$(ProductVersion).0</FileVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Platforms>x64;ARM64</Platforms>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <RuntimeIdentifier Condition="'$(Platform)'=='ARM64'">win-arm64</RuntimeIdentifier>
@@ -54,5 +62,8 @@
   <!-- Reproducible refusal for unsupported ARM64 until a v2 ARM64 Hook exists. -->
   <Target Name="RejectUnsupportedV3HookArch" BeforeTargets="BeforeBuild">
     <Error Condition="'$(HookArch)'!='x64'" Text="WinControlBar App v3 requires the x64 v2 Hook; ARM64 is not yet built." />
+  </Target>
+  <Target Name="ValidateProductVersion" BeforeTargets="BeforeBuild">
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(ProductVersion)', '^[0-9]+\.[0-9]+\.[0-9]+$'))" Text="ProductVersion '$(ProductVersion)' is not stable x.y.z SemVer. Check repository-root version.json." />
   </Target>
 </Project>

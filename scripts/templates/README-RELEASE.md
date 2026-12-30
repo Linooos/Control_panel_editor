@@ -27,6 +27,13 @@
 
 > 升级只替换安装目录文件；用户数据、草稿和已批准部署保存在用户目录，不会因替换文件被删除。旧 Hub 的残留发现文件会在新 Hub 成功启动后原子覆盖；残留的 `hub.lock` 句柄会随旧进程退出自动释放。
 
+### 2.1 应用内更新（v0.0.1 起）
+
+- 打开 App 的 **设置 → 软件更新**，点击 **检查更新**。App 只查询本仓库在 GitHub Releases 上标记为 latest 的稳定正式版本（不会选择 draft 或 prerelease），并与当前版本数值比较。
+- 发现新版本后点击 **下载并安装**。安装包只从本仓库官方 Release 资产下载到 `%LOCALAPPDATA%\WinControlBar\updates\<version>\WinControlBar-Setup-x64.msi`，先写入 `.part`，校验文件大小与 SHA-256（Release 提供的 `.sha256` 资产或 GitHub asset digest）通过后才会保留；校验来源缺失或不匹配时不会安装。
+- 下载校验完成后会再次弹出确认框（默认按钮为“取消”）。确认后 App 退出并调用 `msiexec /i <msi> /passive /norestart`，由 Windows 安装器按既有 MSI 升级流程替换程序文件，可能请求管理员权限。取消确认不会退出或安装。后台服务、已部署控件与用户数据不因退出 App 被删除。
+- 若检查更新失败、未找到稳定版本或校验失败，设置页只显示简短提示，可稍后重试；不会自动在后台检查或安装。
+
 ## 3. 首次运行与日常使用
 
 1. 打开 App，进入 **总览 → 后台服务 → 启动后台服务**。App 以 `WinControlBar.Hub.exe --background` 启动原生 Hub（无控制台窗口，不挂随 App 退出的作业）。

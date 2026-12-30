@@ -21,6 +21,16 @@ public interface IMcpToolBackend
     Task<McpToolOutcome> InvokeAsync(string tool, JsonElement arguments, CancellationToken ct);
 }
 
+/// <summary>
+/// Optional backend capability: the engine reports the access tier of each
+/// tools/call before dispatching so status and guide reflect the real engine
+/// level without widening the base IMcpToolBackend contract.
+/// </summary>
+public interface IMcpAccessLevelAware
+{
+    McpAccessLevel AccessLevel { get; set; }
+}
+
 public sealed record McpAuditEntry(DateTimeOffset At, string Tool, string ResultCode, long ElapsedMs, string TokenFingerprint);
 
 /// <summary>
@@ -111,7 +121,7 @@ public sealed class McpProtocolEngine
 
     public IReadOnlyList<McpToolDefinition> ListTools(McpAccessLevel level)
     {
-        var tools = new List<McpToolDefinition>(9);
+        var tools = new List<McpToolDefinition>(11);
         tools.AddRange(ControlGroupDraftTools.ReadOnlyTools());
         if (level == McpAccessLevel.Draft)
             tools.AddRange(ControlGroupDraftTools.DraftTools());
@@ -221,6 +231,7 @@ public sealed class McpProtocolEngine
                     TokenGeneration = _tokenGeneration,
                     LastUsedTicks = Environment.TickCount64
                 };
+                McpAccessLevel levelSnapshot;
                 lock (_gate)
                 {
                     if (_sessions.Count >= MaxSessions)
@@ -229,12 +240,14 @@ public sealed class McpProtocolEngine
                         _sessions.Remove(oldest.Id);
                     }
                     _sessions[session.Id] = session;
+                    levelSnapshot = _level;
                 }
                 var result = new JsonObject
                 {
                     ["protocolVersion"] = negotiated,
                     ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = false } },
-                    ["serverInfo"] = new JsonObject { ["name"] = "wincontrolbar-v4", ["version"] = _backend.AppVersion }
+                    ["serverInfo"] = new JsonObject { ["name"] = "wincontrolbar-v4", ["version"] = _backend.AppVersion },
+                    ["instructions"] = ControlGroupDraftTools.BuildInstructions(levelSnapshot)
                 };
                 Audit("initialize", "ok", Environment.TickCount64 - started, fp);
                 return new McpRpcResponse(200, Serialize(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = result }), session.Id);
@@ -311,6 +324,8 @@ public sealed class McpProtocolEngine
                 var allowed = ListTools(callLevel).Any(t => t.Name == tool);
                 if (!allowed)
                     return new McpRpcResponse(200, ErrorBody(id, -32602, "Unknown tool", "unknown_tool"));
+                if (_backend is IMcpAccessLevelAware accessAware)
+                    accessAware.AccessLevel = callLevel;
                 JsonElement args = default;
                 bool hasArgs = parameters.TryGetProperty("arguments", out var argsEl);
                 if (hasArgs)

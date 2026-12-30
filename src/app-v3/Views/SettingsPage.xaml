@@ -135,9 +135,43 @@
             <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1" CornerRadius="8" Padding="18,14">
+                <StackPanel Spacing="10">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock x:Name="UpdateTitleText" Text="软件更新" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock x:Name="UpdateCurrentText" FontSize="12"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button x:Name="CheckUpdateButton" Grid.Column="1" Content="检查更新"
+                                VerticalAlignment="Center" Click="CheckUpdate_Click" />
+                    </Grid>
+                    <TextBlock x:Name="UpdateStatusText" FontSize="12"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                               Visibility="Collapsed" />
+                    <ScrollViewer x:Name="UpdateNotesScroll" MaxHeight="120"
+                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  Visibility="Collapsed">
+                        <TextBlock x:Name="UpdateNotesText" FontSize="12" TextWrapping="Wrap"
+                                   IsTextSelectionEnabled="True" />
+                    </ScrollViewer>
+                    <ProgressBar x:Name="UpdateProgressBar" Minimum="0" Maximum="100" Value="0"
+                                 Visibility="Collapsed" />
+                    <Button x:Name="InstallUpdateButton" Content="下载并安装"
+                            HorizontalAlignment="Left" Click="InstallUpdate_Click"
+                            Visibility="Collapsed" />
+                </StackPanel>
+            </Border>
+
+            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1" CornerRadius="8" Padding="18,14">
                 <StackPanel Spacing="4">
                     <TextBlock x:Name="AboutTitleText" Text="关于 WinControlBar" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                    <TextBlock x:Name="AboutVerText" Text="版本 11.26300.2612.2503 · 适用于 Windows 11 24H2-26H2"
+                    <TextBlock x:Name="AboutVerText" Text=""
                                FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>

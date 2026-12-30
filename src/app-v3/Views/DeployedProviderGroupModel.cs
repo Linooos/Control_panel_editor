@@ -13,6 +13,7 @@ public sealed class DeployedProviderGroup
     public V4LiveProviderView Provider { get; init; } = new();
     public HubDeploymentRecord? Deployment { get; init; }
     public IReadOnlyList<ControlPreviewEntry> Entries { get; init; } = Array.Empty<ControlPreviewEntry>();
+    public HubProviderRuntimeRecord? Runtime { get; init; }
 
     public string ProviderId => Provider.Id;
     public string ProviderTitle => Provider.Title;
@@ -45,7 +46,8 @@ public static class DeployedProviderGrouping
 {
     public static IReadOnlyList<DeployedProviderGroup> FromLive(
         V4LiveSnapshotView? live,
-        IReadOnlyList<HubDeploymentRecord>? activeDeployments = null)
+        IReadOnlyList<HubDeploymentRecord>? activeDeployments = null,
+        IReadOnlyDictionary<string, HubProviderRuntimeRecord>? runtimeByProvider = null)
     {
         if (live == null || live.Providers.Count == 0)
             return Array.Empty<DeployedProviderGroup>();
@@ -65,15 +67,21 @@ public static class DeployedProviderGrouping
                 groupIds.Add(group.Id);
                 entries.Add(ControlPreviewBuilder.FromPublished(provider, group));
             }
-            HubDeploymentRecord? deployment = entries.Count == 0
-                ? null
-                : DeploymentManagement.FindForProvider(activeDeployments, provider.Id, groupIds);
+            // A managed Provider hidden for failed/needs_approval still projects
+            // an empty live group list; keep its active deployment binding so
+            // the operator can see the runtime status and recovery actions.
+            HubDeploymentRecord? deployment =
+                DeploymentManagement.FindForProvider(activeDeployments, provider.Id, groupIds);
             if (deployment != null && !deployment.IsActive) deployment = null;
+            HubProviderRuntimeRecord? runtime = null;
+            if (runtimeByProvider != null && !string.IsNullOrEmpty(provider.Id))
+                runtimeByProvider.TryGetValue(provider.Id, out runtime);
             result.Add(new DeployedProviderGroup
             {
                 Provider = provider,
                 Deployment = deployment,
                 Entries = entries.AsReadOnly(),
+                Runtime = runtime,
             });
         }
         return result.AsReadOnly();

@@ -188,7 +188,7 @@ internal static class V4ReadOnlyRenderer
         root.Children.Add(BuildProviderGroupHeader(group, actions));
         if (group.Entries.Count == 0)
         {
-            root.Children.Add(BuildProviderEmptyCard(group.Provider));
+            root.Children.Add(BuildProviderEmptyCard(group.Provider, group.Runtime));
         }
         else
         {
@@ -198,7 +198,9 @@ internal static class V4ReadOnlyRenderer
         container.Child = root;
 
         string title = string.IsNullOrWhiteSpace(group.ProviderTitle) ? L("cg_unnamed") : group.ProviderTitle;
-        string status = group.ProviderOnline ? L("cg_online") : L("cg_offline");
+        string status = group.Runtime != null
+            ? ProviderRuntimePresentation.StatusText(group.Runtime)
+            : group.ProviderOnline ? L("cg_online") : L("cg_offline");
         AutomationProperties.SetName(container, title + " " + status);
         return container;
     }
@@ -223,7 +225,7 @@ internal static class V4ReadOnlyRenderer
         var grid = new Grid { ColumnSpacing = 12, HorizontalAlignment = HorizontalAlignment.Stretch };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        FrameworkElement providerLine = BuildProviderLine(group.ProviderTitle, group.ProviderOnline);
+        FrameworkElement providerLine = BuildProviderLine(group.ProviderTitle, group.ProviderOnline, group.Runtime);
         providerLine.VerticalAlignment = VerticalAlignment.Center;
         grid.Children.Add(providerLine);
         if (actions != null)
@@ -237,18 +239,25 @@ internal static class V4ReadOnlyRenderer
     }
 
     /// <summary>Outer card for a live provider that currently has zero groups.</summary>
-    public static FrameworkElement BuildProviderEmptyCard(V4LiveProviderView provider)
+    public static FrameworkElement BuildProviderEmptyCard(
+        V4LiveProviderView provider, HubProviderRuntimeRecord? runtime = null)
     {
         Border card = NewCard();
         var root = NewStack();
         root.Spacing = 8;
         root.HorizontalAlignment = HorizontalAlignment.Stretch;
         string title = string.IsNullOrWhiteSpace(provider.Title) ? L("cg_unnamed") : provider.Title;
-        TextBlock empty = NewText(L("cg_group_empty"), 12, SecondaryBrush());
+        string emptyText = runtime?.State switch
+        {
+            "failed" => L("cg_runtime_hidden_failed"),
+            "needs_approval" => L("cg_runtime_hidden_needs_approval"),
+            _ => L("cg_group_empty"),
+        };
+        TextBlock empty = NewText(emptyText, 12, SecondaryBrush());
         empty.Opacity = 0.8;
         root.Children.Add(empty);
         card.Child = root;
-        AutomationProperties.SetName(card, title + " " + L("cg_group_empty"));
+        AutomationProperties.SetName(card, title + " " + emptyText);
         return card;
     }
 
@@ -320,17 +329,26 @@ internal static class V4ReadOnlyRenderer
         return grid;
     }
 
-    public static FrameworkElement BuildProviderLine(string? providerTitle, bool online)
+    public static FrameworkElement BuildProviderLine(
+        string? providerTitle, bool online, HubProviderRuntimeRecord? runtime = null)
     {
         var grid = NewGrid();
         grid.ColumnSpacing = 5;
         grid.HorizontalAlignment = HorizontalAlignment.Stretch;
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        Brush? dotBrush = online ? ThemeBrush("SystemFillColorSuccessBrush") : SecondaryBrush();
-        grid.Children.Add(NewIcon(online ? "\uE73E" : "\uE711", 10, dotBrush));
+        ProviderRuntimeTone tone = runtime != null
+            ? ProviderRuntimePresentation.Tone(runtime)
+            : online ? ProviderRuntimeTone.Success : ProviderRuntimeTone.Secondary;
+        Brush? dotBrush = RuntimeToneBrush(tone);
+        string glyph = runtime != null
+            ? ProviderRuntimePresentation.Glyph(runtime)
+            : online ? "\uE73E" : "\uE711";
+        grid.Children.Add(NewIcon(glyph, 10, dotBrush));
         string title = string.IsNullOrWhiteSpace(providerTitle) ? L("cg_unnamed") : providerTitle!;
-        string status = online ? L("cg_online") : L("cg_offline");
+        string status = runtime != null
+            ? ProviderRuntimePresentation.StatusText(runtime)
+            : online ? L("cg_online") : L("cg_offline");
         TextBlock text = NewText(
             string.Format(CultureInfo.CurrentCulture, L("cg_provider_line_fmt"), title, status),
             CardIdFontSize, SecondaryBrush(), wrap: false, maxLines: 1);
@@ -338,6 +356,14 @@ internal static class V4ReadOnlyRenderer
         grid.Children.Add(text);
         return grid;
     }
+
+    private static Brush? RuntimeToneBrush(ProviderRuntimeTone tone) => tone switch
+    {
+        ProviderRuntimeTone.Success => ThemeBrush("SystemFillColorSuccessBrush") ?? SecondaryBrush(),
+        ProviderRuntimeTone.Warning => ThemeBrush("SystemFillColorCautionBrush") ?? SecondaryBrush(),
+        ProviderRuntimeTone.Error => ThemeBrush("SystemFillColorCriticalBrush") ?? SecondaryBrush(),
+        _ => SecondaryBrush(),
+    };
 
     private static string DraftStatusText(string status) => status switch
     {

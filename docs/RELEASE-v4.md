@@ -1,14 +1,23 @@
 # WinControlDeck v4 发布说明（原生 C# Hub + 薄 App）
 
-- 发布标识：`wincontrolbar-v4` / `releaseVersion 4.0.0`
+- 产品版本：**`0.0.1`**（唯一来源：仓库根 [`version.json`](../version.json)；GitHub Release tag 为 `v0.0.1`）
+- 发布通道：`wincontrolbar-v4`（以下历史实测表记录的产品版本为 `4.0.0`，保留作基线；当前版本的构建哈希由发布负责人按新流程刷新）
 - 发布形态：**原生 C# 纯运行时 Hub（`WinControlBar.Hub.exe`）+ 薄 WinUI App；App-only 部署；用户侧零 Python 依赖、无需单独安装 .NET**
-- 本文对应最终包构建：`2026-12-29T17:14:20Z`（本地 `2026-12-30 01:14:20+08:00`）
-- 源码状态：`HEAD=e0d40bf35357a0148ff38826d510defb8f8e9a33`，构建时工作树 `dirty=false`（干净提交；本文件与构建日志的最终记录随后作为文档证据提交，不改变已构建包的源码提交标识）
+- 以下第 1–6 节为历史基线（产品版本 `4.0.0`）实测，对应最终包构建：`2026-12-29T17:14:20Z`（本地 `2026-12-30 01:14:20+08:00`）
+- 历史基线源码状态：`HEAD=e0d40bf35357a0148ff38826d510defb8f8e9a33`，构建时工作树 `dirty=false`（干净提交；本文件与构建日志的最终记录随后作为文档证据提交，不改变已构建包的源码提交标识）
 - 脚本：[build-installer.ps1](../scripts/build-installer.ps1)（一键生成 MSI）、[build-release.ps1](../scripts/build-release.ps1)、[verify-release.ps1](../scripts/verify-release.ps1)、[smoke-release.py](../scripts/smoke-release.py)、[包模板](../scripts/templates)
 
 > 大体积发布包与本地构建/验证日志位于被忽略的本地目录（`.runtime/`、`artifacts/`），不入库；仓库保存脚本与项目文档。
 
-## 1. 最终包构建与校验（本轮实测）
+## 0. 产品版本与 App 内更新（v0.0.1 起）
+
+- **版本单一来源**：根 `version.json`（`{ "version": "0.0.1" }`）。`WinControlBar.App.csproj` 求值时解析它，写入 `ProductVersion`/`Version`/`InformationalVersion`（`0.0.1`）、`AssemblyVersion`/`FileVersion`（`0.0.1.0`），并关闭 `IncludeSourceRevisionInInformationalVersion`。App 通过 `Services/AppVersion.cs` 读取并规范化：`Current = "0.0.1"`、`Display = "v0.0.1"`；关于页与设置页版本均动态显示，不再硬编码。MSI `ProductVersion` 用数值 `0.0.1`，由 `build-installer.ps1`/`build-release.ps1` 从 `version.json` 解析，`-ReleaseVersion x.y.z` 仍可覆盖候选构建；`WinControlBar.Installer.wixproj` 无参回退 `0.0.1`。
+- **不改内部版本**：Native Hub 的 runtime API 版本保持 `1.0.0`（`WinControlBar.Hub --version` 输出不变），v4 schema 保持 4，legacy catalog 与 v4 catalog 版本不变。`manifest.release` 仍为发布通道名 `wincontrolbar-v4`；`manifest.releaseVersion`/`manifest.app.projectVersion` 来自脚本解析的 `version.json`。
+- **手动更新检查**：设置页“软件更新”卡片固定请求 GitHub 官方仓库的 `releases/latest`，匿名、无 cookie/token、15 秒元数据超时、响应上限 1 MiB；拒绝 draft/prerelease 与非稳定 `v?x.y.z` tag，忽略 v0 基线，按数值比较。只接受官方仓库 `releases/download/` 的 MSI（固定名优先，兼容版本限定名）与 `.sha256` 资产 URL；要求 SHA-256 来自 `.sha256` 资产（≤16 KiB）或 GitHub asset digest，缺失/非法/不一致一律失败关闭。
+- **下载与安装**：下载目标 `%LOCALAPPDATA%\WinControlBar\updates\<version>\WinControlBar-Setup-x64.msi`，先写 `.part`，校验大小（≤250 MiB 且等于 Release 声明值）与 SHA-256 后原子替换并写 `.sha256`；已有文件哈希匹配可复用，不匹配则替换。仅在下载校验成功后弹出默认“取消”的确认框，用户确认后以 `msiexec /i <msi> /passive /norestart` 启动安装并退出 App；启动失败保留 App 显示友好错误。发布 Release 时需上传 `WinControlBar-Setup-x64.msi` 及 `WinControlBar-Setup-x64.msi.sha256`（或保证 GitHub asset digest 存在），tag 为 `vX.Y.Z`。
+- **验证**：纯 BCL 的 `UpdatePolicy`/`UpdateModels`/`UpdateService` 由 `.runtime/update-tests` 控制台 harness 覆盖版本/tag、数值比较、URL 白名单、资产选择、校验和解析、HTTP 状态/超时/大小限制、下载/替换/拒绝安装与 `msiexec` 参数；日志 `.runtime/version-update-tests.log`。App 编译与 MSI 构建记录见本地 `artifacts/build/app-update-build.log` 与 `artifacts/build/updater-installer-build.log`。
+
+## 1. 历史基线包构建与校验（产品版本 4.0.0 实测）
 
 | 项目 | 实测值 |
 |---|---|

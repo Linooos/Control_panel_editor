@@ -49,6 +49,9 @@ public sealed partial class SliderAreaPage : Page
     private string _deploymentsSignature = "";
     private DateTimeOffset _nextDeployPoll = DateTimeOffset.MinValue;
     private bool _manageFlowActive;
+    private readonly Dictionary<string, HubProviderRuntimeRecord> _providerRuntimeById = new(StringComparer.Ordinal);
+    private string _providerRuntimeSignature = "";
+    private bool _runtimeRetryActive;
 
     public SliderAreaPage()
     {
@@ -91,6 +94,7 @@ public sealed partial class SliderAreaPage : Page
         _deployStatus = null; _activeDeployments = Array.Empty<HubDeploymentRecord>();
         _deploymentsListOk = false; _deploymentsSignature = ""; _nextDeployPoll = DateTimeOffset.MinValue;
         _manageFlowActive = false; _approvalFlowActive = false;
+        _providerRuntimeById.Clear(); _providerRuntimeSignature = ""; _runtimeRetryActive = false;
         SaDeployStatusText.Text = ""; SaDeployStatusText.Visibility = Visibility.Collapsed;
         SaDeployedStatusText.Text = ""; SaDeployedStatusText.Visibility = Visibility.Collapsed;
         ApplyLanguage();
@@ -111,6 +115,7 @@ public sealed partial class SliderAreaPage : Page
         _loaded = false; _generation++; _refreshing = false; _draftsGeneration++; _timer.Stop();
         _deployContextGeneration++; _deployContextRefreshing = false;
         _deploymentsListOk = false;
+        _runtimeRetryActive = false;
         CancellationTokenSource? cts = _pollCts;
         _pollCts = null;
         if (cts != null)
@@ -382,7 +387,7 @@ public sealed partial class SliderAreaPage : Page
             ? _activeDeployments
             : Array.Empty<HubDeploymentRecord>();
         IReadOnlyList<DeployedProviderGroup> providerGroups =
-            DeployedProviderGrouping.FromLive(live, deployments);
+            DeployedProviderGrouping.FromLive(live, deployments, _providerRuntimeById);
         int groupCount = 0;
         for (int i = 0; i < providerGroups.Count; i++)
         {
@@ -390,14 +395,15 @@ public sealed partial class SliderAreaPage : Page
             DeployedProviderGroup providerGroup = providerGroups[i];
             FrameworkElement? actions = null;
             if (providerGroup.Deployment is HubDeploymentRecord deployment && deployment.IsActive)
-                actions = BuildDeploymentActions(deployment);
+                actions = BuildDeploymentActions(deployment, providerGroup.Runtime);
             SaGroupsPanel.Children.Add(V4ReadOnlyRenderer.BuildProviderGroup(providerGroup, actions));
             groupCount = groupCount + providerGroup.Entries.Count;
         }
         SetDeployedCount(groupCount);
     }
 
-    private FrameworkElement BuildDeploymentActions(HubDeploymentRecord deployment)
+    private FrameworkElement BuildDeploymentActions(
+        HubDeploymentRecord deployment, HubProviderRuntimeRecord? runtime = null)
     {
         var panel = new StackPanel
         {
@@ -407,6 +413,14 @@ public sealed partial class SliderAreaPage : Page
             HorizontalAlignment = HorizontalAlignment.Right,
         };
         string deploymentId = deployment.DeploymentId;
+        string providerId = deployment.Blueprint.Provider.Id;
+        if (runtime != null && ProviderRuntimePresentation.CanRetry(runtime) &&
+            string.Equals(runtime.ProviderId, providerId, StringComparison.Ordinal))
+        {
+            Button retryButton = CreateActionButton(L("cg_runtime_retry_button"));
+            retryButton.Click += async (_, _) => await RetryProviderRuntimeAsync(providerId);
+            panel.Children.Add(retryButton);
+        }
         if (DeploymentManagement.CanRollback(deployment))
         {
             Button rollbackButton = CreateActionButton(L("cg_manage_rollback_button"));
@@ -683,7 +697,9 @@ public sealed partial class SliderAreaPage : Page
         {
             Task<HubControlResult<HubStatusView>> statusTask = _deployHub.GetStatusAsync();
             Task<HubControlResult<IReadOnlyList<HubDeploymentRecord>>> listTask = _deployHub.ListDeploymentsAsync();
-            try { await Task.WhenAll(statusTask, listTask); } catch { }
+            Task<HubControlResult<IReadOnlyList<HubProviderRuntimeRecord>>> runtimeTask =
+                _deployHub.ListProviderRuntimeAsync();
+            try { await Task.WhenAll(statusTask, listTask, runtimeTask); } catch { }
             if (!_loaded || gen != _deployContextGeneration) return;
             if (statusTask.IsCompletedSuccessfully && statusTask.Result.Ok && statusTask.Result.Value != null)
                 _deployStatus = statusTask.Result.Value;
@@ -704,6 +720,30 @@ public sealed partial class SliderAreaPage : Page
                 // Old Hub, stopped Hub or unverifiable management surface:
                 // keep the live preview but stop offering management actions.
                 _deploymentsListOk = false;
+                changed = true;
+            }
+
+            // Provider runtime is additive: an old Hub without the route (or
+            // a transient failure) yields an empty projection and never blanks
+            // the live provider groups or deployment actions.
+            bool runtimeOk = runtimeTask.IsCompletedSuccessfully && runtimeTask.Result.Ok &&
+                runtimeTask.Result.Value != null;
+            IReadOnlyList<HubProviderRuntimeRecord> runtimeList = runtimeOk
+                ? runtimeTask.Result.Value!
+                : Array.Empty<HubProviderRuntimeRecord>();
+            string runtimeSignature = ProviderRuntimeSignature(runtimeList);
+            if (!string.Equals(runtimeSignature, _providerRuntimeSignature, StringComparison.Ordinal))
+            {
+                _providerRuntimeSignature = runtimeSignature;
+                _providerRuntimeById.Clear();
+                if (runtimeOk)
+                {
+                    foreach (HubProviderRuntimeRecord record in runtimeList)
+                    {
+                        if (record != null && !string.IsNullOrEmpty(record.ProviderId))
+                            _providerRuntimeById[record.ProviderId] = record;
+                    }
+                }
                 changed = true;
             }
             if (changed) RerenderDeployedForDeployments();
@@ -737,6 +777,33 @@ public sealed partial class SliderAreaPage : Page
             builder.Append(';');
         }
         return builder.ToString();
+    }
+
+    private static string ProviderRuntimeSignature(IEnumerable<HubProviderRuntimeRecord> records)
+    {
+        var builder = new StringBuilder(128);
+        foreach (HubProviderRuntimeRecord record in records
+                     .Where(record => record != null)
+                     .OrderBy(record => record.ProviderId, StringComparer.Ordinal))
+        {
+            builder.Append(record.ProviderId).Append('|')
+                .Append(record.State).Append('|')
+                .Append(record.Attempt.ToString(CultureInfo.InvariantCulture)).Append('/')
+                .Append(record.MaxAttempts.ToString(CultureInfo.InvariantCulture)).Append('|')
+                .Append(record.Managed ? '1' : '0').Append('|')
+                .Append(record.LastError ?? "").Append('|')
+                .Append(record.UpdatedAt.ToString("R", CultureInfo.InvariantCulture)).Append('|')
+                .Append(record.Version ?? "").Append(';');
+        }
+        return builder.ToString();
+    }
+
+    private void ApplyProviderRuntimeRecord(HubProviderRuntimeRecord record)
+    {
+        if (record == null || string.IsNullOrEmpty(record.ProviderId)) return;
+        _providerRuntimeById[record.ProviderId] = record;
+        _providerRuntimeSignature = ProviderRuntimeSignature(_providerRuntimeById.Values);
+        if (_loaded) RerenderDeployedForDeployments();
     }
 
     private void RerenderDeployedForDeployments()
@@ -798,7 +865,7 @@ public sealed partial class SliderAreaPage : Page
 
     private async Task BeginApproveDeployAsync(string draftId)
     {
-        if (!_loaded || _approvalFlowActive || _manageFlowActive) return;
+        if (!_loaded || _approvalFlowActive || _manageFlowActive || _runtimeRetryActive) return;
         if (!_draftItemsById.TryGetValue(draftId, out ControlDraftPreviewItem? draftItem)) return;
         if (draftItem.Status != ControlDraftStatus.ReadyForReview || draftItem.ValidationOk != true) return;
         if (XamlRoot == null) return;
@@ -838,7 +905,10 @@ public sealed partial class SliderAreaPage : Page
         {
             if (provider.Registered) registered.Add(provider.Id);
         }
+        ProviderBackendProposal? backendProposal = TryGetBackendProposal(draftItem.Id);
         string defaultProviderId = registered.Count > 0 ? registered[0] : "";
+        if (backendProposal != null && !string.IsNullOrEmpty(backendProposal.ProviderId))
+            defaultProviderId = backendProposal.ProviderId;
         HubDeploymentRecord? sameSlot = DeploymentManagement.FindActiveById(_activeDeployments, draftItem.Id);
         HubDeploymentRecord? boundDefault = sameSlot == null
             ? ApprovedDeploymentComposer.FindActiveForProvider(_activeDeployments, defaultProviderId)
@@ -881,6 +951,8 @@ public sealed partial class SliderAreaPage : Page
             TextWrapping = TextWrapping.Wrap,
         };
         content.Children.Add(targetText);
+        if (backendProposal != null)
+            content.Children.Add(BuildBackendProposalCard(backendProposal));
         content.Children.Add(new TextBlock
         {
             Text = L("cg_deploy_boundary"),
@@ -1066,6 +1138,17 @@ public sealed partial class SliderAreaPage : Page
                 {
                     HubDeploymentRecord saved = result.Value;
                     _activeDeployments = MergeActiveDeployment(_activeDeployments, saved);
+                    bool runtimeMismatch = backendProposal != null &&
+                        !string.Equals(providerId, backendProposal.ProviderId, StringComparison.Ordinal);
+                    bool runtimeAttempted = false;
+                    bool runtimeConfigured = false;
+                    if (backendProposal != null && !runtimeMismatch &&
+                        SafeFileExists(backendProposal.ExecutablePath))
+                    {
+                        runtimeAttempted = true;
+                        runtimeConfigured =
+                            await TryConfigureManagedProviderRuntimeAsync(providerId, backendProposal);
+                    }
                     if (_loaded)
                     {
                         string deployedTitle = saved.DeploymentId;
@@ -1074,6 +1157,10 @@ public sealed partial class SliderAreaPage : Page
                         string noticeName = target.IsMerge ? saved.DeploymentId : deployedTitle;
                         ShowDeployNotice(string.Format(CultureInfo.CurrentCulture,
                             L("cg_deploy_success_fmt"), noticeName, saved.Revision));
+                        if (runtimeMismatch)
+                            ShowDeployedNotice(L("cg_deploy_runtime_skipped"));
+                        else if (runtimeAttempted && !runtimeConfigured)
+                            ShowDeployedNotice(L("cg_deploy_runtime_failed"));
                         _ = RefreshDeployContextNowAsync();
                         await RefreshAfterDeployAsync();
                     }
@@ -1114,6 +1201,161 @@ public sealed partial class SliderAreaPage : Page
         };
         await dialog.ShowAsync();
     }
+
+    private static ProviderBackendProposal? TryGetBackendProposal(string draftId)
+    {
+        try
+        {
+            var store = new ProviderBackendProposalStore();
+            return store.TryGet(draftId);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static bool SafeFileExists(string? path)
+    {
+        try
+        {
+            return !string.IsNullOrWhiteSpace(path) && File.Exists(path);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static FrameworkElement BuildBackendProposalCard(ProviderBackendProposal proposal)
+    {
+        var stack = new StackPanel { Spacing = 4 };
+        stack.Children.Add(new TextBlock
+        {
+            Text = L("cg_deploy_backend_title"),
+            FontSize = 12,
+            TextWrapping = TextWrapping.Wrap,
+        });
+        stack.Children.Add(new TextBlock
+        {
+            Text = proposal.ExecutablePath,
+            FontSize = 11.5,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = ThemeBrush("TextFillColorSecondaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray)),
+        });
+        bool recommended = ProviderBackendProposalStore.IsUnderRecommendedRoot(
+            proposal.ExecutablePath, proposal.ProviderId);
+        stack.Children.Add(new TextBlock
+        {
+            Text = recommended ? L("cg_deploy_backend_recommended") : L("cg_deploy_backend_custom"),
+            FontSize = 11.5,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = ThemeBrush("TextFillColorSecondaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray)),
+        });
+        if (!SafeFileExists(proposal.ExecutablePath))
+        {
+            stack.Children.Add(new TextBlock
+            {
+                Text = L("cg_deploy_backend_missing"),
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = ThemeBrush("SystemFillColorCautionBrush",
+                    new SolidColorBrush(Microsoft.UI.Colors.DarkOrange)),
+            });
+        }
+        return new Border
+        {
+            Background = ThemeBrush("CardBackgroundFillColorSecondaryBrush",
+                new SolidColorBrush(Microsoft.UI.Colors.Transparent)),
+            BorderBrush = ThemeBrush("CardStrokeColorDefaultBrush",
+                new SolidColorBrush(Microsoft.UI.Colors.Gray)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(10, 8, 10, 8),
+            Child = stack,
+        };
+    }
+
+    private async Task<bool> TryConfigureManagedProviderRuntimeAsync(
+        string providerId, ProviderBackendProposal proposal)
+    {
+        try
+        {
+            if (!ProviderBackendProposalStore.TryNormalizeLocalAbsolutePath(
+                    proposal.ExecutablePath, out string program))
+            {
+                return false;
+            }
+            if (!SafeFileExists(program)) return false;
+            string sha256 = await ProviderRuntimePolicy.ComputeFileSha256Async(program);
+            var request = new HubProviderRuntimePutRequest
+            {
+                Program = program,
+                Sha256 = sha256,
+                Arguments = proposal.Arguments is { Count: > 0 } ? proposal.Arguments : null,
+                WorkingDirectory = proposal.WorkingDirectory,
+                Version = proposal.Version,
+            };
+            HubControlResult<HubProviderRuntimeRecord> result =
+                await _deployHub.PutProviderRuntimeAsync(providerId, request);
+            if (result.Ok && result.Value != null)
+            {
+                ApplyProviderRuntimeRecord(result.Value);
+                return true;
+            }
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private async Task RetryProviderRuntimeAsync(string providerId)
+    {
+        if (!_loaded || _approvalFlowActive || _manageFlowActive || _runtimeRetryActive) return;
+        if (!ApprovedDeploymentComposer.IsValidProviderId(providerId)) return;
+        _runtimeRetryActive = true;
+        try
+        {
+            HubControlResult<HubProviderRuntimeRecord> result =
+                await _deployHub.RetryProviderRuntimeAsync(providerId);
+            if (!_loaded) return;
+            if (result.Ok && result.Value != null)
+            {
+                ApplyProviderRuntimeRecord(result.Value);
+                _nextDeployPoll = DateTimeOffset.MinValue;
+                await RefreshDeployContextNowAsync();
+                await RefreshAfterDeployAsync();
+                return;
+            }
+            HubControlError failure = result.Error ?? HubControlError.Create(HubControlCodes.RequestFailed);
+            ShowDeployedNotice(MapRuntimeError(failure.Code));
+            _ = RefreshDeployContextAsync();
+        }
+        catch
+        {
+            if (_loaded) ShowDeployedNotice(L("cg_runtime_err_generic"));
+        }
+        finally
+        {
+            _runtimeRetryActive = false;
+        }
+    }
+
+    private static string MapRuntimeError(string? code) => code switch
+    {
+        HubControlCodes.RuntimeNotConfigured => L("cg_runtime_err_not_configured"),
+        HubControlCodes.Unauthorized or HubControlCodes.TokenRoleForbidden or "forbidden" =>
+            L("cg_manage_err_unauthorized"),
+        HubControlCodes.NoDiscovery or HubControlCodes.InvalidDiscovery or
+            HubControlCodes.ManageUnavailable or HubControlCodes.ConnectFailed or
+            HubControlCodes.Timeout or HubControlCodes.Disposed or HubControlCodes.Canceled or
+            HubControlCodes.InvalidResponse or HubControlCodes.UnexpectedStatus or
+            HubControlCodes.ProviderSupervisorUnavailable or "service_unavailable" =>
+            L("cg_runtime_err_unavailable"),
+        _ => L("cg_runtime_err_generic"),
+    };
 
     private static TextBlock FieldLabel(string key) => new()
     {
@@ -1222,7 +1464,7 @@ public sealed partial class SliderAreaPage : Page
 
     private async Task BeginRetireAsync(string deploymentId)
     {
-        if (!_loaded || _approvalFlowActive || _manageFlowActive) return;
+        if (!_loaded || _approvalFlowActive || _manageFlowActive || _runtimeRetryActive) return;
         if (XamlRoot == null) return;
         HubDeploymentRecord? record = DeploymentManagement.FindActiveById(_activeDeployments, deploymentId);
         if (record == null)
@@ -1382,7 +1624,7 @@ public sealed partial class SliderAreaPage : Page
 
     private async Task BeginRollbackAsync(string deploymentId)
     {
-        if (!_loaded || _approvalFlowActive || _manageFlowActive) return;
+        if (!_loaded || _approvalFlowActive || _manageFlowActive || _runtimeRetryActive) return;
         if (XamlRoot == null) return;
         HubDeploymentRecord? record = DeploymentManagement.FindActiveById(_activeDeployments, deploymentId);
         if (record == null)

@@ -60,7 +60,7 @@ public sealed partial class AboutPage : Page
         AboutPageTitleText.Text = Loc.T("about_title");
         AboutAppNameText.Text = Loc.T("about_app_name");
         AboutTaglineText.Text = Loc.T("about_tagline");
-        AboutVersionText.Text = Loc.T("about_version");
+        AboutVersionText.Text = string.Format(Loc.T("about_version_fmt"), AppVersion.Display);
         AboutAuthorText.Text = Loc.T("about_author");
         AboutSourceTitleText.Text = Loc.T("about_source_title");
         AboutSourceDescText.Text = Loc.T("about_source_desc");

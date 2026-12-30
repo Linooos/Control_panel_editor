@@ -28,6 +28,8 @@ public static class HubControlCodes
     public const string RevisionConflict = "revision_conflict";
     public const string DeploymentRetired = "deployment_retired";
     public const string ProviderDeploymentConflict = "provider_deployment_conflict";
+    public const string RuntimeNotConfigured = "runtime_not_configured";
+    public const string ProviderSupervisorUnavailable = "provider_supervisor_unavailable";
 }
 
 /// <summary>
@@ -71,6 +73,8 @@ public sealed class HubControlError
         HubControlCodes.RevisionConflict => "The deployment revision changed.",
         HubControlCodes.DeploymentRetired => "The deployment is retired.",
         HubControlCodes.ProviderDeploymentConflict => "The provider is already bound to another deployment.",
+        HubControlCodes.RuntimeNotConfigured => "The provider runtime is not configured.",
+        HubControlCodes.ProviderSupervisorUnavailable => "The provider supervisor is unavailable.",
         _ => "Request failed.",
     };
 }
@@ -310,6 +314,67 @@ public static class DeploymentRequestJson
     }
 }
 
+/// <summary>One manageable Provider runtime entry returned by the Hub.</summary>
+public sealed class HubProviderRuntimeRecord
+{
+    public string ProviderId { get; init; } = "";
+    public string Program { get; init; } = "";
+    public string? Version { get; init; }
+    public string State { get; init; } = "";
+    public int Attempt { get; init; }
+    public int MaxAttempts { get; init; }
+    public string? LastError { get; init; }
+    public double UpdatedAt { get; init; }
+    public bool Managed { get; init; }
+}
+
+/// <summary>Closed-set request body for <c>PUT /control/v1/providers/{id}/runtime</c>.</summary>
+public sealed class HubProviderRuntimePutRequest
+{
+    public string Program { get; init; } = "";
+    public string Sha256 { get; init; } = "";
+    public IReadOnlyList<string>? Arguments { get; init; }
+    public string? WorkingDirectory { get; init; }
+    public string? Version { get; init; }
+}
+
+/// <summary>
+/// Closed-set JSON writer for the Provider runtime PUT request. Optional
+/// fields are omitted when absent; no caller-supplied extra properties can
+/// leak onto the wire.
+/// </summary>
+public static class ProviderRuntimeRequestJson
+{
+    public static byte[] Serialize(HubProviderRuntimePutRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = false }))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("program", request.Program ?? "");
+            writer.WriteString("sha256", request.Sha256 ?? "");
+            if (request.Arguments is { Count: > 0 })
+            {
+                writer.WriteStartArray("arguments");
+                foreach (string? argument in request.Arguments)
+                {
+                    if (argument == null)
+                        throw new ArgumentException("null argument", nameof(request));
+                    writer.WriteStringValue(argument);
+                }
+                writer.WriteEndArray();
+            }
+            if (request.WorkingDirectory != null)
+                writer.WriteString("workingDirectory", request.WorkingDirectory);
+            if (request.Version != null)
+                writer.WriteString("version", request.Version);
+            writer.WriteEndObject();
+        }
+        return stream.ToArray();
+    }
+}
+
 /// <summary>
 /// App-side control-plane client. Reads only <c>url</c>, <c>port</c> and
 /// <c>manageToken</c> from the local discovery file, talks only to
@@ -325,6 +390,7 @@ public sealed class HubControlClient : IDisposable
 
     private static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromMilliseconds(3000);
     private static readonly TimeSpan MaxConnectTimeout = TimeSpan.FromMilliseconds(1500);
+    private static readonly byte[] EmptyJsonObject = { 0x7B, 0x7D };
 
     private readonly string _discoveryPath;
     private readonly HttpClient _http;
@@ -476,6 +542,67 @@ public sealed class HubControlClient : IDisposable
             ct).ConfigureAwait(false);
     }
 
+    public async Task<HubControlResult<IReadOnlyList<HubProviderRuntimeRecord>>> ListProviderRuntimeAsync(
+        CancellationToken ct = default)
+    {
+        return await SendAsync(
+            HttpMethod.Get,
+            "/control/v1/provider-runtime",
+            null,
+            new[] { 200 },
+            HubControlJson.ParseProviderRuntimeList,
+            ct).ConfigureAwait(false);
+    }
+
+    public async Task<HubControlResult<HubProviderRuntimeRecord>> PutProviderRuntimeAsync(
+        string providerId, HubProviderRuntimePutRequest request, CancellationToken ct = default)
+    {
+        if (!IsValidProviderId(providerId))
+            return HubControlResult<HubProviderRuntimeRecord>.Failure(
+                HubControlError.Create(HubControlCodes.InvalidRequest, "$.providerId"));
+        if (request == null || string.IsNullOrEmpty(request.Program) || request.Program.Length > 4096)
+            return HubControlResult<HubProviderRuntimeRecord>.Failure(
+                HubControlError.Create(HubControlCodes.InvalidRequest, "$.program"));
+        if (string.IsNullOrEmpty(request.Sha256) || !HubControlJson.Hex64Regex.IsMatch(request.Sha256))
+            return HubControlResult<HubProviderRuntimeRecord>.Failure(
+                HubControlError.Create(HubControlCodes.InvalidRequest, "$.sha256"));
+        byte[] body;
+        try
+        {
+            body = ProviderRuntimeRequestJson.Serialize(request);
+        }
+        catch (Exception)
+        {
+            return HubControlResult<HubProviderRuntimeRecord>.Failure(
+                HubControlError.Create(HubControlCodes.InvalidRequest));
+        }
+        if (body.Length > MaxRequestBytes)
+            return HubControlResult<HubProviderRuntimeRecord>.Failure(
+                HubControlError.Create("payload_too_large", "$"));
+        return await SendAsync(
+            HttpMethod.Put,
+            "/control/v1/providers/" + Uri.EscapeDataString(providerId) + "/runtime",
+            body,
+            new[] { 200 },
+            HubControlJson.ParseProviderRuntimeEnvelope,
+            ct).ConfigureAwait(false);
+    }
+
+    public async Task<HubControlResult<HubProviderRuntimeRecord>> RetryProviderRuntimeAsync(
+        string providerId, CancellationToken ct = default)
+    {
+        if (!IsValidProviderId(providerId))
+            return HubControlResult<HubProviderRuntimeRecord>.Failure(
+                HubControlError.Create(HubControlCodes.InvalidRequest, "$.providerId"));
+        return await SendAsync(
+            HttpMethod.Post,
+            "/control/v1/providers/" + Uri.EscapeDataString(providerId) + "/runtime/retry",
+            EmptyJsonObject,
+            new[] { 200 },
+            HubControlJson.ParseProviderRuntimeEnvelope,
+            ct).ConfigureAwait(false);
+    }
+
     private static byte[] SerializeRevisionPair(long baseRevision, long toRevision)
     {
         using var stream = new MemoryStream();
@@ -503,6 +630,9 @@ public sealed class HubControlClient : IDisposable
 
     private static bool IsValidDeploymentId(string? id) =>
         id != null && HubControlJson.DeploymentIdRegex.IsMatch(id);
+
+    private static bool IsValidProviderId(string? id) =>
+        id != null && HubControlJson.ProviderIdRegex.IsMatch(id);
 
     private sealed class DiscoveryLoad
     {
@@ -808,6 +938,16 @@ internal static class HubControlJson
     private static readonly string[] RecordAllowed = { "deploymentId", "revision", "status", "approvedAt", "approvedBy", "digest", "activatedAt", "rollbackOf", "blueprint" };
     private static readonly string[] BlueprintRequired = { "provider", "groups" };
     private static readonly string[] ProviderBindingRequired = { "id", "title", "order" };
+    private static readonly string[] RuntimeRecordRequired =
+    {
+        "providerId", "program", "version", "state", "attempt", "maxAttempts", "updatedAt", "managed",
+    };
+    private static readonly string[] RuntimeRecordAllowed =
+    {
+        "providerId", "program", "version", "state", "attempt", "maxAttempts", "lastError", "updatedAt", "managed",
+    };
+    private static readonly string[] RuntimeEnvelopeRequired = { "ok", "runtime" };
+    private static readonly string[] RuntimeListRequired = { "providers" };
 
     public static JsonDocument ParseDocument(byte[] raw)
     {
@@ -1081,6 +1221,88 @@ internal static class HubControlJson
             RequireClosed(root, "$", new[] { "deployment" }, new[] { "deployment" });
         }
         return ParseDeploymentRecord(root.GetProperty("deployment"), "$.deployment");
+    }
+
+    public static IReadOnlyList<HubProviderRuntimeRecord> ParseProviderRuntimeList(JsonElement root)
+    {
+        RequireClosed(root, "$", RuntimeListRequired, RuntimeListRequired);
+        JsonElement array = root.GetProperty("providers");
+        if (array.ValueKind != JsonValueKind.Array || array.GetArrayLength() > 128)
+            throw new ResponseFormatException("$.providers");
+        var records = new List<HubProviderRuntimeRecord>(array.GetArrayLength());
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        int index = 0;
+        foreach (JsonElement element in array.EnumerateArray())
+        {
+            string path = "$.providers[" + index.ToString(CultureInfo.InvariantCulture) + "]";
+            HubProviderRuntimeRecord record = ParseProviderRuntimeRecord(element, path);
+            if (!seen.Add(record.ProviderId))
+                throw new ResponseFormatException(path + ".providerId");
+            records.Add(record);
+            index++;
+        }
+        return records.AsReadOnly();
+    }
+
+    public static HubProviderRuntimeRecord ParseProviderRuntimeEnvelope(JsonElement root)
+    {
+        RequireClosed(root, "$", RuntimeEnvelopeRequired, RuntimeEnvelopeRequired);
+        if (!ExpectBool(root.GetProperty("ok"), "$.ok"))
+            throw new ResponseFormatException("$.ok");
+        return ParseProviderRuntimeRecord(root.GetProperty("runtime"), "$.runtime");
+    }
+
+    private static HubProviderRuntimeRecord ParseProviderRuntimeRecord(JsonElement element, string path)
+    {
+        RequireClosed(element, path, RuntimeRecordRequired, RuntimeRecordAllowed);
+        string providerId = ExpectString(element.GetProperty("providerId"), path + ".providerId", 48, allowEmpty: false);
+        if (!ProviderIdRegex.IsMatch(providerId))
+            throw new ResponseFormatException(path + ".providerId");
+        string program = ExpectString(element.GetProperty("program"), path + ".program", 4096, allowEmpty: false);
+
+        string? version = null;
+        JsonElement versionEl = element.GetProperty("version");
+        if (versionEl.ValueKind != JsonValueKind.Null)
+            version = ExpectString(versionEl, path + ".version", 64, allowEmpty: false);
+
+        string state = ExpectString(element.GetProperty("state"), path + ".state", 32, allowEmpty: false);
+        if (state is not ("stopped" or "starting" or "online" or "restarting" or "failed" or "needs_approval"))
+            throw new ResponseFormatException(path + ".state");
+        if (!TryGetStrictInteger(element.GetProperty("attempt"), out long attempt) || attempt < 0 || attempt > 16)
+            throw new ResponseFormatException(path + ".attempt");
+        if (!TryGetStrictInteger(element.GetProperty("maxAttempts"), out long maxAttempts) ||
+            maxAttempts < 1 || maxAttempts > 16 || attempt > maxAttempts)
+        {
+            throw new ResponseFormatException(path + ".maxAttempts");
+        }
+
+        string? lastError = null;
+        if (element.TryGetProperty("lastError", out JsonElement lastErrorEl) &&
+            lastErrorEl.ValueKind != JsonValueKind.Null)
+        {
+            lastError = ExpectString(lastErrorEl, path + ".lastError", 64, allowEmpty: false);
+            if (!ErrorCodeRegex.IsMatch(lastError))
+                throw new ResponseFormatException(path + ".lastError");
+        }
+
+        if (!TryGetFiniteDouble(element.GetProperty("updatedAt"), out double updatedAt) || updatedAt < 0)
+            throw new ResponseFormatException(path + ".updatedAt");
+        if (!ExpectBool(element.GetProperty("managed"), path + ".managed") ||
+            !element.GetProperty("managed").GetBoolean())
+            throw new ResponseFormatException(path + ".managed");
+
+        return new HubProviderRuntimeRecord
+        {
+            ProviderId = providerId,
+            Program = program,
+            Version = version,
+            State = state,
+            Attempt = (int)attempt,
+            MaxAttempts = (int)maxAttempts,
+            LastError = lastError,
+            UpdatedAt = updatedAt,
+            Managed = true,
+        };
     }
 
     private static HubDeploymentRecord ParseDeploymentRecord(JsonElement element, string path)

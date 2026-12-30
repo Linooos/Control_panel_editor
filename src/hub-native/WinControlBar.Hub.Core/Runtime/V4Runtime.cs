@@ -16,7 +16,8 @@ public sealed record V4ProviderStatus(
     bool Online,
     bool Registered,
     long? LeaseEpoch,
-    double? LeaseExpiresAt);
+    double? LeaseExpiresAt,
+    long RegistrationSeq = 0);
 
 /// <summary>
 /// Native v4 runtime: provider registry/leases, active-deployment-sourced
@@ -29,7 +30,7 @@ public sealed record V4ProviderStatus(
 /// Client-visible failures are serialized as the spec error envelope (or the
 /// normal stale-patch body) instead of escaping as exceptions.
 /// </summary>
-public sealed class V4Runtime : IV4Runtime, IDisposable
+public sealed class V4Runtime : IV4Runtime, IProviderRuntimeBoundary, IDisposable
 {
     public const int MaxProviders = 32;
     public const int MaxQueuedEvents = 1024;
@@ -52,6 +53,7 @@ public sealed class V4Runtime : IV4Runtime, IDisposable
 
     private Dictionary<string, ProviderRuntime> _providers = new(StringComparer.Ordinal);
     private Dictionary<string, int> _retiredEpochs = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _hiddenProviders = new(StringComparer.Ordinal);
     private Dictionary<string, DeploymentRuntime> _deploymentRuntimes = new(StringComparer.Ordinal);
     private Dictionary<string, DeploymentRuntime> _deploymentByProvider = new(StringComparer.Ordinal);
     private string _activeSignature = "";
@@ -146,22 +148,27 @@ public sealed class V4Runtime : IV4Runtime, IDisposable
                 var providerGroupLists = new List<List<object?>>(selected.Count);
                 foreach (DeploymentRuntime dep in selected)
                 {
-                    bool online = _providers.TryGetValue(dep.ProviderId, out ProviderRuntime? registered) &&
+                    bool hidden = _hiddenProviders.Contains(dep.ProviderId);
+                    bool online = !hidden &&
+                                  _providers.TryGetValue(dep.ProviderId, out ProviderRuntime? registered) &&
                                   registered.Online;
-                    var groupsList = new List<object?>(dep.Groups.Count);
-                    foreach (GroupRuntime group in dep.Groups)
+                    var groupsList = new List<object?>(hidden ? 0 : dep.Groups.Count);
+                    if (!hidden)
                     {
-                        var itemsList = new List<object?>(group.ItemIds.Count);
-                        foreach (string itemId in group.ItemIds)
+                        foreach (GroupRuntime group in dep.Groups)
                         {
-                            V4Display display = group.Tracker.GetDisplay(itemId);
-                            itemsList.Add(ModelJson.ItemMap(display.Authoritative, display.Pending));
+                            var itemsList = new List<object?>(group.ItemIds.Count);
+                            foreach (string itemId in group.ItemIds)
+                            {
+                                V4Display display = group.Tracker.GetDisplay(itemId);
+                                itemsList.Add(ModelJson.ItemMap(display.Authoritative, display.Pending));
+                            }
+                            groupsList.Add(new OrderedMap(
+                                ("id", group.Id),
+                                ("title", group.Title),
+                                ("template", group.Template),
+                                ("items", itemsList)));
                         }
-                        groupsList.Add(new OrderedMap(
-                            ("id", group.Id),
-                            ("title", group.Title),
-                            ("template", group.Template),
-                            ("items", itemsList)));
                     }
                     providersList.Add(new OrderedMap(
                         ("id", dep.ProviderId),
@@ -250,14 +257,56 @@ public sealed class V4Runtime : IV4Runtime, IDisposable
                         provider.Online,
                         Registered: true,
                         provider.LeaseEpoch,
-                        provider.Online ? provider.LastSeen + _leaseTtl : null));
+                        provider.Online ? provider.LastSeen + _leaseTtl : null,
+                        provider.RegistrationSeq));
                 }
                 else
                 {
-                    result.Add(new V4ProviderStatus(id, Online: false, Registered: false, null, null));
+                    result.Add(new V4ProviderStatus(id, Online: false, Registered: false, null, null, 0));
                 }
             }
             return result.AsReadOnly();
+        }
+    }
+
+    /// <summary>
+    /// Hides or restores a provider's groups in snapshots (managed runtime
+    /// failure/needs-approval projection). Provider presence, title and order
+    /// stay intact; provider online/lease bookkeeping is unaffected.
+    /// </summary>
+    public void SetProviderHidden(string providerId, bool hidden)
+    {
+        if (string.IsNullOrEmpty(providerId)) return;
+        lock (_gate)
+        {
+            bool changed = hidden ? _hiddenProviders.Add(providerId) : _hiddenProviders.Remove(providerId);
+            if (changed)
+                _snapshotSeq++;
+        }
+    }
+
+    public bool IsProviderHidden(string providerId)
+    {
+        if (string.IsNullOrEmpty(providerId)) return false;
+        lock (_gate)
+            return _hiddenProviders.Contains(providerId);
+    }
+
+    /// <summary>
+    /// Revokes a provider lease when the supervisor has stopped or observed
+    /// exit of the Hub-owned process that registered it. External manually
+    /// started providers are never revoked by the supervisor.
+    /// </summary>
+    public void RevokeProviderLease(string providerId)
+    {
+        if (string.IsNullOrEmpty(providerId)) return;
+        lock (_gate)
+        {
+            if (_providers.TryGetValue(providerId, out ProviderRuntime? provider) && provider.Online)
+            {
+                DropOnlineLocked(provider);
+                _snapshotSeq++;
+            }
         }
     }
 
@@ -313,6 +362,7 @@ public sealed class V4Runtime : IV4Runtime, IDisposable
                         Online = true,
                         LastSeen = ts,
                         LeaseEpoch = (long)prior + 1,
+                        RegistrationSeq = 1,
                     };
                     _providers[providerId] = provider;
                     _snapshotSeq++;
@@ -341,6 +391,7 @@ public sealed class V4Runtime : IV4Runtime, IDisposable
                     {
                         provider.LastSeen = ts;
                     }
+                    provider.RegistrationSeq++;
                     if (changed)
                         _snapshotSeq++;
                 }
@@ -405,6 +456,7 @@ public sealed class V4Runtime : IV4Runtime, IDisposable
                         GrantLeaseLocked(provider, ts, bumpEpoch: true);
                         changed = true;
                     }
+                    provider.RegistrationSeq++;
                 }
                 else if (provider.Online)
                 {
@@ -1041,6 +1093,7 @@ public sealed class V4Runtime : IV4Runtime, IDisposable
         public bool Online;
         public double LastSeen;
         public long LeaseEpoch = 1;
+        public long RegistrationSeq;
         public List<V4EventEnvelope> Events = new();
         public HashSet<string> SeenOpIds = new(StringComparer.Ordinal);
         public Queue<string> SeenOrder = new();

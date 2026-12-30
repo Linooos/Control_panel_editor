@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using WinControlBar.Hub.Core.Contracts;
 using WinControlBar.Hub.Core.Models;
+using WinControlBar.Hub.Core.Runtime;
 using WinControlBar.Hub.Core.Validation;
 
 namespace WinControlBar.Hub.Core.Host;
@@ -49,6 +50,10 @@ public sealed class RuntimeHttpHost : IRuntimeHttpHost
         new(@"\A/control/v1/deployments/([^/]+)/rollback\z", RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private static readonly Regex ControlRetireRegex =
         new(@"\A/control/v1/deployments/([^/]+)/retire\z", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex ControlProviderRuntimeRetryRegex =
+        new(@"\A/control/v1/providers/([^/]+)/runtime/retry\z", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex ControlProviderRuntimeItemRegex =
+        new(@"\A/control/v1/providers/([^/]+)/runtime\z", RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private static readonly Regex LegacyProviderRegex =
         new(@"\A/v2/providers/([a-z0-9][a-z0-9._-]{1,47})/(publish|state|heartbeat|events|retire)\z",
             RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -86,7 +91,8 @@ public sealed class RuntimeHttpHost : IRuntimeHttpHost
         IHookSupervisor? hookSupervisor = null,
         Func<IReadOnlyList<HubProviderStatus>>? providerStatuses = null,
         Func<HubDeploymentCounts>? deploymentCounts = null,
-        ControlApiService? controlService = null)
+        ControlApiService? controlService = null,
+        IProviderRuntimeControl? providerRuntime = null)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _identity = identity ?? throw new ArgumentNullException(nameof(identity));
@@ -104,7 +110,8 @@ public sealed class RuntimeHttpHost : IRuntimeHttpHost
             providerStatuses,
             deploymentCounts,
             bridgeServer,
-            hookSupervisor);
+            hookSupervisor,
+            providerRuntime);
     }
 
     public string Host => LoopbackHost;
@@ -722,6 +729,47 @@ public sealed class RuntimeHttpHost : IRuntimeHttpHost
             EnsureNoQuery(request);
             byte[] raw = await ReadRequiredJsonBodyAsync(request).ConfigureAwait(false);
             return FromRuntime(_control.Retire(retire.Groups[1].Value, raw));
+        }
+
+        if (path.Equals("/control/v1/provider-runtime", StringComparison.Ordinal))
+        {
+            RequireRole(request, TokenRole.Manage);
+            if (!string.Equals(method, "GET", StringComparison.Ordinal))
+                throw MethodNotAllowed("method_not_allowed", "GET");
+            EnsureNoQuery(request);
+            return FromRuntime(_control.ListProviderRuntime());
+        }
+
+        Match runtimeRetry = ControlProviderRuntimeRetryRegex.Match(path);
+        if (runtimeRetry.Success)
+        {
+            string providerId = runtimeRetry.Groups[1].Value;
+            RequireRole(request, TokenRole.Manage);
+            if (!string.Equals(method, "POST", StringComparison.Ordinal))
+                throw MethodNotAllowed("method_not_allowed", "POST");
+            EnsureNoQuery(request);
+            ValidateProviderId(providerId);
+            byte[] raw = await ReadOptionalJsonBodyAsync(request).ConfigureAwait(false);
+            return FromRuntime(_control.RetryProviderRuntime(providerId, raw));
+        }
+
+        Match runtimeItem = ControlProviderRuntimeItemRegex.Match(path);
+        if (runtimeItem.Success)
+        {
+            string providerId = runtimeItem.Groups[1].Value;
+            RequireRole(request, TokenRole.Manage);
+            if (method is not ("GET" or "PUT" or "DELETE"))
+                throw MethodNotAllowed("method_not_allowed", "GET, PUT, DELETE");
+            EnsureNoQuery(request);
+            ValidateProviderId(providerId);
+            if (string.Equals(method, "GET", StringComparison.Ordinal))
+                return FromRuntime(_control.GetProviderRuntime(providerId));
+            if (string.Equals(method, "PUT", StringComparison.Ordinal))
+            {
+                byte[] raw = await ReadRequiredJsonBodyAsync(request).ConfigureAwait(false);
+                return FromRuntime(_control.PutProviderRuntime(providerId, raw));
+            }
+            return FromRuntime(_control.DeleteProviderRuntime(providerId));
         }
 
         Match item = ControlItemRegex.Match(path);

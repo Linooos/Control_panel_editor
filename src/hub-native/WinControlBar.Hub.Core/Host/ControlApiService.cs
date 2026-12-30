@@ -31,6 +31,7 @@ public sealed class ControlApiService
     private readonly Func<HubDeploymentCounts>? _deploymentCounts;
     private readonly IBridgeServer? _bridgeServer;
     private readonly IHookSupervisor? _hookSupervisor;
+    private readonly IProviderRuntimeControl? _providerRuntime;
 
     private readonly object _mutationLock = new();
     private readonly object _catalogLock = new();
@@ -47,7 +48,8 @@ public sealed class ControlApiService
         Func<IReadOnlyList<HubProviderStatus>>? providerStatuses = null,
         Func<HubDeploymentCounts>? deploymentCounts = null,
         IBridgeServer? bridgeServer = null,
-        IHookSupervisor? hookSupervisor = null)
+        IHookSupervisor? hookSupervisor = null,
+        IProviderRuntimeControl? providerRuntime = null)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _identity = identity ?? throw new ArgumentNullException(nameof(identity));
@@ -60,6 +62,7 @@ public sealed class ControlApiService
         _deploymentCounts = deploymentCounts;
         _bridgeServer = bridgeServer;
         _hookSupervisor = hookSupervisor;
+        _providerRuntime = providerRuntime;
     }
 
     /// <summary>Actual loopback HTTP port, set by the host once the listener is bound.</summary>
@@ -256,6 +259,93 @@ public sealed class ControlApiService
             record = _deploymentManager.Retire(deploymentId, request);
         }
         return DeploymentEnvelope(200, record);
+    }
+
+    // ------------------------------------------------------------------ managed provider runtime
+
+    public HubHttpResponse ListProviderRuntime()
+    {
+        IProviderRuntimeControl runtime = RequireProviderRuntime();
+        IReadOnlyList<ProviderRuntimeStatus> statuses = runtime.ListRuntime();
+        byte[] body = HubWireJson.Build(writer =>
+        {
+            writer.WriteStartObject();
+            writer.WriteStartArray("providers");
+            foreach (ProviderRuntimeStatus status in statuses)
+                WriteRuntimeStatus(writer, status);
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        });
+        return new HubHttpResponse(200, body);
+    }
+
+    public HubHttpResponse GetProviderRuntime(string providerId)
+    {
+        ProviderRuntimeValidator.ValidateProviderId(providerId);
+        ProviderRuntimeStatus status = RequireProviderRuntime().GetRuntime(providerId);
+        return RuntimeEnvelope(status);
+    }
+
+    public HubHttpResponse PutProviderRuntime(string providerId, byte[] rawBody)
+    {
+        ProviderRuntimePut request = ProviderRuntimeValidator.ParsePut(providerId, rawBody);
+        ProviderRuntimeStatus status = RequireProviderRuntime().PutRuntime(request);
+        return RuntimeEnvelope(status);
+    }
+
+    public HubHttpResponse RetryProviderRuntime(string providerId, byte[] rawBody)
+    {
+        ProviderRuntimeValidator.ValidateProviderId(providerId);
+        ProviderRuntimeValidator.ValidateRetryBody(rawBody);
+        ProviderRuntimeStatus status = RequireProviderRuntime().RetryRuntime(providerId);
+        return RuntimeEnvelope(status);
+    }
+
+    public HubHttpResponse DeleteProviderRuntime(string providerId)
+    {
+        ProviderRuntimeValidator.ValidateProviderId(providerId);
+        RequireProviderRuntime().DeleteRuntime(providerId);
+        byte[] body = HubWireJson.Build(writer =>
+        {
+            writer.WriteStartObject();
+            writer.WriteBoolean("ok", true);
+            writer.WriteEndObject();
+        });
+        return new HubHttpResponse(200, body);
+    }
+
+    private IProviderRuntimeControl RequireProviderRuntime() =>
+        _providerRuntime ?? throw new HubApiException(
+            503, "provider_supervisor_unavailable", "provider supervisor is unavailable");
+
+    private static HubHttpResponse RuntimeEnvelope(ProviderRuntimeStatus status)
+    {
+        byte[] body = HubWireJson.Build(writer =>
+        {
+            writer.WriteStartObject();
+            writer.WriteBoolean("ok", true);
+            writer.WritePropertyName("runtime");
+            WriteRuntimeStatus(writer, status);
+            writer.WriteEndObject();
+        });
+        return new HubHttpResponse(200, body);
+    }
+
+    private static void WriteRuntimeStatus(Utf8JsonWriter writer, ProviderRuntimeStatus status)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("providerId", status.ProviderId);
+        writer.WriteString("program", status.Program);
+        if (status.Version is null) writer.WriteNull("version");
+        else writer.WriteString("version", status.Version);
+        writer.WriteString("state", ProviderRuntimeStates.ToWire(status.State));
+        writer.WriteNumber("attempt", status.Attempt);
+        writer.WriteNumber("maxAttempts", status.MaxAttempts);
+        if (status.LastError is not null)
+            writer.WriteString("lastError", status.LastError);
+        writer.WriteNumber("updatedAt", status.UpdatedAt);
+        writer.WriteBoolean("managed", true);
+        writer.WriteEndObject();
     }
 
     private static HubHttpResponse DeploymentEnvelope(int status, DeploymentRecord record)

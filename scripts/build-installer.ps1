@@ -2,7 +2,7 @@
 param(
     [string]$DotnetExe = '',
     [string]$HookDll = 'dist\wincontrolbar-hook-v2\WinControlBar.Hook.dll',
-    [string]$ReleaseVersion = '4.0.0',
+    [string]$ReleaseVersion = '',
     [string]$Configuration = 'Release',
     [switch]$SkipHookBuild,
     [switch]$IncludeZip
@@ -38,9 +38,38 @@ function Resolve-DotnetExe {
     throw '.NET SDK 10.0.x not found. Put it at .runtime\dotnet or pass -DotnetExe.'
 }
 
+function Get-RepoProductVersion {
+    $versionFile = Join-Path $RepoRoot 'version.json'
+    if (-not (Test-Path -LiteralPath $versionFile -PathType Leaf)) {
+        throw ('Product version source not found: ' + $versionFile)
+    }
+    try {
+        $doc = [IO.File]::ReadAllText($versionFile, [Text.Encoding]::UTF8) | ConvertFrom-Json
+        $value = [string]$doc.version
+    } catch {
+        throw ('Unable to parse version.json: ' + $_.Exception.Message)
+    }
+    if ($value -notmatch '^\d+\.\d+\.\d+$') {
+        throw ('version.json version must be stable x.y.z SemVer, got: ' + $value)
+    }
+    return $value
+}
+
+$explicitReleaseVersion = -not [string]::IsNullOrWhiteSpace($ReleaseVersion)
+$versionSource = 'version.json'
+if (-not $explicitReleaseVersion) {
+    $ReleaseVersion = Get-RepoProductVersion
+} else {
+    $versionSource = '-ReleaseVersion override'
+    if ($ReleaseVersion -notmatch '^\d+\.\d+\.\d+$') {
+        throw ('ReleaseVersion must be stable x.y.z SemVer, got: ' + $ReleaseVersion)
+    }
+}
+
 $dotnet = Resolve-DotnetExe
 Write-Host ('repo   : ' + $RepoRoot)
 Write-Host ('dotnet : ' + $dotnet)
+Write-Host ('version: ' + $ReleaseVersion + ' (' + $versionSource + ')')
 
 # 1) Native Hook (optional reuse with -SkipHookBuild)
 if (-not $SkipHookBuild) {
@@ -67,9 +96,9 @@ $relArgs = @(
     '-HookDll', $hookPath,
     '-OutputDir', $releaseDir,
     '-DotnetExe', $dotnet,
-    '-Configuration', $Configuration,
-    '-ReleaseVersion', $ReleaseVersion
+    '-Configuration', $Configuration
 )
+if ($explicitReleaseVersion) { $relArgs += @('-ReleaseVersion', $ReleaseVersion) }
 if ($IncludeZip) { $relArgs += '-CreateZip' }
 & powershell.exe @relArgs
 if ($LASTEXITCODE -ne 0) { throw ('build-release.ps1 failed, exit=' + $LASTEXITCODE) }

@@ -25,6 +25,7 @@ public sealed class HubApplication : IAsyncDisposable
     private readonly LegacyBridgeServer? _bridge;
     private readonly V4Runtime _v4;
     private readonly HookSupervisor? _hook;
+    private readonly ProviderSupervisor? _providerSupervisor;
     private readonly RuntimeHttpHost _host;
     private readonly CancellationTokenSource _tickerCts;
     private readonly Task _tickerTask;
@@ -40,6 +41,7 @@ public sealed class HubApplication : IAsyncDisposable
         LegacyBridgeServer? bridge,
         V4Runtime v4,
         HookSupervisor? hook,
+        ProviderSupervisor? providerSupervisor,
         RuntimeHttpHost host,
         CancellationTokenSource tickerCts,
         Task tickerTask)
@@ -53,6 +55,7 @@ public sealed class HubApplication : IAsyncDisposable
         _bridge = bridge;
         _v4 = v4;
         _hook = hook;
+        _providerSupervisor = providerSupervisor;
         _host = host;
         _tickerCts = tickerCts;
         _tickerTask = tickerTask;
@@ -66,6 +69,7 @@ public sealed class HubApplication : IAsyncDisposable
     public LegacyRuntime Legacy => _legacy;
     public LegacyBridgeServer? Bridge => _bridge;
     public HookSupervisor? Hook => _hook;
+    public ProviderSupervisor? ProviderRuntime => _providerSupervisor;
     public int Port => _host.Port;
     public int? BridgePort => _bridge?.Port;
     public bool IsRunning => _host.IsRunning;
@@ -94,6 +98,7 @@ public sealed class HubApplication : IAsyncDisposable
         LegacyBridgeServer? bridge = null;
         V4Runtime? v4 = null;
         HookSupervisor? hook = null;
+        ProviderSupervisor? providerSupervisor = null;
         RuntimeHttpHost? host = null;
         CancellationTokenSource? tickerCts = null;
         Task? tickerTask = null;
@@ -184,6 +189,18 @@ public sealed class HubApplication : IAsyncDisposable
                     log: line => logger.Info("hook_supervisor", new Dictionary<string, object?> { ["detail"] = line }));
             }
 
+            var providerRuntimeStore = new ProviderRuntimeStore(options.StateDir);
+            var localProviderSupervisor = new ProviderSupervisor(
+                providerRuntimeStore,
+                localV4,
+                () => manager.ListActive()
+                    .Select(record => record.Blueprint.Provider.Id)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToArray(),
+                options.HubFile,
+                log: line => logger.Info("provider_supervisor", new Dictionary<string, object?> { ["detail"] = line }));
+            providerSupervisor = localProviderSupervisor;
+
             RuntimeHttpHost localHost = new(
                 options,
                 identity,
@@ -200,7 +217,8 @@ public sealed class HubApplication : IAsyncDisposable
                 deploymentCounts: () => new HubDeploymentCounts(
                     manager.ActiveDeploymentCount,
                     manager.RetiredDeploymentCount,
-                    manager.RetainedRevisionCount));
+                    manager.RetainedRevisionCount),
+                providerRuntime: localProviderSupervisor);
             host = localHost;
 
             await localHost.StartAsync(cancellationToken).ConfigureAwait(false);
@@ -214,9 +232,18 @@ public sealed class HubApplication : IAsyncDisposable
                 localLegacy.CatalogHash);
             publisher.Publish(localHost.Port, bridge?.Port, legacyCatalog);
 
+            try
+            {
+                localProviderSupervisor.Start();
+            }
+            catch (Exception ex)
+            {
+                logger.Exception("provider_supervisor_start_failed", ex);
+            }
+
             var localTickerCts = new CancellationTokenSource();
             Task localTickerTask = Task.Run(
-                () => TickLoopAsync(localV4, localLegacy, logger, localTickerCts.Token),
+                () => TickLoopAsync(localV4, localLegacy, localProviderSupervisor, logger, localTickerCts.Token),
                 CancellationToken.None);
             tickerCts = localTickerCts;
             tickerTask = localTickerTask;
@@ -231,6 +258,7 @@ public sealed class HubApplication : IAsyncDisposable
                 bridge,
                 localV4,
                 hook,
+                localProviderSupervisor,
                 localHost,
                 localTickerCts,
                 localTickerTask);
@@ -259,6 +287,10 @@ public sealed class HubApplication : IAsyncDisposable
             if (hook is not null)
             {
                 try { await hook.DisposeAsync().ConfigureAwait(false); } catch { /* ignore */ }
+            }
+            if (providerSupervisor is not null)
+            {
+                try { providerSupervisor.Dispose(); } catch { /* ignore */ }
             }
             if (host is not null)
             {
@@ -292,6 +324,11 @@ public sealed class HubApplication : IAsyncDisposable
         try { _tickerCts.Cancel(); } catch { /* ignore */ }
         try { await Task.WhenAny(_tickerTask, Task.Delay(TimeSpan.FromSeconds(1))).ConfigureAwait(false); } catch { /* ignore */ }
 
+        if (_providerSupervisor is not null)
+        {
+            try { _providerSupervisor.Dispose(); } catch (Exception ex) { _logger.Exception("provider_supervisor_stop_failed", ex); }
+        }
+
         try { _legacy.Stop(); } catch (Exception ex) { _logger.Exception("legacy_stop_failed", ex); }
         try { await _host.DisposeAsync().ConfigureAwait(false); } catch (Exception ex) { _logger.Exception("http_stop_failed", ex); }
 
@@ -323,6 +360,7 @@ public sealed class HubApplication : IAsyncDisposable
     private static async Task TickLoopAsync(
         V4Runtime v4,
         LegacyRuntime legacy,
+        ProviderSupervisor providerSupervisor,
         HubLogger logger,
         CancellationToken ct)
     {
@@ -334,6 +372,7 @@ public sealed class HubApplication : IAsyncDisposable
                 DateTimeOffset now = DateTimeOffset.UtcNow;
                 try { v4.Tick(now); } catch (Exception ex) { logger.Exception("v4_tick_failed", ex); }
                 try { legacy.Tick(now); } catch (Exception ex) { logger.Exception("legacy_tick_failed", ex); }
+                try { providerSupervisor.Tick(now); } catch (Exception ex) { logger.Exception("provider_supervisor_tick_failed", ex); }
             }
         }
         catch (OperationCanceledException)

@@ -10,23 +10,38 @@ using WinControlBar.App.Validation;
 namespace WinControlBar.App.Mcp;
 
 /// <summary>
-/// v4 MCP backend. Read-only tools return explicit whitelisted DTOs capped at
-/// 64 KiB by deterministic tail truncation. When a ControlGroupDraftStore is
-/// injected, the six declarative control_group_draft_* tools map onto that
-/// store only; no approval, install, execution, launch, stop, backend binding
-/// or device tool exists. Draft errors are closed to code/path/validation
-/// codes so absolute paths and secrets never cross the MCP boundary.
+/// v4 MCP backend. Read-only tools expose status, the static v4 authoring
+/// guide/catalog, and the legacy v2 compatibility snapshot. When a
+/// ControlGroupDraftStore is injected, the six declarative
+/// control_group_draft_* tools plus provider_backend_propose map onto that
+/// store and the per-user backend proposal store only; no approval, install,
+/// execution, launch, registration, stop, backend binding or device tool
+/// exists. Draft errors are closed to code/path/validation codes so absolute
+/// paths and secrets never cross the MCP boundary.
 /// </summary>
-public sealed class V2McpReadBackend : IMcpToolBackend
+public sealed class V2McpReadBackend : IMcpToolBackend, IMcpAccessLevelAware
 {
     public const int MaxDtoBytes = 64 * 1024;
     private readonly V2HubClient _hub;
+    private readonly string _proposalStorePath;
     private ControlGroupDraftStore? _draftStore;
+    private ProviderBackendProposalStore? _proposalStore;
+    private int _accessLevel = (int)McpAccessLevel.ReadOnly;
 
     public V2McpReadBackend(V2HubClient hub, ControlGroupDraftStore? draftStore = null)
+        : this(hub, draftStore, null)
+    {
+    }
+
+    public V2McpReadBackend(V2HubClient hub, ControlGroupDraftStore? draftStore, string? proposalStorePath = null)
     {
         _hub = hub;
         _draftStore = draftStore;
+        _proposalStorePath = string.IsNullOrWhiteSpace(proposalStorePath)
+            ? ProviderBackendProposalStore.DefaultPath
+            : proposalStorePath;
+        if (draftStore != null)
+            _accessLevel = (int)McpAccessLevel.Draft;
     }
 
     /// <summary>
@@ -37,10 +52,41 @@ public sealed class V2McpReadBackend : IMcpToolBackend
     public ControlGroupDraftStore? DraftStore
     {
         get => Volatile.Read(ref _draftStore);
-        set => Volatile.Write(ref _draftStore, value);
+        set
+        {
+            Volatile.Write(ref _draftStore, value);
+            AccessLevel = value != null ? McpAccessLevel.Draft : McpAccessLevel.ReadOnly;
+        }
     }
 
-    public string AppVersion => "11.26300.2612.2503-appv4";
+    /// <summary>
+    /// Pending backend launch proposal store. Attached by the runtime when
+    /// Draft permission is enabled; if null it is created lazily from the
+    /// constructor path only while a draft store is active.
+    /// </summary>
+    public ProviderBackendProposalStore? ProposalStore
+    {
+        get => Volatile.Read(ref _proposalStore);
+        set => Volatile.Write(ref _proposalStore, value);
+    }
+
+    public string ProposalStorePath => _proposalStorePath;
+
+    /// <summary>
+    /// The engine sets this before each tools/call so status, guide and
+    /// draftToolsAvailable reflect the real engine tier rather than a
+    /// hard-coded value.
+    /// </summary>
+    public McpAccessLevel AccessLevel
+    {
+        get => (McpAccessLevel)Volatile.Read(ref _accessLevel);
+        set => Volatile.Write(ref _accessLevel, (int)value);
+    }
+
+    // Report the single-sourced product version from version.json (injected
+    // into the assembly by the project) so MCP clients and the release
+    // manifest never see a stale hard-coded application version.
+    public string AppVersion => WinControlBar.App.Services.AppVersion.Current;
 
     private static string StateName(V2HubViewState s) => s switch
     {
@@ -79,22 +125,37 @@ public sealed class V2McpReadBackend : IMcpToolBackend
                     hub["catalogHash"] = s.Catalog.Hash;
                     hub["leaseTtlSec"] = s.LeaseTtlSec;
                 }
+                string levelName = ControlGroupDraftTools.AccessLevelName(AccessLevel);
+                bool draftToolsAvailable = AccessLevel == McpAccessLevel.Draft && DraftStore != null;
                 return new(new JsonObject
                 {
                     ["schemaVersion"] = 1, ["appVersion"] = AppVersion,
-                    ["mcp"] = new JsonObject { ["enabled"] = true, ["level"] = "read_only" },
+                    ["mcp"] = new JsonObject
+                    {
+                        ["enabled"] = true,
+                        ["level"] = levelName,
+                        ["draftToolsAvailable"] = draftToolsAvailable
+                    },
                     ["hub"] = hub
                 }, false, "wcb_status_ok");
             }
+            case "wcb_authoring_guide":
+            {
+                return new(
+                    ControlGroupDraftTools.BuildAuthoringGuide(AccessLevel),
+                    false,
+                    "wcb_authoring_guide_ok");
+            }
             case "wcb_catalog_describe":
             {
-                var res = await _hub.FetchCatalogAsync(ct);
-                if (res.State != V2HubViewState.Ok || res.Document == null)
-                    return Err("catalog_" + StateName(res.State));
-                return new(ProjectCatalog(res.Document.Value), false, "wcb_catalog_describe_ok");
+                // Static v4 draft-authoring catalog derived from the closed
+                // definitions shared with the draft tools; no Hub required.
+                return new(ControlGroupDraftTools.BuildAuthoringCatalog(), false, "wcb_catalog_describe_ok");
             }
             case "wcb_snapshot_read":
             {
+                // Legacy v2 compatibility snapshot only; current v4 controls
+                // live in the draft tools, not this projection.
                 var res = await _hub.FetchAsync(ct);
                 if (!res.IsOk || res.Snapshot == null) return Err("snapshot_" + StateName(res.State));
                 return new(ProjectSnapshot(res.Snapshot), false, "wcb_snapshot_read_ok");
@@ -475,6 +536,10 @@ public sealed class V2McpReadBackend : IMcpToolBackend
                         store.RequestReview(GetString(arguments, "id"), GetString(arguments, "baseSha256")),
                         "control_group_draft_request_review_ok");
                 }
+                case ControlGroupDraftTools.ProviderBackendProposeTool:
+                {
+                    return InvokeProviderBackendPropose(arguments, store);
+                }
                 default:
                     return Err("unknown_tool");
             }
@@ -491,5 +556,152 @@ public sealed class V2McpReadBackend : IMcpToolBackend
         {
             return DraftError("internal_error");
         }
+    }
+
+    // ---------- provider backend launch proposal ----------
+
+    private ProviderBackendProposalStore GetOrCreateProposalStore()
+    {
+        var current = Volatile.Read(ref _proposalStore);
+        if (current != null)
+            return current;
+        var created = new ProviderBackendProposalStore(_proposalStorePath);
+        var existing = Interlocked.CompareExchange(ref _proposalStore, created, null);
+        return existing ?? created;
+    }
+
+    private McpToolOutcome InvokeProviderBackendPropose(JsonElement arguments, ControlGroupDraftStore draftStore)
+    {
+        string draftId = GetString(arguments, "draftId");
+        string baseSha256 = GetString(arguments, "baseSha256");
+        string providerId = GetString(arguments, "providerId");
+        string rawExecutablePath = GetString(arguments, "executablePath");
+
+        ControlDraftRecord record;
+        try
+        {
+            record = draftStore.ReadDraft(draftId);
+        }
+        catch (ControlDraftStoreException ex)
+        {
+            return DraftError(ex.Code, ex.Path ?? "$.draftId", ex.ValidationCode, ex.ValidationPath);
+        }
+        if (!string.Equals(record.BaseSha256, baseSha256, StringComparison.Ordinal))
+            return DraftError("base_sha_mismatch", "$.baseSha256");
+
+        if (!ProviderBackendProposalStore.IsValidProviderId(providerId))
+            return DraftError("invalid_argument", "$.providerId");
+        if (!ProviderBackendProposalStore.TryNormalizeLocalAbsolutePath(rawExecutablePath, out string executablePath))
+            return DraftError("invalid_argument", "$.executablePath");
+
+        var argumentList = new List<string>();
+        if (arguments.ValueKind == JsonValueKind.Object &&
+            arguments.TryGetProperty("arguments", out var argsElement))
+        {
+            if (argsElement.ValueKind != JsonValueKind.Array ||
+                argsElement.GetArrayLength() > ProviderBackendProposalStore.MaxArguments)
+            {
+                return DraftError("invalid_argument", "$.arguments");
+            }
+            foreach (var item in argsElement.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String)
+                    return DraftError("invalid_argument", "$.arguments");
+                string? value = item.GetString();
+                if (value == null ||
+                    value.Length < 1 ||
+                    value.Length > ProviderBackendProposalStore.MaxArgumentLength ||
+                    value.IndexOf('\0') >= 0 ||
+                    value.IndexOf('\r') >= 0 ||
+                    value.IndexOf('\n') >= 0)
+                {
+                    return DraftError("invalid_argument", "$.arguments");
+                }
+                argumentList.Add(value);
+            }
+        }
+
+        string? workingDirectory = null;
+        if (arguments.ValueKind == JsonValueKind.Object &&
+            arguments.TryGetProperty("workingDirectory", out var workingDirectoryElement))
+        {
+            if (workingDirectoryElement.ValueKind != JsonValueKind.String ||
+                !ProviderBackendProposalStore.TryNormalizeLocalAbsolutePath(
+                    workingDirectoryElement.GetString(),
+                    out string normalizedWorkingDirectory))
+            {
+                return DraftError("invalid_argument", "$.workingDirectory");
+            }
+            workingDirectory = normalizedWorkingDirectory;
+        }
+
+        string? version = null;
+        if (arguments.ValueKind == JsonValueKind.Object &&
+            arguments.TryGetProperty("version", out var versionElement))
+        {
+            if (versionElement.ValueKind != JsonValueKind.String ||
+                !ProviderBackendProposalStore.IsValidVersion(versionElement.GetString()))
+            {
+                return DraftError("invalid_argument", "$.version");
+            }
+            version = versionElement.GetString();
+        }
+
+        DateTimeOffset proposedAt = DateTimeOffset.UtcNow;
+        var proposal = new ProviderBackendProposal
+        {
+            DraftId = draftId,
+            ProviderId = providerId,
+            ExecutablePath = executablePath,
+            Arguments = argumentList.AsReadOnly(),
+            WorkingDirectory = workingDirectory,
+            Version = version,
+            ProposedAt = proposedAt
+        };
+        try
+        {
+            GetOrCreateProposalStore().Save(proposal);
+        }
+        catch (ProviderBackendProposalException ex)
+        {
+            return DraftError(ex.Code, ex.Path);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return DraftError("store_io_error");
+        }
+
+        bool recommended = ProviderBackendProposalStore.IsUnderRecommendedRoot(executablePath, providerId);
+        bool executableExists;
+        try { executableExists = File.Exists(executablePath); }
+        catch { executableExists = false; }
+
+        var savedArguments = new JsonArray();
+        foreach (string argument in argumentList)
+            savedArguments.Add(argument);
+        var backendNode = new JsonObject
+        {
+            ["draftId"] = draftId,
+            ["providerId"] = providerId,
+            ["executablePath"] = executablePath,
+            ["arguments"] = savedArguments,
+            ["workingDirectory"] = workingDirectory == null ? null : JsonValue.Create(workingDirectory),
+            ["version"] = version == null ? null : JsonValue.Create(version),
+            ["recommended"] = recommended,
+            ["executableExists"] = executableExists,
+            ["proposedAt"] = proposedAt.ToUniversalTime().UtcDateTime.ToString("O", CultureInfo.InvariantCulture)
+        };
+        return new McpToolOutcome(
+            new JsonObject
+            {
+                ["backend"] = backendNode,
+                ["status"] = "pending_user_approval"
+            },
+            false,
+            "provider_backend_propose_ok");
     }
 }

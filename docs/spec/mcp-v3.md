@@ -1,6 +1,6 @@
 # Spec：WinControlBar v3 本机 MCP 与只读投影
 
-> **v4 状态更新（2026-12-27）**：本文件仅保留传输、鉴权、会话、限额与只读原则作为历史安全基线；§4 中 `custom_control_*` Python 草稿工具已**全部退役**，不属当前工具表，也不再作为 v4 Draft 工具规范。声明式草稿由 v4 spec（`control_group_draft_*`）定义，不得复用旧名。
+> **v4 状态更新（2026-12-30）**：本文件仅保留传输、鉴权、会话、限额与只读原则作为历史安全基线；§4 中 `custom_control_*` Python 草稿工具已**全部退役**，不属当前工具表，也不再作为 v4 Draft 工具规范。当前工具表、`initialize.instructions`、`wcb_authoring_guide`、v4 草稿作者目录（`wcb_catalog_describe`）、`provider_backend_propose` 与 Provider 契约以 [`mcp-v4-authoring.md`](mcp-v4-authoring.md) 为准；`wcb_snapshot_read` 仅保留为 legacy v2 兼容读取。
 
 状态：**历史基线（部分被 v4 设计取代）**
 

@@ -22,6 +22,7 @@ public sealed class McpRuntimeService
     private readonly int _port;
     private readonly Func<bool> _elevatedCheck;
     private readonly string? _draftRoot;
+    private readonly string? _proposalStorePath;
     private McpSecretStore? _store;
     private McpProtocolEngine? _engine;
     private V2McpReadBackend? _backend;
@@ -35,6 +36,16 @@ public sealed class McpRuntimeService
         int port = DefaultPort,
         Func<bool>? elevatedCheck = null,
         string? draftRoot = null)
+        : this(secretPath, port, elevatedCheck, draftRoot, null)
+    {
+    }
+
+    public McpRuntimeService(
+        string? secretPath,
+        int port,
+        Func<bool>? elevatedCheck,
+        string? draftRoot,
+        string? proposalStorePath = null)
     {
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         _secretPath = secretPath ?? Path.Combine(
@@ -43,6 +54,7 @@ public sealed class McpRuntimeService
         _port = port;
         _elevatedCheck = elevatedCheck ?? IsProcessElevated;
         _draftRoot = draftRoot;
+        _proposalStorePath = proposalStorePath;
     }
 
     public bool IsRunning { get { lock (_gate) return _server?.IsRunning == true; } }
@@ -129,7 +141,11 @@ public sealed class McpRuntimeService
             _token = "";
         }
         try { engine?.SetAccessLevel(McpAccessLevel.ReadOnly); } catch { }
-        if (backend != null) backend.DraftStore = null;
+        if (backend != null)
+        {
+            backend.ProposalStore = null;
+            backend.DraftStore = null;
+        }
         if (server != null) await server.DisposeAsync();
         StateChanged?.Invoke();
     }
@@ -159,6 +175,7 @@ public sealed class McpRuntimeService
             {
                 changed = _engine.Level != McpAccessLevel.ReadOnly;
                 if (changed) _engine.SetAccessLevel(McpAccessLevel.ReadOnly);
+                _backend.ProposalStore = null;
                 _backend.DraftStore = null;
             }
             else if (_engine.Level != McpAccessLevel.Draft)
@@ -173,7 +190,18 @@ public sealed class McpRuntimeService
                     LastErrorCode = "draft_store_unavailable";
                     return false;
                 }
+                ProviderBackendProposalStore proposalStore;
+                try
+                {
+                    proposalStore = new ProviderBackendProposalStore(_proposalStorePath);
+                }
+                catch
+                {
+                    LastErrorCode = "proposal_store_unavailable";
+                    return false;
+                }
                 _backend.DraftStore = store;
+                _backend.ProposalStore = proposalStore;
                 _engine.SetAccessLevel(McpAccessLevel.Draft);
                 LastErrorCode = null;
                 changed = true;

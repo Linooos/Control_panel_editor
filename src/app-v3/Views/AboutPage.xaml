@@ -30,7 +30,7 @@
                             <TextBlock x:Name="AboutTaglineText" Text="Windows 11 控制中心自定义与控件扩展工具"
                                        FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                        TextWrapping="Wrap" />
-                            <TextBlock x:Name="AboutVersionText" Text="版本 11.26300.2612.2503 · 适用于 Windows 11 24H2-26H2"
+                            <TextBlock x:Name="AboutVersionText" Text=""
                                        FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                        TextWrapping="Wrap" />
                             <TextBlock x:Name="AboutAuthorText" Text="作者：Linooos" FontSize="13"

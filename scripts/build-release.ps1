@@ -5,7 +5,7 @@ param(
     [string]$OutputDir = '',
     [string]$DotnetExe = '',
     [string]$Configuration = 'Release',
-    [string]$ReleaseVersion = '4.0.0',
+    [string]$ReleaseVersion = '',
     [switch]$CreateZip,
     [string]$LogFile = ''
 )
@@ -186,7 +186,30 @@ try {
     if (-not $HookDll) { $HookDll = 'artifacts/build/WinControlBar.Hook-v4-p5-1.dll' }
     if (-not $OutputDir) { $OutputDir = '.runtime/release-v4' }
     if ($Configuration -notmatch '^(Release|Debug)$') { throw ('Unsupported Configuration: ' + $Configuration) }
-    if ($ReleaseVersion -notmatch '^[0-9A-Za-z._-]+$') { throw ('Invalid ReleaseVersion: ' + $ReleaseVersion) }
+
+    # Single product-version source: repository-root version.json. An explicit
+    # -ReleaseVersion parameter still overrides it for candidate builds, and is
+    # passed to dotnet publish so assembly/MSI/manifest versions stay coherent.
+    $versionFile = Join-Path $RepoRoot 'version.json'
+    if (-not (Test-Path -LiteralPath $versionFile -PathType Leaf)) { throw ('Product version source missing: ' + $versionFile) }
+    try {
+        $versionDoc = (Read-Utf8Text $versionFile) | ConvertFrom-Json
+        $repoVersion = [string]$versionDoc.version
+    } catch {
+        throw ('Unable to parse version.json: ' + $_.Exception.Message)
+    }
+    if ($repoVersion -notmatch '^\d+\.\d+\.\d+$') {
+        throw ('version.json version must be stable x.y.z SemVer, got: ' + $repoVersion)
+    }
+    $versionSource = 'version.json'
+    if ([string]::IsNullOrWhiteSpace($ReleaseVersion)) {
+        $ReleaseVersion = $repoVersion
+    } else {
+        $versionSource = '-ReleaseVersion override'
+    }
+    if ($ReleaseVersion -notmatch '^\d+\.\d+\.\d+$') {
+        throw ('Invalid ReleaseVersion (expected stable x.y.z SemVer): ' + $ReleaseVersion)
+    }
 
     $hookPath = Resolve-RepoPath $HookDll
     $outputFull = (Resolve-RepoPath $OutputDir).TrimEnd('\')
@@ -247,7 +270,8 @@ try {
     $hookSourceSha = Get-Sha256 $hookPath
 
     Write-Log ('Repo root      : ' + $RepoRoot)
-    Write-Log ('Release version: ' + $ReleaseVersion)
+    Write-Log ('Repo version   : ' + $repoVersion + ' (version.json)')
+    Write-Log ('Release version: ' + $ReleaseVersion + ' (' + $versionSource + ')')
     Write-Log ('Configuration  : ' + $Configuration + ' / win-x64 / self-contained')
     Write-Log ('HookDll        : ' + $hookPath)
     Write-Log ('Hook SHA-256   : ' + $hookSourceSha + ' (' + $hookInfo.Length + ' bytes)')
@@ -292,6 +316,7 @@ try {
         'publish', $appCsproj,
         '-c', $Configuration,
         '-p:Platform=x64',
+        "-p:ProductVersion=$ReleaseVersion",
         '-r', 'win-x64',
         '--self-contained', 'true',
         '-p:WindowsPackageType=None',
@@ -308,6 +333,13 @@ try {
     if (-not (Test-Path -LiteralPath (Join-Path $appDir 'coreclr.dll') -PathType Leaf)) {
         throw 'App publish is not self-contained (coreclr.dll missing)'
     }
+    $publishedAppDll = Join-Path $appDir 'WinControlBar.dll'
+    $builtAssemblyVersion = [System.Reflection.AssemblyName]::GetAssemblyName($publishedAppDll).Version.ToString()
+    $expectedAssemblyVersion = ([Version]::Parse($ReleaseVersion + '.0')).ToString()
+    if ($builtAssemblyVersion -ne $expectedAssemblyVersion) {
+        throw ('App assembly version mismatch: built ' + $builtAssemblyVersion + ', expected ' + $expectedAssemblyVersion + ' (version.json/ProductVersion)')
+    }
+    Write-Log ('App assembly version OK: ' + $builtAssemblyVersion)
     $removedPdbs = @(Get-ChildItem -LiteralPath $appDir -Recurse -Force -File -Filter '*.pdb' -ErrorAction SilentlyContinue)
     foreach ($pdb in $removedPdbs) {
         Remove-Item -LiteralPath $pdb.FullName -Force
@@ -433,11 +465,11 @@ try {
 
     # -----------------------------------------------------------------------
     Write-Section 'Step 8/10 - Generate RELEASE-MANIFEST.json and SHA256SUMS.txt'
-    $csprojXml = [xml](Read-Utf8Text $appCsproj)
-    $projectVersion = [string]$csprojXml.Project.PropertyGroup.Version
-    $informationalVersion = [string]$csprojXml.Project.PropertyGroup.InformationalVersion
-    if (-not $projectVersion) { $projectVersion = 'unknown' }
-    if (-not $informationalVersion) { $informationalVersion = 'unknown' }
+    # The App project derives Version/AssemblyVersion/FileVersion/
+    # InformationalVersion from repository version.json (overridable through
+    # -ReleaseVersion, which was passed to publish as ProductVersion).
+    $projectVersion = $ReleaseVersion
+    $informationalVersion = $ReleaseVersion
 
     $v4CatalogText = Read-Utf8Text $v4CatalogSrc
     $v4CatalogVersion = Get-FirstMatch $v4CatalogText 'DefaultCatalogVersion\s*=\s*"([^"]+)"' 'V4Catalog.DefaultCatalogVersion'
@@ -460,8 +492,8 @@ try {
     $mcpProtoText = Read-Utf8Text (Join-Path $RepoRoot 'src\app-v3\Mcp\McpProtocol.cs')
     $mcpRevision = Get-FirstMatch $mcpProtoText 'SupportedRevision\s*=\s*"([^"]+)"' 'MCP SupportedRevision'
     $mcpServerName = Get-FirstMatch $mcpProtoText '\["name"\]\s*=\s*"([^"]+)"' 'MCP server name'
-    $mcpBackendText = Read-Utf8Text (Join-Path $RepoRoot 'src\app-v3\Mcp\V2McpBackend.cs')
-    $mcpServerVersion = Get-FirstMatch $mcpBackendText 'AppVersion\s*=>\s*"([^"]+)"' 'MCP AppVersion'
+    # MCP reports the same single-sourced product version as the App assembly.
+    $mcpServerVersion = $projectVersion
 
     $gitCommit = 'unknown'
     $gitDirty = $false
