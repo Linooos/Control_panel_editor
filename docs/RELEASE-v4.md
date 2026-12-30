@@ -1,9 +1,9 @@
 # WinControlDeck v4 发布说明（原生 C# Hub + 薄 App）
 
 - 产品版本：**`0.0.1`**（唯一来源：仓库根 [`version.json`](../version.json)；GitHub Release tag 为 `v0.0.1`）
-- 发布通道：`wincontrolbar-v4`（以下历史实测表记录的产品版本为 `4.0.0`，保留作基线；当前版本的构建哈希由发布负责人按新流程刷新）
+- 发布通道：`wincontrolbar-v4`（当前 v0.0.1 最终实测见下方“0.1”；第 1–6 节保留产品版本 `4.0.0` 的历史基线）
 - 发布形态：**原生 C# 纯运行时 Hub（`WinControlBar.Hub.exe`）+ 薄 WinUI App；App-only 部署；用户侧零 Python 依赖、无需单独安装 .NET**
-- 以下第 1–6 节为历史基线（产品版本 `4.0.0`）实测，对应最终包构建：`2026-12-29T17:14:20Z`（本地 `2026-12-30 01:14:20+08:00`）
+- 以下第 1–6 节为历史基线（产品版本 `4.0.0`）实测，对应旧构建：`2026-12-29T17:14:20Z`（本地 `2026-12-30 01:14:20+08:00`）
 - 历史基线源码状态：`HEAD=e0d40bf35357a0148ff38826d510defb8f8e9a33`，构建时工作树 `dirty=false`（干净提交；本文件与构建日志的最终记录随后作为文档证据提交，不改变已构建包的源码提交标识）
 - 脚本：[build-installer.ps1](../scripts/build-installer.ps1)（一键生成 MSI）、[build-release.ps1](../scripts/build-release.ps1)、[verify-release.ps1](../scripts/verify-release.ps1)、[smoke-release.py](../scripts/smoke-release.py)、[包模板](../scripts/templates)
 
@@ -16,6 +16,49 @@
 - **手动更新检查**：设置页“软件更新”卡片固定请求 GitHub 官方仓库的 `releases/latest`，匿名、无 cookie/token、15 秒元数据超时、响应上限 1 MiB；拒绝 draft/prerelease 与非稳定 `v?x.y.z` tag，忽略 v0 基线，按数值比较。只接受官方仓库 `releases/download/` 的 MSI（固定名优先，兼容版本限定名）与 `.sha256` 资产 URL；要求 SHA-256 来自 `.sha256` 资产（≤16 KiB）或 GitHub asset digest，缺失/非法/不一致一律失败关闭。
 - **下载与安装**：下载目标 `%LOCALAPPDATA%\WinControlBar\updates\<version>\WinControlBar-Setup-x64.msi`，先写 `.part`，校验大小（≤250 MiB 且等于 Release 声明值）与 SHA-256 后原子替换并写 `.sha256`；已有文件哈希匹配可复用，不匹配则替换。仅在下载校验成功后弹出默认“取消”的确认框，用户确认后以 `msiexec /i <msi> /passive /norestart` 启动安装并退出 App；启动失败保留 App 显示友好错误。发布 Release 时需上传 `WinControlBar-Setup-x64.msi` 及 `WinControlBar-Setup-x64.msi.sha256`（或保证 GitHub asset digest 存在），tag 为 `vX.Y.Z`。
 - **验证**：纯 BCL 的 `UpdatePolicy`/`UpdateModels`/`UpdateService` 由 `.runtime/update-tests` 控制台 harness 覆盖版本/tag、数值比较、URL 白名单、资产选择、校验和解析、HTTP 状态/超时/大小限制、下载/替换/拒绝安装与 `msiexec` 参数；日志 `.runtime/version-update-tests.log`。App 编译与 MSI 构建记录见本地 `artifacts/build/app-update-build.log` 与 `artifacts/build/updater-installer-build.log`。
+
+## 0.1 v0.0.1 最终包实测（当前）
+
+- 源码状态：`HEAD=5fee0f2e72e9a3708369c3fc7b7a915f384ec7f2`，构建时工作树 `dirty=false`；`builtAtUtc=2026-12-30T09:25:06Z`（本地 `2026-12-30 17:25:06+08:00`）。本节的最终文档提交不改变已构建包内记录的源码提交。
+- 构建命令：`powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -SkipHookBuild -HookDll artifacts\build\WinControlBar.Hook-v4-p5-1.dll -IncludeZip -DotnetExe .runtime\dotnet\dotnet.exe`（exit 0；日志 `.runtime/final-v001-build.log`，ignored）。
+
+| 产物 | 最终实测 |
+|---|---|
+| 包目录 `.runtime/release-v4/` | **457 文件** = 455 payload + `RELEASE-MANIFEST.json` + `SHA256SUMS.txt`；目录合计 177,834,103 B，payload 177,659,299 B |
+| 归档 `.runtime/release-v4.zip` | **67,881,076 B**，**457 条目**，SHA-256 `97E655DEE685F52F8D65874A5D3D51252D2C26EF0F5EBEF3422BA16D9BB1E69E` |
+| Manifest `RELEASE-MANIFEST.json` | SHA-256 `CF254F8DB85B6E39C2D2EE6B4F6EFB8F2555A94163D83A24914D31A8E1042614`，`manifestSchemaVersion=2`，`releaseVersion=0.0.1`，`fileCount=455`，`totalBytes=177659299` |
+| MSI `dist/WinControlBar-Setup-x64.msi` | **56,241,602 B**，SHA-256 `09415196010F4F1019F422955FA01206B6940BC1CC299B4C17C8B3BB24E76556`；同名 `.sha256` 与之一致；COM 读取 `ProductName=WinControlBar`、`Manufacturer=Linooos`、`ProductVersion=0.0.1`，UpgradeCode 保持原 GUID |
+| 只读校验 | 独立 `verify-release.ps1 -ExpectedHookSha256 896C…6746` **172 checks PASS**、0 fail（`.runtime/final-v001-verify.log`，ignored） |
+| 原生 Hub 冒烟 | `python scripts\smoke-release.py` **127 checks PASS**、0 fail（`.runtime/final-v001-smoke.log`，ignored）；冒烟前后包文件数保持 457 |
+
+最终包组件：
+
+| 组件 | 版本 | 字节 | SHA-256 |
+|---|---|---|---|
+| App `app/WinControlBar.exe` | 0.0.1（FileVersion 0.0.1.0） | 325,120 | `8552E078127D4951316574181875CF204681770E8A2B87EDA861B35957880FAC` |
+| App `app/WinControlBar.dll` | 0.0.1（assembly；MCP server version 同为 0.0.1） | 972,800 | `60DBAA8F7F04F72978598A343F92C75D21B176D763E2883C49CA174CAC930B33` |
+| App `app/WinControlBar.deps.json` | 0.0.1 | 33,220 | `655003E0E47EE9D4022E1F9B8022A4E7E98558489A4A3CB080BF8F3601CECDC6` |
+| App `app/WinControlBar.runtimeconfig.json` | 0.0.1 | 430 | `691EEA4ACC165EFF0FC8F4900D38C7D2091887703F41BC108D301DF24F08469D` |
+| v4 Hook `app/WinControlBar.Hook.dll` | `WinControlBar.Hook-v4-p5-1` | 1,289,216 | `896CFDEFC609869C2EACCFA99CC3D182F0FAB02E502DE8FF53BA1372EA166746` |
+| Native Hub `app/WinControlBar.Hub.exe` | 1.0.0（内部 runtime API，不随产品版本变化） | 162,304 | `072FDAEEA9C7F6939E5750B17F854D9F43CD7AAAB347CF8299F0538768E1FDE0` |
+| Native Hub `app/WinControlBar.Hub.dll` | 1.0.0 | 14,848 | `798BDA9BFE838E41EEA07C5A7D81FBB76950ECD19DA616F684669CF2B189C873` |
+| Native Hub `app/WinControlBar.Hub.Core.dll` | 1.0.0 | 474,624 | `078885AC849D5632E7B4D32D5FE037979C34978A5183EF85525E71F0D9C09CAF` |
+| Native Hub `app/WinControlBar.Hub.deps.json` | 1.0.0 | 28,135 | `CF2550B032B161484F556443FC2350F6A583A3EC4D995084E7051336E59A81C3` |
+| Native Hub `app/WinControlBar.Hub.runtimeconfig.json` | 1.0.0 | 430 | `691EEA4ACC165EFF0FC8F4900D38C7D2091887703F41BC108D301DF24F08469D` |
+| legacy v2 catalog `app/renderer/catalog.json` | 2026.12.29.1 / schema 2 | 1,386 | `10E5E97057042CA6706AFBF45F61E79136EE1F859A2738BAE24DD68A57CFC08A` |
+| GPLv3 `app/LICENSE.txt` | GPL-3.0-only | 35,147 | `8CEB4B9EE5ADEDDE47B31E975C1D90C73AD27B6B165A1DCD80C7C545EB65B903` |
+| 包内 `README.md` | 0.0.1 | 16,746 | `D70ED2D3DC1BFE98BE658D3B89D896A4AF9ED206A0B88CA8FC3584A1773B2A34` |
+| 包内 `KNOWN-LIMITATIONS.md` | 0.0.1 | 5,527 | `7E443192B933292B4DA35F3C136EC5869B90A31F2E1542B3AB9123E029B46C77` |
+| 用户图标 `app/WinControlBar.ico` | 用户提供蓝白开关，保持未重绘 | 41,895 | `91AEE467EBEDE02017101545E3655B385F3CFE6042D313C1D2AA6C57D7C4F7DD` |
+
+版本与功能核对：
+
+- 同一提交的 App 程序集 `FileVersion=0.0.1.0`、`ProductVersion=0.0.1`；MSI `ProductVersion=0.0.1`；manifest `app.projectVersion=0.0.1`、`app.mcpServerVersion=0.0.1`、`releaseVersion=0.0.1`；内部 Hub runtime API 仍为 `1.0.0`，v4 schema 仍为 4，legacy catalog 仍为 `2026.12.29.1`。Hub 冒烟、catalog 4/8/5、Provider 注册/权限、部署 snapshot、退出清理等仍全部通过。
+- **MCP 功能编辑者**：`initialize.result.instructions` 描述角色、Provider 职责、工作流和审批边界；只读档 4 工具（含 `wcb_authoring_guide`），草稿档 11 工具（含 `provider_backend_propose`）；`wcb_catalog_describe` 返回 v4 作者目录；`wcb_status.level` 返回真实档位。MCP 集成 harness **61 checks PASS**。
+- **受管 Provider**：App 审批显示后端路径/位置/缺失警告，部署成功后计算 SHA-256 并写 Hub runtime；Hub Supervisor 自动启动、8s 启动超时、总计 3 次尝试、1s/2s 退避、30s 健康复位、hash 不匹配 `needs_approval`、耗尽 `failed` 时 snapshot `groups:[]`，App 显示本地化状态与失败重试。App Provider/UI harness **220 checks PASS**；Hub 状态机/Store harness **157 checks PASS**、真实 Hub 进程+Provider e2e **192 checks PASS**、HubApplication 生命周期 **28 checks PASS**；归档 Hub v4/native/legacy/Hook 套件分别 2094/227/2393/376 PASS（host 归档 1044 项中 2 项为本机已安装 legacy catalog 的环境漂移）。
+- **版本与更新**：纯 BCL 更新 harness **203 checks PASS**（检查状态、稳定 tag 比较、官方 URL/资产/校验和、fake HTTP 下载与原子替换、取消、损坏/错哈希拒绝、`msiexec` 参数）；GitHub 公开 `releases/latest` 当前返回 404（尚无 Release），真实资产下载、UAC 安装与跨版本升级尚未执行。
+- **图标**：遵循用户“别改我的图标”，本次最终发布没有修改 `src/WinControlBar/WinControlBar.ico`、`docs/assets/wincontrolbar-icon.png`、logo、README 或截图；最终包内 ico 与用户选定的蓝白开关图哈希一致。
+- **验收边界**：最终自动构建/校验/冒烟、MCP/更新/Provider 纯逻辑与 Hub 真实进程验证均通过。本次主机 VM 因 `VMAuthdService` 未运行且当前会话无法提权启动而未完成最终包的 VM 安装、Settings 更新卡及 Provider 状态/重试的可视点击验收；相关 Review 记录保存在本地 ignored `local_archive/docs/reviews/`，不把未执行的实机检查写成通过。
 
 ## 1. 历史基线包构建与校验（产品版本 4.0.0 实测）
 
@@ -114,7 +157,7 @@ SHA256SUMS.txt
 ## 5. 安全边界与已知限制
 
 - 仅本机 `127.0.0.1` 回环监听；每进程随机生成 Provider 写凭据 / 只读凭据 / 管理凭据 / bridge 凭据（256-bit hex），发现与状态文件仅当前用户 ACL；日志不记录凭据/请求响应体。普通回环 HTTP 无 TLS，属本机同用户信任模型，不防同用户恶意软件。
-- MCP 默认关闭；开启后默认只读（3 个只读工具）；显式草稿权限只增加待审草稿工具，无批准、部署、安装、运行、停止或设备工具；关闭/重启回到只读/关闭。
+- MCP 默认关闭；开启后默认只读（v0.0.1 为 4 个只读工具，含 `wcb_authoring_guide`）；显式草稿权限增加 6 个待审草稿工具与 `provider_backend_propose`，均无批准、部署、安装、启动 Provider 或设备控制工具；关闭/重启回到只读/关闭。
 - legacy v2 只读与桥接保持兼容，legacy provider 写入默认关闭；Windows 11 上热态混合与最终 `flex-fill` 实机已有记录。C# Hub 冷启动首轮如 legacy Provider 在自然 retire 前未显示，定位为 Hook 首次刷新/latest-only mailbox 消费时序（C# Hub 经 bridge 在 publish 后约 107ms 已发出非空帧；恢复 v4 正常）；不阻塞 v4 主路径，后续需在 Hook 侧处理。旧 provider 被强杀且未 retire 时可能残留陈旧 legacy 行，属既有边界。
 - High Contrast（测试镜像缺主题包）、触屏/笔/多指针按用户决定本轮不做；DPI 125% 与 Light/Dark 已有实机记录，DPI 150% 在测试镜像 Settings 中不可选、写注册表仍被系统钳制在 125%，故未取得 150% 实测结论。最终行高/Provider 分组/全局徽标/legacy flex-fill 的 VM 实测为 Light/100%；Dark/高 DPI 新几何仅有主题资源与自动测试覆盖。详见包内 `KNOWN-LIMITATIONS.md`。
 - App“关于”页已实现：参照其他页面卡片样式，显示应用图标、WinControlBar 名称/版本/说明、作者 Linooos；“仓库源地址”栏含 `https://github.com/Linooos/Control_panel_editor`；GNU GPLv3 许可说明与全文链接；底部“参阅”栏含源仓库 GitHub 链接。链接由系统默认浏览器打开；`app/LICENSE.txt` 随包提供完整 GPLv3 文本，MSI 同步安装。
